@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
-# Ejecuta las pruebas de software del repositorio (no mueven ningún robot ni abren la red).
-# Las pruebas del contrato necesitan pydantic (pip install pydantic); si falta, se omiten.
-# Las de configuración YAML necesitan PyYAML (pip install pyyaml).
-# Las de visión (tests/vision) necesitan OpenCV y pupil-apriltags (--vision en preparar_entorno.sh); si faltan, se omiten.
+# Ejecuta las pruebas de software del repositorio.
+
 set -u
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
 rc=0

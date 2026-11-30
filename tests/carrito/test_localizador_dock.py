@@ -1,3 +1,5 @@
+# Pruebas de localizador_dock.
+
 import math
 import sys
 import unittest
@@ -48,7 +50,7 @@ class TestPoseDesdeTag(unittest.TestCase):
         c = p.a_contrato()
         self.assertEqual(set(c), {'dx', 'dy', 'dth'})
         self.assertAlmostEqual(c['dth'], p.dth_deg)
-        msg = mcon.solicitud(8, p.estacion, p.dx, p.dy, p.dth, 'A')                       # dth en radianes -> grados
+        msg = mcon.solicitud(8, p.estacion, p.dx, p.dy, p.dth, 'A')
         for k in ('dx', 'dy', 'dth'):
             self.assertAlmostEqual(msg['pose'][k], c[k], places=9)
 
@@ -110,7 +112,7 @@ class TestConOdometria(unittest.TestCase):
         self.loc.aplicar_reset(self.tag, self.odom)
         avance_real = Pose2D(0.10, 0.0, math.radians(1.0))
         real2 = componer(self.real, avance_real)
-        odom2 = componer(self.odom, Pose2D(0.105, 0.0, math.radians(1.0)))                # la odometría avanza 5 % de más
+        odom2 = componer(self.odom, Pose2D(0.105, 0.0, math.radians(1.0)))
         esperado = componer(invertir(D[2].pose), real2)
         con_deriva = self.loc.pose_desde_odom(2, odom2)
         error = math.hypot(con_deriva.dx - esperado.x, con_deriva.dy - esperado.y)
@@ -148,3 +150,4 @@ class TestConOdometria(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+

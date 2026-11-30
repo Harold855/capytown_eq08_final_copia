@@ -1,4 +1,4 @@
-"""Pruebas de analizar_bag y de segmentos_movimiento con DATOS SINTÉTICOS (sin ROS ni robot)."""
+# Pruebas de analizar_bag y de segmentos_movimiento con DATOS SINTÉTICOS (sin ROS ni robot).
 
 import argparse
 import math
@@ -9,14 +9,13 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "capytown_esan"))
 
-import analizar_bag as ab  # noqa: E402
-import odom_utils as ou  # noqa: E402
+import analizar_bag as ab
+import odom_utils as ou
 
 HZ = 50.0
 
 
 def recta_sintetica(distancia, v=0.10, reposo_antes=1.0, reposo_despues=1.0, x0=0.0, y0=0.0, th0=0.0, deriva=0.0):
-    """Odometría de una recta: reposo, movimiento a velocidad constante, reposo."""
     t, poses, vel = [], [], []
     n_antes, n_mov, n_desp = int(reposo_antes * HZ), int(distancia / v * HZ), int(reposo_despues * HZ)
     x = y = 0.0
@@ -47,7 +46,6 @@ def giro_sintetico(grados, w=0.5, signo=1.0, reposo=1.0):
     return t, poses, vel
 
 
-# ---------------------------------------------------------------- segmentos
 def test_segmentos_dos_corridas_separadas():
     t = [i * 0.1 for i in range(40)]
     v = [0.0] * 5 + [0.1] * 10 + [0.0] * 10 + [0.1] * 10 + [0.0] * 5
@@ -65,7 +63,6 @@ def test_segmentos_sin_movimiento():
     assert ou.segmentos_movimiento([0, 1], [0.0, 0.0]) == []
 
 
-# ---------------------------------------------------------------- análisis
 def test_recta_mide_solo_el_tramo_aunque_el_robot_no_empiece_en_cero():
     t, poses, vel = recta_sintetica(0.95, x0=3.0, y0=-2.0, th0=math.radians(180))
     r = ab.analizar(t, poses, vel, "recta")
@@ -115,11 +112,10 @@ def test_sin_movimiento_falla_con_mensaje_claro():
 def test_reinicio_dentro_del_tramo_se_avisa():
     t, poses, vel = recta_sintetica(1.0)
     k = len(poses) // 2
-    poses = poses[:k] + [(x - poses[k][0], y, th) for x, y, th in poses[k:]]  # la pose vuelve a ~0 a mitad de la corrida
+    poses = poses[:k] + [(x - poses[k][0], y, th) for x, y, th in poses[k:]]
     assert ab.analizar(t, poses, vel, "recta")["reinicios"]
 
 
-# ---------------------------------------------------------------- CSV
 def args(**kw):
     base = dict(corrida=None, r=None, d_real=None, desvio_m=None, desvio_de_odom=False, variante=None,
                 valor_real=None, objetivo_deg=None, iteracion=None, b_eff_usado=None, theta_medido=None, b_eff_propuesto=None,
@@ -147,7 +143,7 @@ def test_fila_exige_los_datos_medidos():
 
 
 def test_fila_validacion_giro_usa_magnitud_del_angulo():
-    t, poses, vel = giro_sintetico(360, signo=-1.0)  # horario, como A2
+    t, poses, vel = giro_sintetico(360, signo=-1.0)
     r = ab.analizar(t, poses, vel, "giro")
     fila = ab.construir_fila("validacion", r, args(variante="A2", valor_real=350.0))
     assert fila[:2] == ["A2", "giro"]
@@ -161,13 +157,13 @@ def test_fila_calibracion_no_calcula_b_eff_propuesto():
         ab.construir_fila("calibracion", r, args(iteracion=1, b_eff_usado=0.2, theta_medido=348.5))
     fila = ab.construir_fila("calibracion", r, args(iteracion=1, b_eff_usado=0.2, theta_medido=348.5, b_eff_propuesto=0.25))
     assert len(fila) == len(ab.ENCABEZADOS["calibracion"]) == 7
-    assert fila[5] == "0.2500"  # b_eff_despues: el valor tecleado por el grupo, sin tocar
-    assert fila[3] == "360" and fila[4] == "348.5" and fila[6] == "3.19"  # error sobre el objetivo, como calibrate_beff.py
+    assert fila[5] == "0.2500"
+    assert fila[3] == "360" and fila[4] == "348.5" and fila[6] == "3.19"
 
 
 def test_anexar_crea_encabezado_en_archivo_con_solo_salto_de_linea(tmp_path):
     f = tmp_path / "linea_recta.csv"
-    f.write_text("\n")  # como están hoy los CSV del repositorio
+    f.write_text("\n")
     ab.anexar_fila(str(f), "linea_recta", ["1", "0.03", "1.0", "0.95", "5.0", "0.01"])
     assert f.read_text().splitlines() == ["corrida,r,d_real,d_odom,error_%,desvio_lateral", "1,0.03,1.0,0.95,5.0,0.01"]
 
@@ -187,7 +183,6 @@ def test_anexar_rechaza_encabezado_distinto_sin_tocar_el_archivo(tmp_path):
     assert f.read_text() == "otra,cosa\n1,2\n"
 
 
-# ---------------------------------------------------------------- validación de lo que se teclea
 def _ns(**kw):
     base = dict(prueba="recta", d_real=None, valor_real=None, desvio_m=None, theta_medido=None, r=None, b_eff_usado=None,
                 b_eff_propuesto=None, corrida=None, iteracion=None, variante=None)
@@ -223,8 +218,8 @@ def test_linea_recta_rechaza_corrida_duplicada_con_el_mismo_r(tmp_path):
     ab.anexar_fila(str(f), "linea_recta", fila)
     with pytest.raises(ValueError, match="ya existe"):
         ab.anexar_fila(str(f), "linea_recta", fila)
-    ab.anexar_fila(str(f), "linea_recta", ["1", "0.0331"] + fila[2:])      # mismo n, r distinto: es otra iteración
-    ab.anexar_fila(str(f), "linea_recta", fila, permitir_duplicado=True)    # explícito
+    ab.anexar_fila(str(f), "linea_recta", ["1", "0.0331"] + fila[2:])
+    ab.anexar_fila(str(f), "linea_recta", fila, permitir_duplicado=True)
     assert len(f.read_text().splitlines()) == 4
 
 
@@ -238,3 +233,4 @@ def test_main_da_mensaje_especifico_si_el_bag_no_existe(capsys, tmp_path, monkey
 def test_main_valida_antes_de_abrir_el_bag(capsys):
     rc = ab.main(["cualquiera", "--prueba", "recta", "--d-real", "98"])
     assert rc == 2 and "CENTÍMETROS" in capsys.readouterr().err
+

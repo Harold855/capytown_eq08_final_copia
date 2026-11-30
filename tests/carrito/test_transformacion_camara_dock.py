@@ -1,3 +1,5 @@
+# Pruebas de transformacion_camara_dock.
+
 import math
 import os
 import sys
@@ -190,3 +192,4 @@ class TestConfig(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+

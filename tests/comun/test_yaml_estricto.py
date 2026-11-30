@@ -1,3 +1,5 @@
+# Pruebas de yaml_estricto.
+
 import os
 import sys
 import tempfile
@@ -46,7 +48,7 @@ class TestCarga(Base):
         with self.assertRaises(ye.ErrorYaml):
             self.cargar('a: [1, 2\n')
         with self.assertRaises(ye.ErrorYaml):
-            self.cargar('a:\n\t- 1\n')   # tabulador
+            self.cargar('a:\n\t- 1\n')
         with self.assertRaises(ye.ErrorYaml):
             ye.cargar_mapeo(os.path.join(self.dir.name, 'no_existe.yaml'))
 
@@ -124,3 +126,4 @@ class TestValidadores(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+

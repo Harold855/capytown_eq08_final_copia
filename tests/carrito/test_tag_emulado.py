@@ -1,3 +1,5 @@
+# Pruebas de tag_emulado.
+
 import importlib
 import math
 import random
@@ -62,7 +64,7 @@ class TestModelo(unittest.TestCase):
         x, y, z, dth = te.medicion_emulada(m, 2, D[2].pose, abajo_m=0.0)
         self.assertAlmostEqual(x, 0.0, places=9)
         self.assertAlmostEqual(dth, 0.0, places=7)
-        self.assertAlmostEqual(math.hypot(y, z), 0.28, places=6)                          # distancia a lo largo del eje óptico inclinado
+        self.assertAlmostEqual(math.hypot(y, z), 0.28, places=6)
 
     def test_el_montaje_del_simulador_carga(self):
         m = mc.cargar_marcos(str(SIM))
@@ -88,7 +90,7 @@ class TestVisibilidad(unittest.TestCase):
 
     def test_girado_el_tag_sale_del_campo_de_vision_antes_que_del_angulo_de_vision(self):
         self.assertIsNotNone(self.ver(componer(D[2].pose, desde_grados(0.0, 0.0, 15.0))))
-        self.assertIsNone(self.ver(componer(D[2].pose, desde_grados(0.0, 0.0, 40.0))))              # la cámara va 10 cm delante del eje de giro: el tag sale a >34.4°
+        self.assertIsNone(self.ver(componer(D[2].pose, desde_grados(0.0, 0.0, 40.0))))
 
     def test_el_limite_del_angulo_de_vision_del_tag_con_un_campo_amplio(self):
         amplio = te.ModeloCamara(hfov_deg=170.0, vfov_deg=170.0)
@@ -212,3 +214,4 @@ class TestNodo(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+

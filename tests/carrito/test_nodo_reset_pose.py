@@ -1,9 +1,5 @@
-"""Nodo ROS 2 del reset de pose contra un SUSTITUTO mínimo de rclpy y de los mensajes.
+# Nodo del reset de pose contra un rclpy sustituto.
 
-Demuestra que el cableado del nodo (parámetros, suscripciones, servicio, temporizador, TF, estado) hace lo que el
-autor cree que hace la API. NO demuestra que la API real de ROS 2 esté bien usada: eso solo se comprueba en un
-Pi5 o contenedor con ROS 2 Humble.
-"""
 import importlib
 import json
 import math
@@ -115,7 +111,7 @@ class TestFlujo(Base):
     def test_flujo_completo_hasta_el_tf(self):
         n = self.crear()
         n.timers[0][1]()
-        self.assertEqual(n.tf.enviados, [])                                      # sin referencia no se publica ningún TF
+        self.assertEqual(n.tf.enviados, [])
         self.alimentar(n)
         self.callback(n, '/tag/pose')(tag_msg(1.0, self.ROBOT))
         self.callback(n, '/pit/dock')(Mensaje(2))
@@ -153,7 +149,7 @@ class TestFlujo(Base):
         self.alimentar(n)
         resp = self.llamar(n, 1.1)
         self.assertFalse(resp.success)
-        self.assertEqual(json.loads(resp.message)['motivo'], 'ESTACION_INVALIDA')       # nadie publicó /pit/dock
+        self.assertEqual(json.loads(resp.message)['motivo'], 'ESTACION_INVALIDA')
         self.callback(n, '/pit/dock')(Mensaje(2))
         self.assertEqual(json.loads(self.llamar(n, 1.1).message)['motivo'], 'SIN_TAG')
         self.callback(n, '/tag/pose')(tag_msg(1.0, desde_grados(0.40, 0.0, 0.0)))
@@ -184,7 +180,7 @@ class TestFlujo(Base):
         malo.pose.pose.orientation = Ns(x=0.0, y=0.0, z=0.0, w=0.0)
         cb(malo)
         self.assertEqual(n.gestor.estado()['odom_muestras'], 0)
-        cb(odom_msg(1.0, p, frame='/odom'))                                         # la barra inicial se tolera
+        cb(odom_msg(1.0, p, frame='/odom'))
         self.assertEqual(n.gestor.estado()['odom_muestras'], 1)
         self.assertTrue(n.reg.advertencias)
 
@@ -221,3 +217,4 @@ class TestFlujo(Base):
 
 if __name__ == '__main__':
     unittest.main()
+

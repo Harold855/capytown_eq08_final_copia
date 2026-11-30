@@ -1,3 +1,5 @@
+# Pruebas de marcos_imagen.
+
 import math
 import statistics
 import sys
@@ -19,7 +21,7 @@ try:
     from vision import medicion as md
     st.detector()
     HAY = True
-except Exception as e:  # noqa: BLE001
+except Exception as e:
     HAY, MOTIVO = False, repr(e)
 
 ANCHO, ALTO, FOV, TAG_M = 640, 480, 63.0, 0.0595
@@ -105,3 +107,4 @@ class TestCadenaCompleta(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+

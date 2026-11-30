@@ -1,3 +1,5 @@
+# Gestor del reset de pose: une la medición del tag con la odometría del mismo instante.
+
 from __future__ import annotations
 
 import bisect
@@ -125,3 +127,4 @@ class GestorReset:
                 'edad_tag_s': None if self._tag is None or t_ahora is None else round(t_ahora - self._tag[0], 3),
                 'ultimo_motivo': None if self.ultimo is None else self.ultimo.motivo,
                 'map_odom': None if mo is None else {'x': mo.x, 'y': mo.y, 'yaw': mo.th}}
+

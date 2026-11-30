@@ -1,3 +1,5 @@
+# Pruebas de verificar_evidencias.
+
 import io
 import json
 import os
@@ -210,7 +212,7 @@ class TestVerificar(Base):
                     t = textos(inf)
                     self.assertIn('secuencia de pit incompleta', t)
                     self.assertIn(motivo, t)
-                    self.assertTrue(all(f'vuelta {v} E{e}' in t for v in (1, 2, 3, 4) for e in (1, 2, 3, 4)))      # las 16 paradas
+                    self.assertTrue(all(f'vuelta {v} E{e}' in t for v in (1, 2, 3, 4) for e in (1, 2, 3, 4)))
 
     def test_secuencia_completa_que_miente_se_detecta(self):
         with tempfile.TemporaryDirectory() as d:
@@ -250,7 +252,7 @@ class TestVerificar(Base):
         af.mp4_minimo(self.ruta('videos', 'lap01.mp4'), fps=15.0, duracion_s=4.0)
         self.assertIn('dura 4.0 s', textos(self.verificar()))
         af.mp4_minimo(self.ruta('videos', 'lap01.mp4'), fps=14.8, duracion_s=100.0)
-        self.assertTrue(self.verificar().ok)                      # 14.8 fps está dentro de la holgura del 2 %
+        self.assertTrue(self.verificar().ok)
 
     def test_mensajes_con_el_contenido_vacio_son_falla(self):
         af.carpeta_simulada(self.dir)
@@ -329,7 +331,6 @@ class TestVerificar(Base):
 
 
 class TestCobertura(Base):
-    """Con los tiempos reales de una misión simulada: el video y el bag deben cubrir cada vuelta."""
 
     @classmethod
     def setUpClass(cls):
@@ -416,7 +417,7 @@ class TestCli(Base):
         self.assertEqual(rc, 1)
         self.assertIn('ERROR', err)
         af.carpeta_simulada(self.dir, vueltas=2)
-        self.assertEqual(self.correr(self.dir)[0], 1)                       # la spec pide 4
+        self.assertEqual(self.correr(self.dir)[0], 1)
         self.assertEqual(self.correr(self.dir, '--vueltas', '2')[0], 0)
 
     def test_defecto_desconocido_en_el_generador(self):
@@ -426,3 +427,4 @@ class TestCli(Base):
 
 if __name__ == '__main__':
     unittest.main()
+

@@ -1,14 +1,5 @@
-"""Compensación de la pose del carrito: dónde queda la cuna respecto al brazo.
+# Compensación de la pose del carrito: dónde queda la cuna respecto al brazo.
 
-SUPUESTOS PROVISIONALES (el curso aún no publica `dock_frames.yaml`):
-- Marco del dock: origen en el centro del dock, x en el rumbo nominal de llegada, y a la izquierda.
-- `PoseDock` es la pose del carrito en ese marco; `dth` positivo es antihorario.
-- El brazo está a la DERECHA del carrito: su eje queda a 29 cm del centro del dock; la cuna, a
-  11 cm a la derecha del centro del carrito (HTML, sección 4).
-- Los ejes del marco del brazo son paralelos a los del dock; si no lo son, se refleja en el ángulo
-  de `brazo_en_dock` (la transformación ya rota las posiciones y los deltas).
-Toda cifra de `GeometriaEstacion` debe sustituirse por las medidas reales y por `dock_frames.yaml`.
-"""
 from __future__ import annotations
 
 import math
@@ -29,8 +20,8 @@ class GeometriaEstacion:
 
 @dataclass(frozen=True)
 class Compensacion:
-    cuna_en_brazo: Tuple[float, float]   # posición medida de la cuna en el marco del brazo (m)
-    delta_en_brazo: Tuple[float, float]  # medida menos nominal, en el marco del brazo (m)
+    cuna_en_brazo: Tuple[float, float]
+    delta_en_brazo: Tuple[float, float]
     distancia_al_eje_m: float
     alcanzable: bool
 
@@ -47,5 +38,6 @@ def compensar(pose: PoseDock, geo: GeometriaEstacion = GeometriaEstacion()) -> C
     nominal = _cuna_en_brazo(PoseDock(0.0, 0.0, 0.0), geo)
     dx, dy = medida[0] - nominal[0], medida[1] - nominal[1]
     d = math.hypot(*medida)
-    eps = 1e-9  # los extremos de ±4 cm caen exactamente en el borde del alcance
+    eps = 1e-9
     return Compensacion(medida, (dx, dy), d, geo.alcance_min_m - eps <= d <= geo.alcance_max_m + eps)
+

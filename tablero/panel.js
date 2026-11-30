@@ -1,6 +1,5 @@
 'use strict';
-// Prototipo de extensión del tablero. Lee datos.json (que escribe metricas.py o datos_simulados.py) y NO decide nada:
-// los botones solo envían una orden si se abre con ?api=URL, y el contrato de esa API es provisional.
+// Panel del tablero: lee datos.json y no decide nada.
 const P = new URLSearchParams(location.search);
 const FUENTE = P.get('fuente') || 'datos/datos.json';
 const API = P.get('api');
@@ -132,13 +131,13 @@ function pintar(d) {
 }
 
 async function cargar() {
-  if (location.protocol === 'file:' && window.DATOS) return window.DATOS;      // doble clic: no hay fetch posible, se usa datos.js
+  if (location.protocol === 'file:' && window.DATOS) return window.DATOS;
   try {
     const r = await fetch(FUENTE + (FUENTE.includes('?') ? '&' : '?') + 't=' + Date.now(), { cache: 'no-store' });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     return await r.json();
   } catch (e) {
-    if (window.DATOS) return window.DATOS;      // abierto con doble clic (file://): usa datos.js
+    if (window.DATOS) return window.DATOS;
     throw e;
   }
 }

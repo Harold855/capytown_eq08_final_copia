@@ -1,3 +1,5 @@
+# Pruebas de reset_pose.
+
 import math
 import sys
 import unittest
@@ -47,7 +49,7 @@ class TestInicializar(unittest.TestCase):
 
     def test_el_primer_reset_puede_ser_un_salto_grande(self):
         r = ResetPose()
-        res = r.inicializar(D[1].pose, Pose2D(0, 0, 0), cerca=True)                                  # el odom arranca en el origen
+        res = r.inicializar(D[1].pose, Pose2D(0, 0, 0), cerca=True)
         self.assertTrue(res.aceptado)
         self.assertIsNone(res.salto_m)
 
@@ -73,7 +75,7 @@ class TestActualizar(unittest.TestCase):
 
     def test_corrige_la_deriva_de_la_odometria(self):
         real = componer(D[2].pose, desde_grados(0.02, -0.01, 2.0))
-        odom = Pose2D(0.05, 0.03, 0.06)                                                   # la odometría creía otra cosa
+        odom = Pose2D(0.05, 0.03, 0.06)
         res = self.r.actualizar(real, odom, cerca=True)
         self.assertTrue(res.aceptado)
         self.assertTrue(cerca(self.r.pose_mapa(odom), real))
@@ -125,7 +127,7 @@ class TestConLaCadenaCompleta(unittest.TestCase):
         pr = mc.pose_robot(m, 2, x, y, z, dth)
         self.assertTrue(pr.cerca)
         reset = ResetPose()
-        deriva = componer(real, Pose2D(0.06, -0.04, math.radians(4)))                      # la odometría acumuló error
+        deriva = componer(real, Pose2D(0.06, -0.04, math.radians(4)))
         self.assertTrue(reset.inicializar(pr.mapa, deriva, cerca=pr.cerca).aceptado)
         creida = reset.pose_mapa(deriva)
         self.assertLess(math.hypot(creida.x - real.x, creida.y - real.y), 3e-3)
@@ -140,3 +142,4 @@ class TestConLaCadenaCompleta(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+

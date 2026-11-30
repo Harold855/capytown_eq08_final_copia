@@ -1,15 +1,5 @@
-"""Port a Python del modelo `simulate()` de la pestaña Simulador del HTML oficial, usando NUESTRO planificador.
+# Port a Python del simulate() del HTML oficial, con nuestro planificador.
 
-Sirve para la predicción firmada: permite barrer parámetros medidos en el robot y ver cómo se
-comportaría el planificador y el estimador del equipo, no solo el código del HTML. Se verifica contra
-salidas del `simulate()` original (tests/carrito/referencia_html.json): mismas semillas, mismos
-resultados.
-
-Reproduce el generador del HTML: mulberry32 y Box-Muller, con el mismo orden de sorteos. Las
-protecciones provisionales del estimador se desactivan (`proteger=False`) para igualar al oficial.
-Limitaciones del modelo (ver el HTML): el reacople es idealizado y la llegada válida se decide con la
-pose verdadera, que el robot real no conoce.
-"""
 from __future__ import annotations
 
 import math
@@ -56,7 +46,6 @@ class Rng:
 
 
 def simular(p: Dict[str, float], modo: str, vueltas: int, semilla: int) -> List[dict]:
-    """modo: 'open' (sin pit), 'reset' (reset de pose) o 'recal' (reset y recalibración)."""
     if modo not in ('open', 'reset', 'recal'):
         raise ValueError('modo debe ser open, reset o recal')
     R = Rng(semilla)
@@ -64,7 +53,7 @@ def simular(p: Dict[str, float], modo: str, vueltas: int, semilla: int) -> List[
     tag, tag_a = p['tag'] / 100, 0.4 * DEG
     docks = [DOCKS_HTML[i] for i in (1, 2, 3, 4)]
 
-    def medir(t: Pose2D) -> Pose2D:  # orden de sorteos: x, y, th
+    def medir(t: Pose2D) -> Pose2D:
         x = t.x + R.n() * tag
         y = t.y + R.n() * tag
         return Pose2D(x, y, t.th + R.n() * tag_a)
@@ -114,3 +103,4 @@ def simular(p: Dict[str, float], modo: str, vueltas: int, semilla: int) -> List[
 def _tramo(phi: float, L: float):
     from carrito.granprix_carrito.planificador import Tramo
     return Tramo(phi, L)
+

@@ -1,8 +1,5 @@
-"""Valida los mensajes del carrito contra los modelos pydantic del contrato del docente.
+# Valida los mensajes del carrito contra los modelos pydantic del contrato del docente.
 
-Usa la copia en vendor/granprix. Si pydantic no está instalado, las pruebas se omiten.
-Requiere: pip install pydantic (basta, no hace falta instalar pc-race).
-"""
 import math
 import sys
 import unittest
@@ -16,7 +13,7 @@ import mensajes_contrato as mc
 try:
     from contrato import modelos, topicos
     HAY_PYDANTIC = True
-except ImportError:  # pydantic ausente
+except ImportError:
     HAY_PYDANTIC = False
 
 
@@ -57,3 +54,4 @@ class TestContratoCarrito(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+

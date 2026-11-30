@@ -1,3 +1,5 @@
+# Pose del robot en el dock a partir de la medición del tag.
+
 from __future__ import annotations
 
 import math
@@ -68,3 +70,4 @@ class LocalizadorDock:
         ref = self._odom_ref
         recorrido = math.hypot(odom.x - ref.x, odom.y - ref.y) if ref is not None else 0.0
         return PoseDock(estacion, dx, dy, math.radians(deg), mapa, 'odom', cerca, recorrido)
+

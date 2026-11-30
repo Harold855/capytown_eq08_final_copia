@@ -1,21 +1,5 @@
-"""Calibración de la focal de la cámara con un AprilTag y distancias medidas con regla. Matemática pura.
+# Calibración de la focal de la cámara con un AprilTag y distancias medidas con regla.
 
-Problema: la herramienta del docente aproxima la cámara con `--fov-h`, y un 6 % de error de campo de visión
-mete ~2 cm de error en la distancia `z` a 28 cm (docs/apriltag_sin_robot.md). Aquí se ajusta la focal real.
-
-Método (sin damero): se pone el tag de frente a varias distancias medidas con regla y se mide su `z` con una
-focal supuesta `f0`. En una cámara pin-hole la `z` estimada es proporcional a la focal supuesta:
-
-    z_est(f0) = k * (z_regla + d0),     k = f0 / f_real
-
-`d0` absorbe que la regla se apoya en el frente de la lente y no en el centro óptico. Una regresión lineal de
-z_est contra z_regla da k (pendiente) y k*d0 (ordenada); la focal real es f0/k. Se itera con la nueva focal
-hasta que k = 1, porque la proporcionalidad solo es exacta si el tag está de frente y centrado.
-
-Lo que este ajuste NO resuelve: la distorsión del lente, un punto principal descentrado (se supone en el
-centro de la imagen), ni el tamaño real del tag, que debe medirse con regla/calibre y darse aparte (el
-tamaño y la focal están ligados en `z`: un tag mal medido sesga la focal).
-"""
 from __future__ import annotations
 
 import datetime
@@ -29,10 +13,10 @@ from comun import yaml_estricto as ye
 
 VERSION = 1
 MIN_DISTANCIAS = 3
-MIN_RANGO_ERROR_CM = 8.0     # menos separación entre la distancia mayor y la menor: el ajuste no se puede resolver
+MIN_RANGO_ERROR_CM = 8.0
 MIN_RANGO_AVISO_CM = 15.0
 RMS_AVISO_CM = 0.3
-RMS_FALLO_CM = 1.0           # el ajuste no explica las mediciones: no se guarda una calibración así
+RMS_FALLO_CM = 1.0
 OFFSET_AVISO_CM = 5.0
 FOV_PLAUSIBLE_DEG = (40.0, 120.0)
 
@@ -52,7 +36,6 @@ def fov_desde_focal(ancho: int, f_px: float) -> float:
 
 
 def regresion(x: Sequence[float], y: Sequence[float]) -> Tuple[float, float, float]:
-    """Mínimos cuadrados y = k*x + b. Devuelve (k, b, rms de los residuos)."""
     n = len(x)
     mx, my = sum(x) / n, sum(y) / n
     sxx = sum((a - mx) ** 2 for a in x)
@@ -67,7 +50,7 @@ def regresion(x: Sequence[float], y: Sequence[float]) -> Tuple[float, float, flo
 @dataclass(frozen=True)
 class Ajuste:
     f_px: float
-    offset_cm: float             # z_real = z_regla + offset (centro óptico detrás del frente de la lente si > 0)
+    offset_cm: float
     rms_cm: float
     iteraciones: int
     residuos_cm: Tuple[float, ...]
@@ -76,9 +59,6 @@ class Ajuste:
 
 def ajustar_focal(distancias_cm: Sequence[float], z_estimada_cm: Callable[[float], Sequence[float]],
                   f_inicial_px: float, ancho_px: int, max_iter: int = 10, tol: float = 1e-3) -> Ajuste:
-    """`z_estimada_cm(f)` devuelve la `z` medida (cm) a cada distancia con la focal `f` supuesta.
-    `tol`: se da por convergido cuando la pendiente k difiere de 1 menos de 0.1 %, que es la focal a 0.1 %;
-    más estricto que eso queda por debajo del ruido numérico de la estimación de pose del detector."""
     d = [float(v) for v in distancias_cm]
     if len(d) < MIN_DISTANCIAS:
         raise ErrorCalibracion(f'hacen falta al menos {MIN_DISTANCIAS} distancias distintas (hay {len(d)})')
@@ -104,7 +84,7 @@ def ajustar_focal(distancias_cm: Sequence[float], z_estimada_cm: Callable[[float
         f = f_nueva
     else:
         raise ErrorCalibracion('el ajuste no convergió: las mediciones no son coherentes con una cámara pin-hole')
-    offset = b / k                      # z, k y b son los de la focal final (k ≈ 1): no se vuelve a medir
+    offset = b / k
     res = tuple(zz - (dd + offset) for dd, zz in zip(d, z))
     rms = math.sqrt(sum(r * r for r in res) / len(res))
     adv: List[str] = []
@@ -124,27 +104,24 @@ def ajustar_focal(distancias_cm: Sequence[float], z_estimada_cm: Callable[[float
     return Ajuste(f, offset, rms, it, res, tuple(adv))
 
 
-# ------------------------------------------------------------------ resultado en YAML
 METODOS = ('regla', 'damero')
 CLAVES_DISTORSION = ('k1', 'k2', 'p1', 'p2', 'k3')
-LIMITES_DISTORSION = {'k1': 3.0, 'k2': 10.0, 'p1': 0.1, 'p2': 0.1, 'k3': 50.0}   # valores absurdos = ajuste roto
+LIMITES_DISTORSION = {'k1': 3.0, 'k2': 10.0, 'p1': 0.1, 'p2': 0.1, 'k3': 50.0}
 
 
 @dataclass(frozen=True)
 class DetalleDamero:
-    cols: int                   # esquinas interiores por fila
+    cols: int
     filas: int
     cuadro_m: float
-    modelo: str                 # 'simple' (k1, k2) o 'completo' (k1, k2, p1, p2, k3)
-    rms_px: float               # error de reproyección con todas las imágenes
-    rms_validacion_px: Optional[float]   # error en imágenes que no se usaron para ajustar
+    modelo: str
+    rms_px: float
+    rms_validacion_px: Optional[float]
     n_imagenes: int
 
 
 @dataclass(frozen=True)
 class ParametrosCamara:
-    """Intrínsecos de la cámara. Con método 'regla' llevan tamaño de tag y offset; con 'damero' llevan
-    distorsión y el detalle del patrón. fx = fy; el punto principal es el de la imagen en 'regla'."""
     ancho: int
     alto: int
     fx: float
@@ -158,7 +135,7 @@ class ParametrosCamara:
     rango_cm: Optional[Tuple[float, float]]
     fecha: str
     advertencias: Tuple[str, ...] = ()
-    distorsion: Optional[Tuple[float, float, float, float, float]] = None   # (k1, k2, p1, p2, k3)
+    distorsion: Optional[Tuple[float, float, float, float, float]] = None
     damero: Optional[DetalleDamero] = None
 
     @property
@@ -170,8 +147,6 @@ class ParametrosCamara:
         return fov_desde_focal(self.ancho, self.fx)
 
     def tupla(self) -> Tuple[float, float, float, float]:
-        """(fx, fy, cx, cy): lo que espera `herramienta_apriltag.detectar_en`. Con distorsión, la imagen debe
-        corregirse ANTES (vision.herramienta.Corrector); estos valores son los de la imagen corregida."""
         return self.fx, self.fy, self.cx, self.cy
 
 
@@ -197,7 +172,6 @@ def _escribir_atomico(ruta: str, texto: str) -> None:
 
 
 def guardar_camara(ruta: str, p: ParametrosCamara) -> None:
-    """Escritura atómica. Es un RESULTADO de la calibración: va a la carpeta del experimento, con fecha."""
     datos = {'version': VERSION, 'imagen': {'ancho': p.ancho, 'alto': p.alto},
              'intrinsecos': {'fx': p.fx, 'fy': p.fy, 'cx': p.cx, 'cy': p.cy}}
     if p.metodo == 'regla':
@@ -229,7 +203,6 @@ def _lista_numeros(v, nombre: str, n: int) -> List[float]:
 
 
 def cargar_camara(ruta: str) -> ParametrosCamara:
-    """Falla (ErrorYaml, ValueError) ante cualquier valor dudoso, clave desconocida o duplicada."""
     d = ye.cargar_mapeo(ruta)
     ye.exigir_claves(d, 'camara', ('version', 'imagen', 'intrinsecos', 'ajuste'), ('tag', 'distorsion'))
     if d['version'] != VERSION or isinstance(d['version'], bool):
@@ -287,3 +260,4 @@ def cargar_camara(ruta: str) -> ParametrosCamara:
         ye.numero(aj, 'rms_validacion_px', 'camara.ajuste', 0, 1000, permitir_none=True),
         ye.entero(aj, 'n_imagenes', 'camara.ajuste', 3, 10000))
     return ParametrosCamara(ancho, alto, fx, fy, cx, cy, None, None, None, None, None, fecha, tuple(adv), coef, detalle)
+

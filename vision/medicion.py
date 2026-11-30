@@ -1,17 +1,5 @@
-"""Medición de la pose de un AprilTag con una cámara calibrada: calidad, agregación, filtro y evidencia.
+# Medición de la pose de un AprilTag con una cámara calibrada: calidad, agregación, filtro y evidencia.
 
-Une lo que ya existe (herramienta del docente, calibración de cámara y corrección de distorsión) en una sola
-medición que se puede USAR: una pose solo se entrega si el tag es único, tiene la calidad pedida y, si se agrega,
-es estable entre cuadros. Ante cualquier duda devuelve "no válida" con el motivo y NUNCA una pose conjeturada.
-
-Pose en el sistema de la cámara, como la herramienta del docente: x a la derecha, y hacia abajo, z hacia adelante,
-en METROS; `dth` en GRADOS (giro del tag alrededor del eje vertical de la cámara; 0 = de frente). Esta pose NO
-está en el marco del dock: falta el montaje de la cámara en el carrito y `dock_frames.yaml`.
-
-Los umbrales de calidad (margen, hamming, dispersión) son PROVISIONALES: en simulación una detección sana da un
-margen de 105 a 120 y con poca luz baja a 23-47, pero no se han medido con la cámara real. Cada medición guarda su
-margen y su hamming para ajustarlos con datos del laboratorio.
-"""
 from __future__ import annotations
 
 import csv
@@ -31,9 +19,9 @@ ht = hv.ht
 MARGEN_MIN_DEFECTO = 30.0
 HAMMING_MAX_DEFECTO = 0
 MIN_FRACCION_VALIDOS = 0.7
-DISPERSION_MAX_POS_M = 0.005        # rango entre cuadros de x, y, z
+DISPERSION_MAX_POS_M = 0.005
 DISPERSION_MAX_DTH_DEG = 2.0
-INVALIDOS_PARA_OLVIDAR = 5          # cuadros no válidos seguidos tras los que el filtro olvida su historial
+INVALIDOS_PARA_OLVIDAR = 5
 MOTIVOS = ('sin_tag', 'otro_id', 'varios_tags', 'sin_pose', 'hamming', 'margen_bajo', 'error_pose')
 
 
@@ -58,7 +46,6 @@ class Criterios:
 
 @dataclass(frozen=True)
 class Medicion:
-    """Un cuadro. Si `valido` es False, la pose es None: no se entrega pose de una detección dudosa."""
     ts: float
     valido: bool
     motivo: Optional[str]
@@ -73,7 +60,6 @@ class Medicion:
 
 
 class CamaraTag:
-    """Una cámara lista para medir: intrínsecos, tamaño del tag y corrección de distorsión si la hay."""
 
     def __init__(self, ancho: int, alto: int, params: Tuple[float, float, float, float], tamano_m: float,
                  corrector: Optional[Callable[[Any], Any]] = None, calibrada: bool = False,
@@ -89,8 +75,6 @@ class CamaraTag:
 
     @classmethod
     def desde_yaml(cls, ruta: str, tamano_mm: Optional[float] = None) -> 'CamaraTag':
-        """Con una calibración (`camara_calibrada.yaml`). El tamaño del tag viene de la calibración de regla; con la de
-        damero hay que darlo. Si se da y la calibración ya lo trae, deben coincidir: la focal y el tamaño van ligados."""
         cam = cargar_camara(ruta)
         if cam.tamano_tag_m is not None:
             if tamano_mm is not None and abs(tamano_mm / 1000 - cam.tamano_tag_m) > 1e-4:
@@ -106,8 +90,6 @@ class CamaraTag:
 
     @classmethod
     def desde_fov(cls, ancho: int, alto: int, fov_h_deg: float, tamano_mm: float) -> 'CamaraTag':
-        """SIN calibrar: campo de visión aproximado y sin distorsión. Un 6 % de error en el campo de visión da ~2 cm
-        de error en z (docs/apriltag_sin_robot.md): usar solo para pruebas."""
         f = focal_desde_fov(ancho, fov_h_deg)
         return cls(ancho, alto, (f, f, ancho / 2, alto / 2), tamano_mm / 1000, None, False, None, f'fov {fov_h_deg:g}')
 
@@ -144,10 +126,8 @@ class CamaraTag:
                         dth_deg=float(pose['dth']), **base)
 
 
-# ------------------------------------------------------------------ agregar varios cuadros
 @dataclass(frozen=True)
 class Agregado:
-    """Mediana de los cuadros válidos y su dispersión (rango). `aceptada` es lo único que debe mirar quien la use."""
     aceptada: bool
     motivo: Optional[str]
     n_cuadros: int
@@ -180,8 +160,8 @@ def agregar(meds: Sequence[Medicion], min_fraccion: float = MIN_FRACCION_VALIDOS
     ids = {m.id for m in validos}
     if len(ids) > 1:
         return Agregado(False, 'ids_distintos', n, len(validos), motivos_rechazo=rechazos)
-    med = lambda campo: statistics.median(getattr(m, campo) for m in validos)  # noqa: E731
-    rng = lambda campo: max(getattr(m, campo) for m in validos) - min(getattr(m, campo) for m in validos)  # noqa: E731
+    med = lambda campo: statistics.median(getattr(m, campo) for m in validos)
+    rng = lambda campo: max(getattr(m, campo) for m in validos) - min(getattr(m, campo) for m in validos)
     datos = dict(id=ids.pop(), x_m=med('x_m'), y_m=med('y_m'), z_m=med('z_m'), dth_deg=med('dth_deg'),
                  rango_x_m=rng('x_m'), rango_y_m=rng('y_m'), rango_z_m=rng('z_m'), rango_dth_deg=rng('dth_deg'),
                  motivos_rechazo=rechazos)
@@ -195,8 +175,6 @@ def agregar(meds: Sequence[Medicion], min_fraccion: float = MIN_FRACCION_VALIDOS
 
 
 class FiltroMediana:
-    """Mediana móvil de los últimos cuadros válidos, para el modo continuo. Olvida todo tras varios cuadros no
-    válidos seguidos: nunca reporta una pose vieja como si fuera actual."""
 
     def __init__(self, ventana: int = 5, invalidos_para_olvidar: int = INVALIDOS_PARA_OLVIDAR) -> None:
         if not 1 <= ventana <= 100:
@@ -215,14 +193,12 @@ class FiltroMediana:
                 self._poses.clear()
         if len(self._poses) < min(3, self._ventana):
             return None
-        med = lambda c: statistics.median(getattr(p, c) for p in self._poses)  # noqa: E731
+        med = lambda c: statistics.median(getattr(p, c) for p in self._poses)
         return {'x_m': med('x_m'), 'y_m': med('y_m'), 'z_m': med('z_m'), 'dth_deg': med('dth_deg'),
                 'n': float(len(self._poses))}
 
 
-# ------------------------------------------------------------------ fuentes de fotogramas
 def fotogramas_camara(abrir_camara: Callable[[], Any], descartar: int = 3) -> Iterator[Any]:
-    """Cuadros de una cámara. Descarta los primeros (autoexposición). Si la cámara se cae, lanza ErrorMedicion."""
     cam = abrir_camara()
     if not cam.isOpened():
         raise ErrorMedicion('no se pudo abrir la cámara. ¿Otro programa la usa (nodo de ROS, otra terminal)? '
@@ -260,7 +236,6 @@ def fotogramas_video(ruta: str) -> Iterator[Any]:
         cap.release()
 
 
-# ------------------------------------------------------------------ evidencia: comparar con regla y transportador
 COLUMNAS = ['fecha', 'tag_id', 'aceptada', 'motivo', 'n_cuadros', 'n_validos', 'z_cm', 'x_cm', 'y_cm', 'dth_deg',
             'rango_z_cm', 'rango_dth_deg', 'esp_z_cm', 'esp_x_cm', 'esp_dth_deg', 'offset_cm', 'err_z_cm', 'err_x_cm',
             'err_dth_deg', 'camara', 'calibrada', 'observaciones']
@@ -268,9 +243,8 @@ COLUMNAS = ['fecha', 'tag_id', 'aceptada', 'motivo', 'n_cuadros', 'n_validos', '
 
 @dataclass(frozen=True)
 class Esperado:
-    """Verdad de terreno medida con regla y transportador. z desde el frente de la lente al plano del tag."""
     z_cm: float
-    x_cm: Optional[float] = None       # + a la derecha del eje de la cámara
+    x_cm: Optional[float] = None
     dth_deg: Optional[float] = None
 
     def __post_init__(self) -> None:
@@ -289,12 +263,10 @@ def _fmt(v: Optional[float], n: int = 3) -> str:
 def registrar_comparacion(ruta_csv: str, ag: Agregado, esperado: Esperado, cam: CamaraTag,
                           offset_cm: Optional[float] = None, observaciones: str = '',
                           fecha: Optional[str] = None) -> Dict[str, Any]:
-    """Añade una fila a la evidencia (también las mediciones NO aceptadas: conservar lo que falla). Si se conoce el
-    desfase de la regla (centro óptico detrás del frente de la lente) se resta de z antes de comparar."""
     if '\n' in observaciones or ',' in observaciones:
         raise ErrorMedicion('las observaciones no pueden llevar comas ni saltos de línea')
     desfase = offset_cm if offset_cm is not None else cam.offset_cm
-    cm = lambda v: None if v is None else v * 100  # noqa: E731
+    cm = lambda v: None if v is None else v * 100
     z, x = cm(ag.z_m), cm(ag.x_m)
     err_z = None if z is None else z - (desfase or 0.0) - esperado.z_cm
     err_x = None if x is None or esperado.x_cm is None else x - esperado.x_cm
@@ -323,16 +295,14 @@ def registrar_comparacion(ruta_csv: str, ag: Agregado, esperado: Esperado, cam: 
 class Resumen:
     n_filas: int
     n_aceptadas: int
-    errores: Dict[str, Dict[str, float]]      # variable -> {n, medio_abs, p95_abs, max_abs}
+    errores: Dict[str, Dict[str, float]]
     cumple: bool
     tol_cm: float
     tol_deg: float
-    sin_comparar: int                          # aceptadas sin error calculable
+    sin_comparar: int
 
 
 def resumen(ruta_csv: str, tol_cm: float = 1.0, tol_deg: float = 2.0) -> Resumen:
-    """Estadística de los errores de las mediciones ACEPTADAS. Cumple si el máximo de cada error está dentro de la
-    tolerancia (1 cm y 2° son provisionales: una cuarta parte y un tercio de la tolerancia del acople)."""
     if not (math.isfinite(tol_cm) and tol_cm > 0 and math.isfinite(tol_deg) and tol_deg > 0):
         raise ErrorMedicion('las tolerancias deben ser positivas')
     try:
@@ -377,3 +347,4 @@ def informe_resumen(r: Resumen) -> str:
         lineas.append(f'AVISO: solo {r.n_aceptadas} mediciones aceptadas; para decidir hacen falta decenas en distintas distancias, '
                       'posiciones y ángulos')
     return '\n'.join(lineas)
+

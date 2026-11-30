@@ -1,12 +1,6 @@
 #!/usr/bin/env python3
-"""Comprueba que la evidencia de la tanda EXISTE y TIENE CONTENIDO: video, rosbag2 y CSV de cada vuelta.
+# Comprueba que la evidencia de la tanda EXISTE y TIENE CONTENIDO: video, rosbag2 y CSV de cada vuelta.
 
-    python3 evidencia/verificar_evidencias.py carpeta [--spec evidencia/evidencia.yaml] [--json informe.json]
-
-No se fía de los metadatos: el MP4 se recorre por cajas (moov, mdat, resolución, fps, duración) y los rosbag2 se cuentan mensaje a
-mensaje en su SQLite, porque en RC-1 hubo bags con metadatos pero sin mensajes. Si hay `eventos.jsonl` en la carpeta se usan
-los tiempos de cada vuelta para comprobar que video y bag la cubren. Código de salida: 0 sin fallas, 1 con alguna.
-"""
 from __future__ import annotations
 
 import argparse
@@ -23,7 +17,7 @@ from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence, Tuple
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from comun import yaml_estricto as ye  # noqa: E402
+from comun import yaml_estricto as ye
 
 ESPEC_DEFECTO = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'evidencia.yaml')
 VERSION = 1
@@ -90,7 +84,7 @@ def cargar_spec(ruta: str = ESPEC_DEFECTO) -> Spec:
 
 @dataclass(frozen=True)
 class Hallazgo:
-    nivel: str          # OK | AVISO | FALLA
+    nivel: str
     item: str
     detalle: str
 
@@ -120,12 +114,10 @@ class Informe:
 
 
 def num_vuelta(nombre: str, estricto: bool = False) -> Optional[int]:
-    """Número de vuelta del nombre (lap01, vuelta_2, v3). `estricto` (carpetas contenedoras) no acepta la `v` suelta."""
     m = re.search(r'(?i)(?<![a-z])(?:vuelta|lap' + ('' if estricto else '|v') + r')[_\- ]?0*(\d+)', nombre)
     return int(m.group(1)) if m else None
 
 
-# ------------------------------------------------------------------ MP4
 def _hijos(buf: bytes, ini: int, fin: int):
     while ini + 8 <= fin:
         tam, tipo = struct.unpack_from('>I4s', buf, ini)
@@ -164,7 +156,6 @@ def _pista_video(buf: bytes, ini: int, fin: int) -> Optional[dict]:
 
 
 def inspeccionar_mp4(ruta: str) -> dict:
-    """{ancho, alto, fps, duracion_s, muestras, bytes_mdat}. Lanza ErrorArchivo si falta moov (grabación sin cerrar), mdat, o el archivo está cortado."""
     tam_archivo = os.path.getsize(ruta)
     if tam_archivo == 0:
         raise ErrorArchivo('archivo vacío')
@@ -207,9 +198,7 @@ def inspeccionar_mp4(ruta: str) -> dict:
     return info
 
 
-# ------------------------------------------------------------------ rosbag2
 def inspeccionar_bag(carpeta: str) -> dict:
-    """Cuenta los mensajes de verdad. {formato, metadata, topics{nombre: {real, meta, vacios}}, inicio_s, fin_s, problemas[(nivel, texto)]}."""
     info: dict = {'formato': None, 'metadata': False, 'topics': {}, 'inicio_s': None, 'fin_s': None, 'problemas': []}
     meta_ruta, archivos, cuentas = os.path.join(carpeta, 'metadata.yaml'), [], {}
     if os.path.exists(meta_ruta):
@@ -260,7 +249,6 @@ def inspeccionar_bag(carpeta: str) -> dict:
     return info
 
 
-# ------------------------------------------------------------------ verificación
 def _recorrer(raiz: str):
     mp4, bags, csvs = [], [], []
     for d, dirs, files in os.walk(raiz):
@@ -382,8 +370,6 @@ def _si(valor: Optional[str]) -> bool:
 
 
 def _secuencias(inf: Informe, item: str, cab: Sequence[str], filas: Sequence[dict]) -> None:
-    """Una entrega correcta SIN reset aplicado es una secuencia de pit incompleta (medir, acoplar, solicitar, RESET, recalibrar).
-    Se recalcula desde `intercambio` y `reset`; si la columna `secuencia_completa` está, debe decir lo mismo. Sin esas columnas no se revisa."""
     if not {'intercambio', 'reset'} <= set(cab):
         return
     incompletas, incoherentes = [], []
@@ -475,7 +461,7 @@ def imprimir(inf: Informe) -> None:
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
-    p = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    p = argparse.ArgumentParser(description='Comprueba que la evidencia de la tanda EXISTE y TIENE CONTENIDO: video, rosbag2 y CSV de cada vuelta')
     p.add_argument('carpeta')
     p.add_argument('--spec', default=ESPEC_DEFECTO)
     p.add_argument('--vueltas', type=int, help='sobrescribe las vueltas de la especificación')
@@ -499,3 +485,4 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
 if __name__ == '__main__':
     raise SystemExit(main())
+

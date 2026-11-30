@@ -1,9 +1,5 @@
-"""AprilTag sin robot: imágenes sintéticas con pose conocida pasadas por la herramienta del docente.
+# AprilTag sin robot: imágenes sintéticas con pose conocida pasadas por la herramienta del docente.
 
-Necesita OpenCV y pupil-apriltags (requirements-vision.txt); si faltan, se omite. Solo usa tag36h11, la
-familia del reto: la librería nativa aborta con memoria corrupta al mezclar familias en un proceso.
-Valida la herramienta con una cámara ideal; NO valida la cámara real ni su calibración.
-"""
 import sys
 import unittest
 from pathlib import Path
@@ -16,7 +12,7 @@ try:
     import herramienta_apriltag as ht
     s.detector()
     HAY = True
-except Exception as e:  # noqa: BLE001 - cualquier fallo de import/crear el detector = omitir
+except Exception as e:
     HAY, MOTIVO = False, repr(e)
 
 
@@ -38,7 +34,6 @@ class TestDeteccion(unittest.TestCase):
         self.assertIsNone(s.medir(escena(tag_id=3), 70.0, tag_id=4))
 
     def test_dos_tags_no_se_adivinan(self):
-        """medir devuelve None si ve más de uno: es mejor no medir que medir el equivocado."""
         izq = escena(t=(-0.08, 0.0, 0.40), tag_id=1)
         der = escena(t=(0.08, 0.0, 0.40), tag_id=2)
         junta = np.minimum(izq, der)
@@ -64,8 +59,6 @@ class TestPose(unittest.TestCase):
             self.assertAlmostEqual(d['dth'], yaw, delta=2.0, msg=f'dth yaw {yaw}')
 
     def test_signo_de_dth(self):
-        """Convención de la herramienta: dth > 0 cuando el tag gira como rot_y(+). Hay que confirmar físicamente
-        qué sentido real es ese respecto del carrito y del dock antes de usarlo en la compensación."""
         self.assertGreater(s.medir(escena(yaw=25), 70.0)['pose']['dth'], 20)
         self.assertLess(s.medir(escena(yaw=-25), 70.0)['pose']['dth'], -20)
 
@@ -77,7 +70,6 @@ class TestPose(unittest.TestCase):
         self.assertAlmostEqual(c['z'], 0.34, delta=0.003)
 
     def test_precision_con_ruido_dentro_de_la_tolerancia_con_margen(self):
-        """Muestras aleatorias en el entorno del dock: p95 del error de dth < 3° (tolerancia 6°) y de posición < 0.5 cm."""
         rng = np.random.default_rng(11)
         ex, ez, eth = [], [], []
         for i in range(30):
@@ -97,24 +89,22 @@ class TestPose(unittest.TestCase):
             d = s.medir(escena(yaw=yaw, ancho=320, alto=240, semilla=i), 70.0)
             self.assertIsNotNone(d)
             errs.append(abs(d['pose']['dth'] - yaw))
-        self.assertLess(max(errs), 5.0)   # el barrido (40 muestras) ve máximos de hasta ~3.7° con 320x240 de frente
+        self.assertLess(max(errs), 5.0)
 
 
 @unittest.skipUnless(HAY, 'OpenCV o pupil-apriltags no disponibles')
 class TestSensibilidadALaCalibracion(unittest.TestCase):
-    """Lo que más puede estropear la medición real: la distancia z depende de la focal y del tamaño impreso."""
 
     def medir_con(self, fov_real, fov_supuesto, lado_real=0.06):
         img = s.renderizar(3, s.rot_y(0.0), (0.0, 0.0, 0.28), 640, 480, fov_real, desenfoque_px=0.8, ruido=3.0,
                            semilla=1, tamano_m=lado_real)
         d = ht.detectar_en(s.detector(), img, s.parametros_camara(640, 480, fov_supuesto), s.TAMANO_M)[0]['pose']
-        return abs(d['z'] - 0.28) * 100   # cm
+        return abs(d['z'] - 0.28) * 100
 
     def test_con_la_calibracion_correcta_el_error_es_minimo(self):
         self.assertLess(self.medir_con(70, 70), 0.3)
 
     def test_un_fov_equivocado_un_6_por_ciento_come_la_mitad_de_la_tolerancia(self):
-        """Hallazgo: 66° real y 70° supuesto -> ~2 cm de error en z (la tolerancia de acople es 4 cm)."""
         self.assertGreater(self.medir_con(66, 70), 1.5)
         self.assertGreater(self.medir_con(74, 70), 1.5)
 
@@ -122,8 +112,9 @@ class TestSensibilidadALaCalibracion(unittest.TestCase):
         self.assertGreater(self.medir_con(60, 70), 4.0)
 
     def test_un_tag_impreso_con_escala_equivocada_tambien_pesa(self):
-        self.assertGreater(self.medir_con(70, 70, lado_real=0.057), 1.0)   # impresora al 95 %
+        self.assertGreater(self.medir_con(70, 70, lado_real=0.057), 1.0)
 
 
 if __name__ == '__main__':
     unittest.main()
+

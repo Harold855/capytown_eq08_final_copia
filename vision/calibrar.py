@@ -1,9 +1,5 @@
-"""Calibración de la focal de la cámara con un AprilTag y distancias medidas con regla (orquestación).
+# Calibración de la focal de la cámara con un AprilTag y distancias medidas con regla (orquestación).
 
-Capturar (con la cámara) -> calcular (ajuste de focal y offset) -> validar (con capturas nuevas). La matemática
-está en `calibracion_focal.py`; aquí está la lectura de imágenes y CSV, la detección con la herramienta del
-docente y la captura interactiva. Solo LEE la cámara: no mueve ningún robot.
-"""
 from __future__ import annotations
 
 import csv
@@ -25,15 +21,11 @@ DTH_AVISO_DEG = 15.0
 DISTANCIA_CM = (5.0, 100.0)
 TAMANO_MM = (5.0, 500.0)
 ENCABEZADO_CSV = ['imagen', 'distancia_cm', 'posicion']
-ENCABEZADO_CSV_ANTIGUO = ENCABEZADO_CSV[:2]      # se sigue leyendo; todas las filas cuentan como 'centro'
+ENCABEZADO_CSV_ANTIGUO = ENCABEZADO_CSV[:2]
 POSICION_CENTRO = 'centro'
 
 
-# ------------------------------------------------------------------ lectura
 def leer_csv(ruta: Path) -> List[Tuple[Path, float, str]]:
-    """`imagen,distancia_cm[,posicion]`; las rutas son relativas a la carpeta del CSV. `posicion` es un nombre
-    libre (centro, izq, der, arriba, abajo...): la calibración usa solo 'centro'; la validación las separa.
-    Falla cerrado ante filas dudosas."""
     ruta = Path(ruta)
     try:
         with open(ruta, newline='', encoding='utf-8') as f:
@@ -88,8 +80,6 @@ def _params(f: float, ancho: int, alto: int) -> Tuple[float, float, float, float
 def medir_grupos(caps: Sequence[Captura], params: Tuple[float, float, float, float], tamano_m: float,
                  tag_id: Optional[int], corrector: Optional[Callable[[Any], Any]] = None
                  ) -> Tuple[Dict[Tuple[float, str], List[Tuple[float, float]]], List[str]]:
-    """{(distancia, posición): [(z_cm, dth)]} y los nombres de las imágenes sin tag válido. `corrector` quita la
-    distorsión del lente antes de detectar (`vision.herramienta.Corrector`)."""
     grupos: Dict[Tuple[float, str], List[Tuple[float, float]]] = {}
     sin_tag: List[str] = []
     for c in caps:
@@ -101,12 +91,11 @@ def medir_grupos(caps: Sequence[Captura], params: Tuple[float, float, float, flo
     return grupos, sin_tag
 
 
-# ------------------------------------------------------------------ calcular
 @dataclass(frozen=True)
 class ResultadoCalculo:
     parametros: ParametrosCamara
     ajuste: Ajuste
-    z_por_distancia_cm: Dict[float, float]   # mediana de z medida con la focal ajustada
+    z_por_distancia_cm: Dict[float, float]
     n_imagenes: int
     sin_tag: Tuple[str, ...]
     dth_max_deg: float
@@ -118,7 +107,7 @@ def calcular(ruta_csv: Path, tamano_mm: float, tag_id: Optional[int] = None, fov
         raise ErrorCalibracion(f'--tamano-mm debe estar entre {TAMANO_MM[0]:g} y {TAMANO_MM[1]:g} (lado del cuadrado negro)')
     tamano_m = tamano_mm / 1000
     todas = cargar_capturas(leer_csv(Path(ruta_csv)))
-    caps = [c for c in todas if c.posicion == POSICION_CENTRO]      # el ajuste usa solo el tag centrado
+    caps = [c for c in todas if c.posicion == POSICION_CENTRO]
     laterales = len(todas) - len(caps)
     if not caps:
         raise ErrorCalibracion(f"ninguna captura tiene posición '{POSICION_CENTRO}': la calibración se hace con el tag centrado")
@@ -178,16 +167,15 @@ def informe_calculo(r: ResultadoCalculo) -> str:
     return '\n'.join(lineas)
 
 
-# ------------------------------------------------------------------ validar
 @dataclass(frozen=True)
 class ResultadoValidacion:
-    filas: Tuple[Tuple[float, str, float, float], ...]   # (distancia regla, posición, z medida - offset, error), cm
+    filas: Tuple[Tuple[float, str, float, float], ...]
     max_error_cm: float
     tolerancia_cm: float
     sin_tag: Tuple[str, ...]
     offset_cm: float = 0.0
-    offset_estimado: bool = False      # True si la calibración (damero) no trae offset y se estimó con estas capturas
-    corregida: bool = False            # True si se corrigió la distorsión antes de medir
+    offset_estimado: bool = False
+    corregida: bool = False
 
     @property
     def ok(self) -> bool:
@@ -196,9 +184,6 @@ class ResultadoValidacion:
 
 def validar(ruta_camara: str, ruta_csv: Path, tag_id: Optional[int] = None, tolerancia_cm: float = 1.0,
             tamano_mm: Optional[float] = None) -> ResultadoValidacion:
-    """Mide con la calibración guardada capturas NUEVAS (otras distancias y posiciones) y compara con la regla.
-    Si la calibración es de damero: corrige la distorsión antes de medir, pide `tamano_mm` (no lo guarda) y estima
-    el offset de la regla con las propias capturas centradas (el damero no lo conoce)."""
     if not math.isfinite(tolerancia_cm) or tolerancia_cm <= 0:
         raise ErrorCalibracion('la tolerancia debe ser positiva')
     cam = cargar_camara(ruta_camara)
@@ -252,15 +237,12 @@ def informe_validacion(r: ResultadoValidacion) -> str:
     return '\n'.join(lineas)
 
 
-# ------------------------------------------------------------------ capturar (necesita la cámara)
 def capturar(abrir_camara: Callable[[], Any], distancias_cm: Sequence[float], salida: Path, *, cuadros: int = 10,
              posicion: str = POSICION_CENTRO,
              descartar: int = 3, tag_id: Optional[int] = None, tamano_mm: float = 60.0,
              fov_inicial_deg: float = FOV_INICIAL_DEG, leer_entrada: Callable[[str], str] = input,
              escribir: Callable[[str], None] = print, dormir: Callable[[float], None] = time.sleep,
              intervalo_s: float = 0.1, intentos: int = 3) -> Path:
-    """Guía la toma: para cada distancia pide colocar el tag, descarta unos cuadros (autoexposición), guarda los
-    cuadros donde se ve el tag y los anota en `capturas.csv`. Devuelve la ruta del CSV."""
     if not 1 <= cuadros <= 100:
         raise ErrorCalibracion('--cuadros debe estar entre 1 y 100')
     posicion = posicion.strip().lower()
@@ -327,3 +309,4 @@ def capturar(abrir_camara: Callable[[], Any], distancias_cm: Sequence[float], sa
     finally:
         cam.release()
     return ruta_csv
+

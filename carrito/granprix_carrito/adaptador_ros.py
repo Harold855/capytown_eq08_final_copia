@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
-"""Nodo `maquina_pit`: conecta el núcleo (maquina_pit.py) con ROS 2. No hay puente MQTT propio: los mensajes del contrato
-viajan como JSON en `std_msgs/String` hacia y desde el `puente_mqtt` del curso. Los NOMBRES de esos tópicos son nuestros y
-provisionales (el curso aún no publica la plantilla); cámbialos por parámetros. Un solo hilo (rclpy.spin): sin cerrojos."""
+# Nodo `maquina_pit`: conecta la máquina del pit con ROS 2.
+
 import json
 import os
 import sys
@@ -10,13 +9,13 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(RAIZ))
-sys.path.insert(0, str(RAIZ / 'scripts' / 'roscar_v01'))    # mensajes_contrato.py: constructores del contrato
+sys.path.insert(0, str(RAIZ / 'scripts' / 'roscar_v01'))
 
-from carrito.granprix_carrito.gestor_reset import dth_de_cuaternion, yaw_de_cuaternion  # noqa: E402
+from carrito.granprix_carrito.gestor_reset import dth_de_cuaternion, yaw_de_cuaternion
 
 DOCK_CADA_S = 1.0
 PERFILES = ('fisico', 'simulado')
-CMD_SIMULADO = '/cmd_vel'          # el simulador del docente (RC-1) escucha aquí; el robot real NO tiene valor por defecto
+CMD_SIMULADO = '/cmd_vel'
 PARAMETROS = {
     'carrito_dir': str(RAIZ / 'carrito' / 'config'), 'robot': 'eq08-roscar', 'marcos_yaml': '', 'mision_yaml': '', 'acople_yaml': '',
     'perfil': 'fisico', 'odom_topic': '/odom', 'tag_topic': '/tag/pose', 'cmd_topic': '', 'reset_service': '/reset_pose/aplicar',
@@ -30,7 +29,6 @@ PARAMETROS = {
 
 
 def leer_json(texto):
-    """Dict del JSON o None si no es un objeto JSON válido (se descarta: nunca autoriza nada)."""
     try:
         d = json.loads(texto)
     except (TypeError, ValueError):
@@ -39,8 +37,6 @@ def leer_json(texto):
 
 
 def resolver_cmd_topic(p):
-    """Tópico del mando. Perfil físico: debe darse explícito (la entrada de twist_mux asignada al equipo) o el nodo no arranca.
-    Perfil simulado: por defecto el del simulador. Nunca se asume `/cmd_vel` en el robot real."""
     if p['perfil'] not in PERFILES:
         raise ValueError(f"perfil debe ser uno de {PERFILES}, no {p['perfil']!r}")
     cmd = p['cmd_topic'].strip() if isinstance(p['cmd_topic'], str) else ''
@@ -111,7 +107,6 @@ def _clase_nodo():
             self.create_timer(1.0 / p['hz'], self._tick)
             self.create_timer(1.0 / p['telemetria_hz'], self._telemetria)
 
-        # ---------------- Salida (ejecutor) y Puerto (máquina)
         def publicar(self, v, w):
             m = Twist()
             m.linear.x, m.angular.z = float(v), float(w)
@@ -148,7 +143,6 @@ def _clase_nodo():
             log = self.get_logger()
             (log.error if nivel == 'error' else log.warning if nivel == 'aviso' else log.info)(texto)
 
-        # ---------------- Entradas
         def _avisar(self, clave, texto):
             self._ruido[clave] = self._ruido.get(clave, 0) + 1
             if self._ruido[clave] % 50 == 1:
@@ -207,7 +201,6 @@ def _clase_nodo():
                 self.fsm.recibir_resultado(n, d['ok'], d.get('pieza_dejo'), d['motivo'] if isinstance(d.get('motivo'), str) else None,
                                            tc if isinstance(tc, (int, float)) and not isinstance(tc, bool) else None)
 
-        # ---------------- Servicios y ciclo
         def _srv_reiniciar(self, peticion, respuesta):
             respuesta.success = self.fsm.reiniciar()
             respuesta.message = json.dumps(self.fsm.instantanea())
@@ -224,7 +217,7 @@ def _clase_nodo():
             antes = f.estado
             f.paso()
             ahora = time.monotonic()
-            if f.mision.estacion != self._dock or ahora - self._t_dock >= DOCK_CADA_S:      # se repite: quien arranque tarde también se entera
+            if f.mision.estacion != self._dock or ahora - self._t_dock >= DOCK_CADA_S:
                 self._dock, self._t_dock = f.mision.estacion, ahora
                 self.pub_dock.publish(Int32(data=int(self._dock)))
             if f.estado is not self._ultimo:
@@ -279,3 +272,4 @@ def main(args=None):
 
 if __name__ == '__main__':
     main()
+

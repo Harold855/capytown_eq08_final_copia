@@ -1,3 +1,5 @@
+# Pruebas de matematica.
+
 import math
 from pathlib import Path
 import sys
@@ -39,7 +41,6 @@ class TestMatematica(unittest.TestCase):
         self.assertAlmostEqual(cd,real_sd,delta=.01)
 
     def test_con_valor_nominal_converge_sesgado(self):
-        """Error típico: pasar el giro nominal en lugar del comandado. Converge a ~raiz(escala real)."""
         random.seed(3); ca=1.; real=1.09
         for _ in range(40):
             enviado=compensar(1.,2.,1.,ca)[0]
@@ -48,3 +49,4 @@ class TestMatematica(unittest.TestCase):
         self.assertGreater(real-ca,.04)
 
 if __name__=='__main__': unittest.main()
+

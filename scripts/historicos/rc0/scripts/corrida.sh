@@ -1,22 +1,25 @@
 #!/usr/bin/env bash
-# Corrida guiada para el Reto 0
-# Tarea: comprueba el entorno, graba el bag, mueve el robot (con confirmación), para el bag, pide lo que se midió con cint o transportador y arma la fila del CSV. Cada paso que falla dice que falló y qué hacer.
-#
-# Uso (dentro del contenedor, en la raíz del repositorio, con el robot sin cargador):
-#   bash scripts/corrida.sh recta      A1 <n> [--rapido]   # Parte B: recta de calibración -> linea_recta.csv
-#   bash scripts/corrida.sh calibrar_b A1 <n> [--rapido]   # Parte C: giro con calibrate_beff del docente (graba el bag)
-#   bash scripts/corrida.sh recta      A2 <n> [--rapido]   # Parte D: recta de validación  -> validacion.csv
-# <n> = número de corrida/iteración (1, 2, 3...). --rapido salta el preflight (úsalo en repeticiones seguidas).
-#
-# no mueve el robot por su cuenta: secuencia_rc0.py (o calibrate_beff) sigue pidiendo confirmación; este script solo ordena los pasos. 
-# no calcula ni aplica r/b_eff (ver scripts/aplicar_param.sh). 
+# Corrida guiada para el Reto 0.
 
 cd "$(dirname "$0")/.." || exit 1
 MODO="${1:-}"; VAR="${2:-}"; N="${3:-}"; RAPIDO=0
 [ "${4:-}" = "--rapido" ] && RAPIDO=1
 
 uso() {
-  sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'
+  cat <<'USO'
+Corrida guiada para el Reto 0
+Tarea: comprueba el entorno, graba el bag, mueve el robot (con confirmación), para el bag, pide lo que se midió con cint o transportador y arma la fila del CSV. Cada paso que falla dice que falló y qué hacer.
+
+Uso (dentro del contenedor, en la raíz del repositorio, con el robot sin cargador):
+  bash scripts/corrida.sh recta      A1 <n> [--rapido]   # Parte B: recta de calibración -> linea_recta.csv
+  bash scripts/corrida.sh calibrar_b A1 <n> [--rapido]   # Parte C: giro con calibrate_beff del docente (graba el bag)
+  bash scripts/corrida.sh recta      A2 <n> [--rapido]   # Parte D: recta de validación  -> validacion.csv
+<n> = número de corrida/iteración (1, 2, 3...). --rapido salta el preflight (úsalo en repeticiones seguidas).
+
+no mueve el robot por su cuenta: secuencia_rc0.py (o calibrate_beff) sigue pidiendo confirmación; este script solo ordena los pasos. 
+no calcula ni aplica r/b_eff (ver scripts/aplicar_param.sh). 
+
+USO
 }
 err() { echo "ERROR: $*" >&2; exit 2; }
 
@@ -42,7 +45,6 @@ esac
 command -v ros2 >/dev/null 2>&1 || err "ros2 no está en el PATH: entra al contenedor (bash ~/ros2_humble.sh)."
 [ -f capytown_esan/analizar_bag.py ] || err "no encuentro capytown_esan/analizar_bag.py: ejecuta desde la raíz del repo."
 
-# ------------------------------------------ 1. Verificacion con preflight ------------------------------------------------------
 if [ "$RAPIDO" -eq 0 ]; then
   bash scripts/preflight.sh || { echo; echo "ERROR: el preflight tiene FALLAS. No se mueve nada." >&2; exit 1; }
 else
@@ -54,7 +56,6 @@ leer_bat()   { timeout 6 ros2 topic echo /battery --once 2>/dev/null | awk '/dat
 R_USADO="$(leer_param wheel_radius)"; B_USADO="$(leer_param wheel_separation)"
 [ -n "$R_USADO" ] && [ -n "$B_USADO" ] || err "no pude leer wheel_radius/wheel_separation de /odom_corrector (¿el nodo estara caído?)"
 
-# --------------------------------- 2. Una lista de comprobación física ----------------------------------------------
 cat <<EOF
 
 CORRIDA $PREFIJO   (r = $R_USADO m · b_eff = $B_USADO m)
@@ -69,7 +70,6 @@ read -r -p "Escribe SI cuando todo esté listo (otra cosa cancela): " RESP
 
 BAT_A="$(leer_bat)"; echo "batería antes (valor crudo): ${BAT_A:-?}"
 
-# ------------------------------------ 3. El bag en segundo plano ----------------------------------------------------
 LOGBAG="$(mktemp /tmp/rc0_bag.XXXXXX)"; BAGPID=""
 limpiar() {
   if [ -n "${BAGPID:-}" ] && kill -0 "$BAGPID" 2>/dev/null; then
@@ -99,7 +99,6 @@ BAGDIR="$(sed -n 's/.*->  *\(bags\/[^ ]*\).*/\1/p' "$LOGBAG" | head -1)"
 echo "bag grabando en: $BAGDIR"
 sleep 1
 
-# ------------------------------ 4. El movimiento (siempre con confirmación propia de cada programa) ------------------------------
 SEQ=( ${RC0_SECUENCIA_CMD:-python3 capytown_esan/secuencia_rc0.py} )
 CAL=( ${RC0_CALIB_CMD:-ros2 run capytown_esan calibrate_beff} )
 RC=0
@@ -126,7 +125,6 @@ if [ "$MODO" != "calibrar_b" ] && [ "$RC" -ne 0 ]; then
   if [ "$SEGUIR" != "s" ]; then limpiar; echo "Corrida descartada. El bag queda en $BAGDIR (no se borra)."; exit 6; fi
 fi
 
-# -------------------------------------- 5. Parar el bag y comprobarlo -------------------------------------------------
 limpiar
 BAT_D="$(leer_bat)"; echo "batería después (valor crudo): ${BAT_D:-?}"
 [ -f "$BAGDIR/metadata.yaml" ] && ls "$BAGDIR"/*.db3 >/dev/null 2>&1 \
@@ -138,8 +136,7 @@ if [ "$MODO" != "calibrar_b" ] && { [ -z "$CMDN" ] || [ "$CMDN" -eq 0 ]; }; then
   echo "AVISO: el bag NO tiene mensajes de /cmd_vel: la secuencia no publicó o el bag no los vio. Revisa antes de medir." >&2
 fi
 
-# ---------------------------------------- 6. Lo que se medio y la fila del CSV -------------------------------------------
-pedir() {  # pedir "texto" VARIABLE min max "pista"
+pedir() {
   local intento v
   for intento in 1 2 3; do
     read -r -p "$1: " v
@@ -191,7 +188,6 @@ else
   fi
 fi
 
-# ------------------------------------------- 7. Bitácora ----------------------------------------------------------------
 read -r -p "nota de la corrida (opcional, Enter para omitir): " NOTA
 BL="bitacora_corridas.csv"
 [ -s "$BL" ] || echo "timestamp,modo,variante,n,bag,bateria_antes,bateria_despues,r,b_eff,resultado,observacion,nota" > "$BL"

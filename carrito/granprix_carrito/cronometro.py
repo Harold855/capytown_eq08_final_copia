@@ -1,9 +1,5 @@
-"""Tiempos de vueltas, sectores y pits calculados desde los eventos de la misión (por si la base no los ofrece).
+# Tiempos de vueltas, sectores y pits calculados desde los eventos de la misión.
 
-Vuelta = desde la llegada a E1 hasta el fin del pit de E4 (la misma que se publica en `vuelta`). Los cuatro sectores suman
-exactamente la vuelta: S1 llegada E1 -> llegada E2, S2 E2 -> E3, S3 E3 -> E4 y S4 llegada E4 -> fin de su pit (cada sector
-incluye el pit de su estación de salida). Un dato que falta queda en None y nunca se inventa.
-"""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -18,8 +14,8 @@ class VueltaTiempo:
     t_inicio: float
     t_fin: float
     duracion: float
-    sectores: Tuple[Optional[float], ...]       # 4
-    pits: Tuple[Optional[float], ...]           # 4, tiempo de pit por estación
+    sectores: Tuple[Optional[float], ...]
+    pits: Tuple[Optional[float], ...]
     valida: bool
 
 
@@ -54,7 +50,6 @@ def vueltas_desde_eventos(eventos: Sequence[Evento]) -> List[VueltaTiempo]:
 
 
 def resumen_vueltas(vueltas: Sequence[VueltaTiempo]) -> dict:
-    """Última, mejor y delta como en el tablero (delta = última − mejor)."""
     if not vueltas:
         return {'ultima': None, 'mejor': None, 'delta': None, 'media': None}
     d = [v.duracion for v in vueltas]
@@ -62,7 +57,6 @@ def resumen_vueltas(vueltas: Sequence[VueltaTiempo]) -> dict:
 
 
 def tramos_desde_eventos(eventos: Sequence[Evento]) -> List[Tuple[int, int, float]]:
-    """(vuelta, estación de destino, duración) de cada tramo: del inicio de NAVEGANDO a la llegada (MIDIENDO)."""
     salida, out = None, []
     for e in eventos:
         if e.tipo == 'estado' and e.estado == 'NAVEGANDO':
@@ -73,3 +67,4 @@ def tramos_desde_eventos(eventos: Sequence[Evento]) -> List[Tuple[int, int, floa
         elif e.tipo == 'estado' and e.estado == 'FALLA':
             salida = None
     return out
+

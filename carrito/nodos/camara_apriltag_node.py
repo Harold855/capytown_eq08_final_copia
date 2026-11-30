@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
+# Nodo ROS 2 de la cámara: detecta el tag del dock y publica su pose.
+
 import json
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from carrito.granprix_carrito.gestor_reset import cuaternion_de_dth  # noqa: E402
+from carrito.granprix_carrito.gestor_reset import cuaternion_de_dth
 
 CANALES = {'mono8': 1, 'rgb8': 3, 'bgr8': 3}
 PARAMETROS = {
@@ -50,7 +52,7 @@ def _clase_nodo():
             self.camara = CamaraTag.desde_yaml(p['camara_yaml'], p['tamano_mm'] or None)
             self.criterios = Criterios(p['margen_min'], int(p['hamming_max']))
             self.filtro = FiltroMediana(int(p['ventana']))
-            self.tag_id = int(p['tag_id']) or None      # fijo (pruebas con un solo dock); 0 = el de la estación actual (/pit/dock)
+            self.tag_id = int(p['tag_id']) or None
             self.estacion = None
             self.conteo = {}
             self.pub = self.create_publisher(PoseStamped, p['tag_topic'], 10)
@@ -71,13 +73,13 @@ def _clase_nodo():
                 return
             if n != self.estacion:
                 self.estacion = n
-                self.filtro = FiltroMediana(int(self.p['ventana']))          # lo medido del tag anterior no vale para éste
+                self.filtro = FiltroMediana(int(self.p['ventana']))
                 self.get_logger().info(f'se busca el tag de la estación {n}')
 
         def _imagen(self, msg):
-            objetivo = self.tag_id or self.estacion                            # el ID del tag es el número de estación
+            objetivo = self.tag_id or self.estacion
             if objetivo is None:
-                self._contar('sin_dock')                                       # sin saber qué dock toca, no se mide (falla cerrada)
+                self._contar('sin_dock')
                 return
             try:
                 gris = imagen_a_gris(msg.height, msg.width, msg.encoding, msg.step, msg.data)
@@ -92,7 +94,7 @@ def _clase_nodo():
                 return
             self._contar('valido' if med.valido else med.motivo)
             pose = self.filtro.agregar(med)
-            if pose is None or not med.valido:      # un cuadro sin tag no republica la pose anterior con la hora de ahora
+            if pose is None or not med.valido:
                 return
             m = PoseStamped()
             m.header.stamp, m.header.frame_id = stamp, self.p['frame_id']
@@ -123,3 +125,4 @@ def main(args=None):
 
 if __name__ == '__main__':
     main()
+

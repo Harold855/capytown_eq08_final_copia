@@ -1,4 +1,5 @@
-"""Eventos de la misión, cronómetro y métricas. Las cifras se comprueban contra la misión simulada y contra casos armados a mano."""
+# Eventos de la misión, cronómetro y métricas.
+
 import io
 import json
 import math
@@ -42,7 +43,7 @@ class TestEventos(unittest.TestCase):
             leidos = leer_eventos(ruta)
         self.assertEqual([e.tipo for e in leidos], ['estado', 'aviso'])
         self.assertEqual((leidos[0].estado, leidos[0].vuelta, leidos[0].estacion, leidos[0].ts), ('MIDIENDO', 1, 2, 1700.5))
-        self.assertEqual(leidos[0].datos, {'de': 'NAVEGANDO', 'x': [1, 2], 'inf': None, 'nan': None})      # nada de NaN en el archivo
+        self.assertEqual(leidos[0].datos, {'de': 'NAVEGANDO', 'x': [1, 2], 'inf': None, 'nan': None})
 
     def test_tipo_desconocido(self):
         with self.assertRaises(ValueError):
@@ -74,12 +75,12 @@ class TestEventos(unittest.TestCase):
 
     def test_un_disco_que_falla_no_detiene_ni_pierde_la_memoria(self):
         with tempfile.TemporaryDirectory() as d:
-            r = RegistroEventos(lambda: 1.0, d)                      # una carpeta no se puede abrir como archivo
+            r = RegistroEventos(lambda: 1.0, d)
             self.assertIsNotNone(r.error_escritura)
             r.registrar('inicio')
             self.assertEqual(len(r.eventos), 1)
             r2 = RegistroEventos(lambda: 1.0, os.path.join(d, 'e.jsonl'))
-            r2._f.close()                                            # el archivo se rompe en pleno uso
+            r2._f.close()
             r2.registrar('inicio')
             r2.registrar('fin')
             self.assertIsNotNone(r2.error_escritura)
@@ -135,13 +136,13 @@ class TestMisionRegistrada(unittest.TestCase):
             self.assertEqual(b.datos['de'], a.estado)
 
     def test_un_evento_de_cada_cosa_por_parada(self):
-        cuenta = lambda t: sum(1 for e in self.ev if e.tipo == t)  # noqa: E731
+        cuenta = lambda t: sum(1 for e in self.ev if e.tipo == t)
         self.assertEqual((cuenta('pit'), cuenta('pit_cerrado'), cuenta('solicitud'), cuenta('resultado'), cuenta('acople'),
                           cuenta('reset'), cuenta('vuelta')), (16, 16, 16, 16, 16, 16, 4))
 
     def test_las_entradas_solo_se_registran_al_cambiar(self):
         turnos = [e for e in self.ev if e.tipo == 'entrada' and e.datos['campo'] == 'turno']
-        self.assertEqual(len(turnos), 1)                                  # el turno se reenvía cada 0.5 s: un solo cambio
+        self.assertEqual(len(turnos), 1)
         self.assertEqual((turnos[0].datos['antes'], turnos[0].datos['ahora']), (None, True))
 
     def test_el_evento_pit_lleva_la_fila_completa(self):
@@ -199,9 +200,9 @@ class TestCronometro(unittest.TestCase):
 
     def test_tramos(self):
         t = cr.tramos_desde_eventos(self.ev)
-        self.assertEqual(len(t), 15)                                       # 16 pits, 15 tramos entre ellos
+        self.assertEqual(len(t), 15)
         self.assertEqual([e for _, e, _ in t[:4]], [2, 3, 4, 1])
-        self.assertTrue(all(20.0 < d < 40.0 for _, _, d in t))              # 2 m a 0.1 m/s + giro 90°
+        self.assertTrue(all(20.0 < d < 40.0 for _, _, d in t))
 
     def test_datos_que_faltan_quedan_en_none(self):
         e = [ev(10, 'estado', 'MIDIENDO', 1, 1), ev(20, 'estado', 'MIDIENDO', 1, 3), ev(40, 'estado', 'MIDIENDO', 1, 4),
@@ -232,8 +233,8 @@ class TestFormulas(unittest.TestCase):
 
     def test_convergio(self):
         self.assertTrue(me.convergio([1.5, 1.2, 1.0, 1.001, 1.002, 1.003]))
-        self.assertFalse(me.convergio([1.0, 1.0, 1.0]))                    # pocas
-        self.assertFalse(me.convergio([1.0, 1.0, 1.0, 1.02]))              # dispersión de 0.02
+        self.assertFalse(me.convergio([1.0, 1.0, 1.0]))
+        self.assertFalse(me.convergio([1.0, 1.0, 1.0, 1.02]))
 
 
 class TestMetricas(unittest.TestCase):
@@ -250,7 +251,7 @@ class TestMetricas(unittest.TestCase):
                          {'vueltas_cerradas': 4, 'vueltas_validas': 4, 'pits': 16, 'pits_validos': 16, 'terminada': True})
         self.assertEqual(d['rubrica_estimada']['tanda_pts'], 4)
         self.assertEqual(d['rubrica_estimada']['pieza_pts'], 3)
-        self.assertIsNone(d['rubrica_estimada']['autonomia_pts'])        # no se inventa lo que no se sabe
+        self.assertIsNone(d['rubrica_estimada']['autonomia_pts'])
 
     def test_las_secuencias_incompletas_llegan_a_las_metricas(self):
         reg = RegistroEventos(lambda: 1.7e9)
@@ -340,7 +341,7 @@ class TestCli(unittest.TestCase):
             self.assertEqual(self.correr(d, '--salida', salida)[0], 0)
             with open(salida) as f:
                 self.assertEqual(json.load(f)['estado']['estado'], 'SIN_DATOS')
-            self.assertEqual(sorted(os.listdir(d)), ['datos.json', 'eventos.jsonl'])     # sin .tmp sobrante
+            self.assertEqual(sorted(os.listdir(d)), ['datos.json', 'eventos.jsonl'])
 
     def test_imprime_por_defecto(self):
         with tempfile.TemporaryDirectory() as d:
@@ -357,7 +358,6 @@ class TestCli(unittest.TestCase):
 
 
 class TestDatosSimuladosYPanel(unittest.TestCase):
-    """`tablero/datos_simulados.py` produce lo que lee `tablero/panel.js`; si cambia uno sin el otro, esto falla."""
 
     @classmethod
     def setUpClass(cls):
@@ -427,7 +427,7 @@ class TestDatosSimuladosYPanel(unittest.TestCase):
     def test_modo_vivo_reescribe_los_datos_hasta_terminar(self):
         with tempfile.TemporaryDirectory() as d, mock.patch('time.sleep') as dormir:
             self.ds.vivo(d, 'normal', velocidad=100.0, semilla=0, cada=0.5)
-            self.assertGreater(dormir.call_count, 5)                                    # varias actualizaciones, no una sola
+            self.assertGreater(dormir.call_count, 5)
             with open(os.path.join(d, 'datos.json')) as f:
                 self.assertEqual(json.load(f)['metricas']['estado']['estado'], 'FIN')
             self.assertFalse([f for f in os.listdir(d) if f.endswith('.tmp')])
@@ -445,3 +445,4 @@ class TestDatosSimuladosYPanel(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+

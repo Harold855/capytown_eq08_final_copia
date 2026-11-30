@@ -1,1 +1,4 @@
-"""Integración entre máquinas (MQTT). Compatible con Python 3.8."""
+# Integración entre máquinas (MQTT).
+
+pass
+

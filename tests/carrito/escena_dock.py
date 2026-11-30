@@ -1,3 +1,5 @@
+# Escena sintética de un dock para las pruebas de visión y de reset.
+
 import math
 
 from geometria_dock.transformaciones import Pose2D
@@ -8,8 +10,6 @@ def _prod(a, b):
 
 
 def tag_visto(robot, camara, tag, inclinacion=0.0, h_camara=0.12, h_tag=0.12):
-    """Pose del tag que mediría la cámara: escena física en 3D, independiente de carrito.marcos.
-    robot, camara, tag: Pose2D en el dock / en el robot / en el dock. Devuelve x, y, z (m) y dth (grados) y la matriz R."""
     psi = robot.th + camara.th
     c, s = math.cos(robot.th), math.sin(robot.th)
     p_cam = (robot.x + c * camara.x - s * camara.y, robot.y + s * camara.x + c * camara.y, h_camara)
@@ -27,3 +27,4 @@ def tag_visto(robot, camara, tag, inclinacion=0.0, h_camara=0.12, h_tag=0.12):
     t = tuple(dot(ejes_cam[i], delta) for i in range(3))
     dth = math.degrees(math.atan2(R[0][2], R[2][2]))
     return t[0], t[1], t[2], dth, R
+

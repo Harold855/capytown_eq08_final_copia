@@ -1,9 +1,5 @@
-"""Precisión de la pose AprilTag con imágenes sintéticas (ver simulacion/apriltag_sintetico.py).
+# Precisión de la pose AprilTag con imágenes sintéticas (ver simulacion/apriltag_sintetico.py).
 
-Es SIMULACIÓN con una cámara pin-hole ideal: da una cota optimista. La cámara real del ROSCar (resolución,
-campo de visión, distorsión, enfoque, iluminación) no está medida: los modelos de cámara de abajo son
-ejemplos, no el hardware. Uso:  python3 simulacion/barrido_apriltag.py [muestras_por_condicion]
-"""
 from __future__ import annotations
 
 import math
@@ -14,12 +10,11 @@ from typing import Dict, List
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from simulacion import apriltag_sintetico as s  # noqa: E402
+from simulacion import apriltag_sintetico as s
 
-# (nombre, ancho, alto, fov_h)
 CAMARAS = (('640x480 fov70', 640, 480, 70.0), ('1280x720 fov70', 1280, 720, 70.0),
            ('640x480 fov90', 640, 480, 90.0), ('320x240 fov70', 320, 240, 70.0))
-RUIDOS = (('suave', 0.8, 3.0), ('fuerte', 1.5, 8.0))   # (nombre, desenfoque px, ruido en niveles de gris)
+RUIDOS = (('suave', 0.8, 3.0), ('fuerte', 1.5, 8.0))
 BINES_YAW = ((0, 6), (6, 15), (15, 30), (30, 45))
 
 
@@ -33,7 +28,6 @@ def muestrear(cam, ruido, bin_yaw, n, semilla) -> Dict[str, float]:
         yaw = rng.uniform(*bin_yaw) * rng.choice((-1, 1))
         img = s.renderizar(int(rng.integers(0, 12)), s.rot_y(yaw), (x, y, z), ancho, alto, fov,
                            desenfoque_px=blur, ruido=sigma, semilla=int(rng.integers(1 << 30)))
-        # el id se conoce (un solo tag en la escena); aquí se acepta cualquiera que lea el detector
         d = s.medir(img, fov)
         if d is None:
             continue
@@ -41,7 +35,7 @@ def muestrear(cam, ruido, bin_yaw, n, semilla) -> Dict[str, float]:
         ex.append(abs(d['pose']['x'] - x) * 100)
         ez.append(abs(d['pose']['z'] - z) * 100)
         eth.append(abs(d['pose']['dth'] - yaw))
-    p = lambda v, q: float(np.percentile(v, q)) if v else float('nan')  # noqa: E731
+    p = lambda v, q: float(np.percentile(v, q)) if v else float('nan')
     return {'vistos': visto / n, 'x_p95': p(ex, 95), 'z_p95': p(ez, 95), 'th_p95': p(eth, 95),
             'th_max': max(eth) if eth else float('nan'), 'th_med': p(eth, 50)}
 
@@ -61,3 +55,4 @@ def main() -> None:
 
 if __name__ == '__main__':
     main()
+

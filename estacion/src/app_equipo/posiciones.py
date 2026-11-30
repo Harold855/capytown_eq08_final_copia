@@ -1,11 +1,5 @@
-"""Poses de trabajo de cada rol, enseñadas en el laboratorio. Falla cerrado si algo falta.
+# Poses de trabajo de cada rol, enseñadas en el laboratorio.
 
-Las poses son de la forma [x, y, z, rx, ry, rz] en mm y grados (convención de pymycobot). Se
-ENSEÑAN con el carrito en su pose nominal; la estrategia solo suma la compensación de la cuna.
-No hay valores por defecto: sin configuración, la estrategia devuelve NO_CONFIGURADO.
-Este módulo no inventa coordenadas: la plantilla `estacion/config/poses.plantilla.yaml` trae `null`.
-Se lee .yaml (con PyYAML, claves duplicadas rechazadas) o .json (solo biblioteca estándar).
-"""
 from __future__ import annotations
 
 import json
@@ -38,7 +32,6 @@ class PosesRol:
 
 
 def requeridas(rol: int) -> List[str]:
-    """Campos que necesita un rol. `pose_libre` y `cuna_aprox` los usan todos."""
     r = ROLES[rol]
     campos = ['cuna_aprox', 'pose_libre']
     if r.retira:
@@ -58,7 +51,7 @@ def _pose(valor: object, nombre: str) -> Pose6T:
         raise ErrorConfiguracion(f'{nombre}: x, y, z parecen estar en METROS; la API usa milímetros')
     if max(abs(x), abs(y), abs(z)) > 600.0:
         raise ErrorConfiguracion(f'{nombre}: |x|, |y| o |z| > 600 mm, fuera del alcance del JetCobot')
-    return tuple(float(v) for v in valor)  # type: ignore[return-value]
+    return tuple(float(v) for v in valor)
 
 
 def desde_dict(datos: Dict[str, object]) -> PosesRol:
@@ -81,11 +74,10 @@ def desde_dict(datos: Dict[str, object]) -> PosesRol:
             if not isinstance(lista, (list, tuple)) or len(lista) != PIEZAS_POR_BANDEJA:
                 raise ErrorConfiguracion(f'{c}: se esperaban {PIEZAS_POR_BANDEJA} poses (una por pieza)')
             campos[c] = tuple(_pose(p, f'{c}[{i}]') for i, p in enumerate(lista))
-    return PosesRol(**campos)  # type: ignore[arg-type]
+    return PosesRol(**campos)
 
 
 def cargar(ruta: str) -> PosesRol:
-    """.json con la biblioteca estándar; .yaml/.yml con el cargador estricto (necesita PyYAML)."""
     if ruta.lower().endswith('.json'):
         try:
             with open(ruta, encoding='utf-8') as f:
@@ -98,3 +90,4 @@ def cargar(ruta: str) -> PosesRol:
     except ye.ErrorYaml as e:
         raise ErrorConfiguracion(str(e)) from e
     return desde_dict(datos)
+

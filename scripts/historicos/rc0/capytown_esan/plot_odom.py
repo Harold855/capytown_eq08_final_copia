@@ -1,23 +1,5 @@
 #!/usr/bin/env python3
-"""plot_odom — gráficas de odometría a partir de un bag de ROS 2 (RC-0, parte E).
-
-INTRODUCCIÓN:
-Recibe la carpeta de un bag (no un archivo) y genera dos PNG:
-
-  - <nombre>_xy.png       trayectoria x–y, relativa a la pose inicial y con ejes
-                        iguales; ahí se ve el desvío lateral de una recta.
-  - <nombre>_theta_t.png  orientación θ(t) acumulada (desenrollada), en grados;
-                        un giro de 360° llega a ±360°, no vuelve a 0.
-
-Flujo:
-  1. Leer `metadata.yaml` del bag y obtener `storage_identifier` (sqlite3 o
-     mcap). El bag es una carpeta con ese metadata y uno o más archivos de datos.
-  2. Elegir el topic de odometría. El Yahboom suele publicar /odom_raw y no
-     /odom; si no se indica --topic se usa el único topic nav_msgs/msg/Odometry
-     del bag, y si hay varios (o ninguno) el script falla listando lo que hay.
-  3. Leer los mensajes con rosbag2_py y deserializarlos como Odometry.
-  4. Calcular con odom_utils (funciones puras) y dibujar con matplotlib.
-"""
+# plot_odom — gráficas de odometría a partir de un bag de ROS 2 (RC-0, parte E).
 
 import argparse
 import glob
@@ -26,16 +8,14 @@ import os
 import sys
 from typing import List, Optional, Sequence, Tuple
 
-try:  # ejecutado como script o como paquete
+try:
     import odom_utils as ou
-except ImportError:  # pragma: no cover
+except ImportError:
     from capytown_esan import odom_utils as ou
 
 TIPO_ODOM = "nav_msgs/msg/Odometry"
 
-# Lectura del bag (requiere ROS 2)
 def storage_id(bag: str) -> str:
-    """Lee `storage_identifier` (sqlite3 o mcap) del metadata.yaml del bag."""
     meta = os.path.join(bag, "metadata.yaml")
     if not os.path.isfile(meta):
         raise FileNotFoundError(f"{bag} no es un bag de ROS 2: falta metadata.yaml")
@@ -46,7 +26,6 @@ def storage_id(bag: str) -> str:
 
 
 def chequear_bag(ruta: str) -> None:
-    """Falla con un mensaje ESPECÍFICO si `ruta` no es la carpeta de un bag legible."""
     if not os.path.isdir(ruta):
         cerca = sorted(os.path.basename(c) for c in glob.glob("bags/*") if os.path.isdir(c))[:12]
         pista = ("Bags en ./bags: " + ", ".join(cerca)) if cerca else \
@@ -60,7 +39,6 @@ def chequear_bag(ruta: str) -> None:
 
 
 def explicar_import(e: ImportError) -> str:
-    """Mensaje claro cuando falta un módulo de ROS/Python."""
     mod = getattr(e, "name", None) or str(e)
     if str(mod).split(".")[0] in ("rosbag2_py", "rclpy", "nav_msgs", "rosidl_runtime_py"):
         return (f"falta el módulo de ROS '{mod}'. Ejecuta DENTRO del contenedor y tras "
@@ -82,7 +60,6 @@ def _abrir(bag: str):
 
 
 def elegir_topic(topics_y_tipos: dict, pedido: Optional[str] = None) -> str:
-    """Decide el topic de odometría. `topics_y_tipos` es {nombre: tipo}."""
     if pedido:
         if pedido not in topics_y_tipos:
             raise ValueError(
@@ -96,17 +73,12 @@ def elegir_topic(topics_y_tipos: dict, pedido: Optional[str] = None) -> str:
     listado = ", ".join(f"{n} [{t}]" for n, t in sorted(topics_y_tipos.items())) or "(ninguno)"
     if not odom:
         raise ValueError(f"el bag no tiene ningún topic {TIPO_ODOM}. Topics del bag: {listado}")
-    if "/odom" in odom:  # con odom_corrector activo coexisten /odom_raw y /odom: el reto usa /odom
+    if "/odom" in odom:
         return "/odom"
     raise ValueError(f"hay varios topics de odometría ({', '.join(odom)}); indica cuál con --topic")
 
 
 def leer_odometria(bag: str, topic: Optional[str] = None):
-    """Devuelve (topic_usado, t, poses, vel) del bag.
-
-    t: segundos relativos al primer mensaje; poses: [(x, y, yaw)];
-    vel: [(twist.linear.x, twist.angular.z)].
-    """
     from nav_msgs.msg import Odometry
     from rclpy.serialization import deserialize_message
 
@@ -129,7 +101,6 @@ def leer_odometria(bag: str, topic: Optional[str] = None):
     t0 = t[0]
     return usado, [a - t0 for a in t], poses, vel
 
-# Resumen y dibujo (sin ROS)
 def resumen(t: Sequence[float], poses: Sequence[ou.Pose]) -> dict:
     norma, longitudinal, lateral = ou.desplazamiento(poses)
     theta = ou.yaw_relativo([p[2] for p in poses])
@@ -150,17 +121,15 @@ def graficar(
     salida: str,
     topic: str = "",
 ) -> Tuple[str, str]:
-    """Guarda <nombre>_xy.png y <nombre>_theta_t.png en `salida`. Devuelve las rutas."""
     import matplotlib
 
-    matplotlib.use("Agg")  # sin pantalla: contenedor o SSH
+    matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
     os.makedirs(salida, exist_ok=True)
     r = resumen(t, poses)
     sub = f"{topic} · {r['muestras']} muestras · {r['duracion_s']:.1f} s"
 
-    # --- x–y, relativa al inicio y alineada con la orientación inicial
     pts = ou.trayectoria_relativa(poses)
     xs, ys = [p[0] for p in pts], [p[1] for p in pts]
     fig, ax = plt.subplots(figsize=(7, 5))
@@ -182,7 +151,6 @@ def graficar(
     fig.savefig(ruta_xy, dpi=150)
     plt.close(fig)
 
-    # --- θ(t) acumulada
     theta = [math.degrees(a) for a in ou.yaw_relativo([p[2] for p in poses])]
     fig, ax = plt.subplots(figsize=(7, 4))
     ax.plot(t, theta, color="tab:orange")
@@ -230,7 +198,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     except ImportError as e:
         print(f"ERROR: {explicar_import(e)}", file=sys.stderr)
         return 3
-    except Exception as e:  # noqa: BLE001  (cualquier otro: se muestra qué fue, para corregirlo rápido)
+    except Exception as e:
         print(f"ERROR inesperado ({type(e).__name__}): {e}\n  -> copia este mensaje para depurarlo "
               "(RC0_DEBUG=1 muestra el detalle completo).", file=sys.stderr)
         if os.environ.get("RC0_DEBUG"):
@@ -241,3 +209,4 @@ def main(argv: Optional[List[str]] = None) -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+

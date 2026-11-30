@@ -1,4 +1,5 @@
-"""mqtt.yaml frente al contrato del docente (vendor/granprix): tópicos, QoS, retenidos y quién publica."""
+# mqtt.yaml frente al contrato del docente: tópicos, QoS, retenidos y publicadores.
+
 import os
 import re
 import sys
@@ -26,7 +27,6 @@ QUIEN = {'Race Control': 'race_control', 'estación': 'estacion', 'carrito': 'ca
 
 
 def tabla_del_docente():
-    """{plantilla normalizada: (publica, qos, retenido)} leída de la tabla Markdown del contrato."""
     filas = {}
     for linea in DOC.read_text(encoding='utf-8').splitlines():
         m = re.match(r'\|\s*`(granprix/[^`]+)`\s*\|\s*([^|]+?)\s*\|\s*[^|]+\|\s*(\d)\s*\|\s*(sí|no)\s*\|', linea)
@@ -93,7 +93,7 @@ class TestContratoDelDocente(unittest.TestCase):
     def test_solo_el_carrito_publica_en_sus_canales(self):
         c = cargar_mqtt(str(YAML))
         propios = {n for n, t in c.topicos.items() if t.publica == 'carrito'}
-        self.assertEqual(propios, {'solicitud', 'telemetria', 'evento', 'vuelta'})   # los que su usuario puede escribir
+        self.assertEqual(propios, {'solicitud', 'telemetria', 'evento', 'vuelta'})
 
 
 class TestUso(unittest.TestCase):
@@ -158,3 +158,4 @@ class TestRechazos(Base):
 
 if __name__ == '__main__':
     unittest.main()
+

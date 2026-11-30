@@ -1,10 +1,6 @@
 #!/usr/bin/env python3
-"""Añade UNA fila validada a experimentos/dia01_roscar/mediciones_fisicas.csv.
+# Añade UNA fila validada a experimentos/dia01_roscar/mediciones_fisicas.csv.
 
-Con --auto toma lo comandado y lo medido por odometría de la última fila de
-movimientos_odom.csv (la que escribe prueba_movimiento.py); tú aportas solo lo medido con cinta
-y transportador. Valida unidades (metros, no centímetros) para evitar errores de captura.
-"""
 import argparse
 import csv
 from datetime import datetime
@@ -23,7 +19,6 @@ def _rango(nombre, valor, minimo, maximo, pista):
 
 
 def construir_fila(a, ultimo_odom=None):
-    """Devuelve la fila (lista) o lanza ValueError con un mensaje claro."""
     if a.modo not in ('recta', 'giro'):
         raise ValueError("modo debe ser 'recta' o 'giro'")
     _rango('distancia_fisica_m', a.distancia_fisica, 0.0, 5.0, '¿está en metros? 98 cm = 0.98')
@@ -81,7 +76,7 @@ def anexar(fila, ruta=CSV_MEDICIONES):
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = argparse.ArgumentParser(description='Añade UNA fila validada a experimentos/dia01_roscar/mediciones_fisicas.csv', formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('modo', choices=['recta', 'giro'])
     p.add_argument('--robot', required=True, help='identificador del ROSCar asignado')
     p.add_argument('--superficie', required=True, help='p. ej. carton_elevado, ceramica')
@@ -110,3 +105,4 @@ def main(argv=None):
 
 if __name__ == '__main__':
     raise SystemExit(main())
+

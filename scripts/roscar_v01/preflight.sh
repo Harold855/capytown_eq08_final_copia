@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Diagnóstico de solo lectura: no cambia parámetros ni mueve el carrito.
+# Diagnóstico de solo lectura del ROSCar: no cambia parámetros ni mueve el carrito.
+
 set -u
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 OUT=${1:-"$ROOT/experimentos/dia01_roscar/diagnostico_$(date +%Y%m%d_%H%M%S).txt"}
@@ -23,7 +24,6 @@ run ros2 topic list -t
 run ros2 topic info /cmd_vel -v
 for topic in /odom /odom_raw /imu /scan /battery /battery_state; do
   run ros2 topic info "$topic" -v
-  # No imprime imágenes ni scans extensos; solo verifica metadatos de /scan.
   if [[ "$topic" != /scan ]]; then run ros2 topic echo "$topic" --once; fi
 done
 hz(){ printf '\n$ ros2 topic hz %s (6 s)\n' "$1"; PYTHONUNBUFFERED=1 timeout -s INT 6s ros2 topic hz "$1" 2>&1 | grep -E 'average rate|min:|does not appear' | tail -n 2; return 0; }

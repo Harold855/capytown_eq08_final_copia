@@ -1,3 +1,5 @@
+# Pruebas de configuracion.
+
 import os
 import sys
 import tempfile
@@ -46,14 +48,13 @@ class TestEstacionYaml(Base):
     def test_construye_una_estrategia_que_funciona(self):
         c = cargar_estacion(str(CONFIG))
         args = c.argumentos_estrategia()
-        args['tiempo_max_s'] = 60.0   # las duraciones del brazo simulado son placeholders (E2 tarda 15.4 s)
+        args['tiempo_max_s'] = 60.0
         brazo = BrazoSimulado()
         e = EstrategiaCambio(2, brazo, poses_ejemplo(2), reloj=brazo.reloj, **args)
         r = e.cambiar(PoseDock(0.0, 0.0, 0.0), 'A')
         self.assertTrue(r.ok, r)
 
     def test_con_el_tope_del_yaml_el_brazo_simulado_tarda_de_mas(self):
-        """Documenta el hallazgo: con tiempos placeholder y 8 s de tope, E2 no cabe. Hay que medir el brazo real."""
         args = cargar_estacion(str(CONFIG)).argumentos_estrategia()
         brazo = BrazoSimulado()
         r = EstrategiaCambio(2, brazo, poses_ejemplo(2), reloj=brazo.reloj, **args).cambiar(PoseDock(0, 0, 0), 'A')
@@ -72,8 +73,8 @@ class TestEstacionYaml(Base):
 
     def test_valores_absurdos(self):
         casos = [('tol_pos_m: 0.04', 'tol_pos_m: 0'), ('tiempo_max_s: 8.0', 'tiempo_max_s: -1'),
-                 ('y_m: -0.11', 'y_m: -11'),                       # metros escritos como centímetros
-                 ('alcance_max_m: 0.22', 'alcance_max_m: 0.10'),    # máximo menor que el mínimo
+                 ('y_m: -0.11', 'y_m: -11'),
+                 ('alcance_max_m: 0.22', 'alcance_max_m: 0.10'),
                  ('alcance_min_m: 0.14', 'alcance_min_m: 0'),
                  ('th_deg: 0.0', 'th_deg: 720'),
                  ('x_m: 0.0', 'x_m: "0.0"')]
@@ -103,7 +104,7 @@ class TestPosesYaml(Base):
         crudo = dataclasses.asdict(poses_ejemplo(2))
         datos = {'rol': 2, 'poses': {k: v for k, v in crudo.items() if k != 'rol' and v is not None}}
         como_json = self.escribir('p.json', json.dumps(datos))
-        como_yaml = self.escribir('p.yaml', json.dumps(datos))   # JSON es YAML válido
+        como_yaml = self.escribir('p.yaml', json.dumps(datos))
         otro = self.escribir('p2.yml', 'rol: 2\nposes:\n' + ''.join(
             f'  {k}: {json.dumps(v)}\n' for k, v in datos['poses'].items()))
         self.assertEqual(cargar(como_json), cargar(como_yaml))
@@ -131,3 +132,4 @@ class TestPosesYaml(Base):
 
 if __name__ == '__main__':
     unittest.main()
+

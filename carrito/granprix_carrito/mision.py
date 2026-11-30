@@ -1,8 +1,5 @@
-"""La misión: estaciones, vueltas y piezas, y su configuración (`config/mision.yaml`). Python puro.
+# La misión: estaciones, vueltas y piezas, y su configuración (`config/mision.yaml`).
 
-Una vuelta son los cuatro pits E1..E4; cierra al terminar el de E4. La misión termina al cerrar la última vuelta.
-Un resultado `ok` con otra pieza de la esperada no detiene la misión: el pit se marca inválido y se avisa.
-"""
 from __future__ import annotations
 
 import csv
@@ -34,7 +31,7 @@ class Tiempos:
     medicion_post_s: float = 2.0
     reset_reintentos: int = 3
     reset_espera_s: float = 0.3
-    reintentos_por_parada: int = 2        # reto: máximo 2; lo gastan los reintentos del acople y los rechazos de la estación
+    reintentos_por_parada: int = 2
 
 
 @dataclass(frozen=True)
@@ -43,9 +40,8 @@ class Seguridad:
     requiere_enlace: bool = True
     enlace_max_s: float = 2.0
     estacion_offline_aborta: bool = True
-    solicitar_solo_si_esperando: bool = True      # el supervisor solo acepta con la estación en ESPERANDO (doc. 02)
+    solicitar_solo_si_esperando: bool = True
     rechazos_previos: Tuple[str, ...] = ('NO_ESPERANDO', 'SIN_TURNO', 'FUERA_DE_TOLERANCIA', 'BANDERA_ROJA', 'RECHAZO_FORZADO')
-    # motivos de un resultado ok=false que CONFIRMAN que el brazo no se movió (doc. 02: las 4 validaciones); solo esos se reintentan
 
 
 @dataclass(frozen=True)
@@ -53,7 +49,7 @@ class ConfigMision:
     equipo: int = 8
     vueltas: int = 4
     piezas: Tuple[Tuple[int, Optional[str], Optional[str]], ...] = (
-        (1, None, 'A'), (2, 'A', 'B'), (3, 'B', 'C'), (4, 'C', None))     # (estación, trae, deja)
+        (1, None, 'A'), (2, 'A', 'B'), (3, 'B', 'C'), (4, 'C', None))
     tiempos: Tiempos = Tiempos()
     seguridad: Seguridad = Seguridad()
 
@@ -102,7 +98,6 @@ class VueltaCerrada:
 
 @dataclass
 class RegistroPit:
-    """Una fila de `pits.csv` (evidencia): lo que sabe la misión; los errores y escalas los añade la máquina."""
     vuelta: int
     estacion: int
     t_llegada: float
@@ -120,11 +115,11 @@ class RegistroPit:
     pieza_recibida: Optional[str] = None
     valido: Optional[bool] = None
     motivo: Optional[str] = None
-    intercambio: Optional[str] = None      # ok | pieza_inesperada | rechazado | rechazo_sin_confirmar | falla_manipulacion | (vacío: sin resultado)
-    reset: Optional[str] = None            # aplicado | rechazado | no_disponible | (vacío: no se llegó a pedirlo)
+    intercambio: Optional[str] = None
+    reset: Optional[str] = None
     reset_motivo: Optional[str] = None
-    secuencia_completa: Optional[bool] = None   # intercambio ok Y reset aplicado: la secuencia medir-acoplar-solicitar-reset-recalibrar
-    exceso_s: Optional[float] = None       # segundos sobre el máximo de pit (0 si cumplió)
+    secuencia_completa: Optional[bool] = None
+    exceso_s: Optional[float] = None
 
 
 CAMPOS_PITS = tuple(RegistroPit.__dataclass_fields__)
@@ -176,7 +171,6 @@ class Mision:
         return reg
 
     def cerrar_pit(self, ok: bool, pieza_dejo: Optional[str], t: float) -> Tuple[PitCerrado, Optional[VueltaCerrada]]:
-        """Registra el resultado del pit y avanza a la siguiente estación (y vuelta si era E4)."""
         motivo = None if ok and pieza_dejo == self.pieza_deja else ('RESULTADO_NO_OK' if not ok else 'PIEZA_INESPERADA')
         valido = motivo is None
         if self.pits and self.pits[-1].estacion == self.estacion and self.pits[-1].valido is None:
@@ -240,3 +234,4 @@ def cargar_mision(ruta: Optional[str] = None) -> ConfigMision:
         return ConfigMision(ye.entero(d, 'equipo', 'mision', 1, 99), ye.entero(d, 'vueltas', 'mision', 1, 10), tuple(piezas), tiempos, seg)
     except ValueError as e:
         raise ye.ErrorYaml(f'mision: {e}') from e
+

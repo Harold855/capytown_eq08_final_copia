@@ -1,9 +1,5 @@
-"""Constructores de mensajes del carrito según el contrato del docente (vendor/granprix/pc-race/contrato).
+# Constructores de mensajes del carrito según el contrato del docente.
 
-Provisional: se moverá al paquete `carrito/` cuando exista la plantilla del curso. Unidades internas
-SI (m, rad); el contrato usa `dth` en GRADOS. Los campos extra de la telemetría (escalas, vuelta,
-estado, pieza) los pide el HTML; Race Control los ignora hoy (`extra="ignore"`).
-"""
 import json
 import math
 import time
@@ -77,3 +73,4 @@ def vuelta(equipo, numero, t_inicio, t_fin, estaciones=None, ts=None):
 
 def a_json(msg):
     return json.dumps(msg, separators=(',', ':'))
+

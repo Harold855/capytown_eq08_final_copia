@@ -1,13 +1,6 @@
 #!/usr/bin/env python3
-"""Cronómetro manual de un cambio de pieza, por fases. No se conecta al brazo.
+# Cronómetro manual de un cambio de pieza, por fases.
 
-Úsalo mientras el brazo trabaja (p. ej. con el código del Reto 1 o, más adelante, con la estrategia):
-una persona pulsa Enter en cada marca. Sirve para la "puerta del pit" del día 3: cuánto del
-presupuesto de 10 s consume el brazo. El pit total (frenado a arranque) incluye además medir,
-acoplar, MQTT, reset y recalibración, así que el brazo no puede usar los 10 s completos.
-
-    python3 scripts/jetcobot_v01/cronometro_ciclo.py --rol 2 --corrida 1
-"""
 import argparse
 import csv
 import time
@@ -25,7 +18,6 @@ CABECERA = ['fecha', 'rol', 'corrida', 'fuente', 'marca', 't_acum_s', 't_fase_s'
 
 
 def calcular_fases(tiempos):
-    """tiempos: lista de (marca, t_acum_s) con la primera en 0. Devuelve (marca, t_acum, t_fase)."""
     out, previo = [], None
     for marca, t in tiempos:
         out.append((marca, t, 0.0 if previo is None else t - previo))
@@ -34,7 +26,6 @@ def calcular_fases(tiempos):
 
 
 def medir(marcas, entrada=input, reloj=time.monotonic):
-    """Pide Enter por cada marca y devuelve [(marca, t_acum_s)]. `entrada` y `reloj` son inyectables."""
     tiempos, t0 = [], None
     for m in marcas:
         entrada(f'Enter en la marca «{m}» ')
@@ -56,7 +47,7 @@ def guardar(ruta, filas):
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = argparse.ArgumentParser(description='Cronómetro manual de un cambio de pieza, por fases', formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--rol', type=int, choices=[1, 2, 3, 4], required=True)
     p.add_argument('--corrida', required=True)
     p.add_argument('--fuente', default='manual', help='qué código movía el brazo (nivel4, estrategia, ...)')
@@ -75,3 +66,4 @@ def main(argv=None):
 
 if __name__ == '__main__':
     raise SystemExit(main())
+

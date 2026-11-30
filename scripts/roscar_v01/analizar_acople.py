@@ -1,13 +1,6 @@
 #!/usr/bin/env python3
-"""Resume y grafica el CSV de paradas (CalibradorTramo.exportar_paradas / prueba_acople.py / prueba_calibracion_adaptativa.py).
+# Resume y grafica el CSV de paradas del acople.
 
-    python3 scripts/roscar_v01/analizar_acople.py paradas.csv --salida experimentos/dia03_roscar/graficos
-
-Imprime: errores antes y después, reducción del error (umbral 70 %, con y sin las paradas que ya llegaron dentro),
-correcciones, motivos y escalas. Con --salida escribe dos SVG (se abren en cualquier navegador, sin dependencias):
-acople_errores.svg (error normalizado antes y después; 1.0 = límite del reto de 4 cm y 6°) y escalas.svg.
-Solo lee: no mueve nada. Salida 0 si pudo analizar, 1 si el archivo falta o no tiene el formato esperado.
-"""
 import argparse
 import csv
 import sys
@@ -16,9 +9,9 @@ from pathlib import Path
 from xml.sax.saxutils import escape
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from carrito.granprix_carrito.calibracion import evaluar_reduccion  # noqa: E402
-from carrito.granprix_carrito.calibracion_tramo import CAMPOS_PARADAS  # noqa: E402
-from carrito.granprix_carrito.tablero_extension.metricas import percentil  # noqa: E402
+from carrito.granprix_carrito.calibracion import evaluar_reduccion
+from carrito.granprix_carrito.calibracion_tramo import CAMPOS_PARADAS
+from carrito.granprix_carrito.tablero_extension.metricas import percentil
 
 
 def _num(x):
@@ -70,7 +63,7 @@ def _ejes(partes, x0, y0, x1, y1, lo, hi, formato='{:.2f}'):
 def svg_barras(titulo, pares, limite=1.0):
     ancho, alto, x0, y0, x1, y1 = 900, 380, 60, 40, 880, 320
     top = max([limite * 1.2] + [max(a, b) for a, b in pares])
-    py = lambda v: y1 - (y1 - y0) * v / top  # noqa: E731
+    py = lambda v: y1 - (y1 - y0) * v / top
     p = _marco(titulo, ancho, alto)
     _ejes(p, x0, y0, x1, y1, 0, top)
     paso = (x1 - x0) / max(1, len(pares))
@@ -121,7 +114,7 @@ def imprimir(e):
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    p = argparse.ArgumentParser(description='Resume y grafica el CSV de paradas del acople')
     p.add_argument('csv', type=Path)
     p.add_argument('--salida', type=Path, help='carpeta donde escribir los SVG')
     a = p.parse_args(argv)
@@ -146,3 +139,4 @@ def main(argv=None):
 
 if __name__ == '__main__':
     raise SystemExit(main())
+

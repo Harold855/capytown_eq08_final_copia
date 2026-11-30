@@ -1,3 +1,5 @@
+# Reset de pose: calcula la transformación map -> odom a partir de la pose medida en el dock.
+
 from __future__ import annotations
 
 import math
@@ -67,3 +69,4 @@ class ResetPose:
         self._map_odom = componer(medida, invertir(odom))
         self.n_resets += 1
         return ResultadoReset(True, None, salto_m, salto_deg)
+

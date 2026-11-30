@@ -1,3 +1,5 @@
+# Pruebas de calibracion_tramo.
+
 import csv
 import math
 import sys
@@ -20,7 +22,7 @@ from carrito.granprix_carrito.pose_dock import PoseDock
 from geometria_dock.transformaciones import Pose2D
 from prueba_calibracion_adaptativa import simular_circuito
 
-CMD = comandar(planificar_tramo(D[1].pose, (D[2].x, D[2].y)))      # E1 -> E2: +90°, 2 m
+CMD = comandar(planificar_tramo(D[1].pose, (D[2].x, D[2].y)))
 
 
 def pose(dx, dy, deg, est=2):
@@ -39,7 +41,7 @@ class TestError(unittest.TestCase):
     def test_normalizado_uno_es_el_limite_del_reto(self):
         self.assertAlmostEqual(error_normalizado(0.04, 0.0), 1.0)
         self.assertAlmostEqual(error_normalizado(0.0, 6.0), 1.0)
-        self.assertAlmostEqual(error_normalizado(0.02, 6.0), 1.0)    # manda el peor de los dos
+        self.assertAlmostEqual(error_normalizado(0.02, 6.0), 1.0)
         self.assertAlmostEqual(error_normalizado(0.02, 3.0), 0.5)
 
 
@@ -49,11 +51,11 @@ class TestObservacion(unittest.TestCase):
         salida = D[1].pose
         c.salida(salida)
         c.comando(CMD)
-        pre = pose(-0.10, 0.0, 0.0)             # llegó 10 cm corto
-        post = pose(0.0, 0.0, 0.0)              # el acople lo dejó en el centro
+        pre = pose(-0.10, 0.0, 0.0)
+        post = pose(0.0, 0.0, 0.0)
         reg = c.cerrar_parada(2, acople(pre, post)).registro
         self.assertAlmostEqual(reg.dist_medida, math.hypot(pre.mapa.x - salida.x, pre.mapa.y - salida.y), places=9)
-        self.assertAlmostEqual(reg.dist_medida, 1.90, places=9)               # no los 2.00 de la pose corregida
+        self.assertAlmostEqual(reg.dist_medida, 1.90, places=9)
         self.assertAlmostEqual(reg.razon_cd, 0.95, places=9)
 
     def test_control_negativo_con_la_pose_posterior_se_vería_la_distancia_nominal(self):
@@ -66,7 +68,7 @@ class TestObservacion(unittest.TestCase):
         c.comando(CMD)
         c.cerrar_parada(2, acople(pose(-0.05, 0, 0), pose(0, 0, 0)))
         self.assertEqual(len(c.estimador.registros), 1)
-        self.assertEqual(c.estimador.registros[0].L_cmd, CMD.L_cmd)           # solo el comando del tramo
+        self.assertEqual(c.estimador.registros[0].L_cmd, CMD.L_cmd)
 
     def test_el_comando_se_consume_no_hay_doble_observacion(self):
         c = calibrador()
@@ -125,7 +127,7 @@ class TestObservacion(unittest.TestCase):
         c.comando(replace(CMD))
         p = c.cerrar_parada(2, acople(pose(-0.10, 0, 0), pose(0, 0, 0)))
         self.assertEqual((p.cd, p.ca), (c.estimador.escalas.cd, c.estimador.escalas.ca))
-        self.assertLess(p.cd, 1.0)      # llegó corto: la escala de distancia baja
+        self.assertLess(p.cd, 1.0)
 
 
 class TestEvaluacion(unittest.TestCase):
@@ -139,7 +141,7 @@ class TestEvaluacion(unittest.TestCase):
         c = self.cargar([(0.10, 0.01), (0.08, 0.02), (0.06, 0.03), (0.05, 0.07)])
         e = c.evaluacion()
         self.assertEqual((e.n, e.n_mejoran), (4, 3))
-        self.assertTrue(e.cumple)                    # 75 % >= 70 %
+        self.assertTrue(e.cumple)
 
     def test_no_cumple_si_mejoran_menos_del_70(self):
         c = self.cargar([(0.10, 0.01), (0.08, 0.09), (0.06, 0.07)])
@@ -165,7 +167,7 @@ class TestCsv(unittest.TestCase):
         c.comando(CMD)
         c.cerrar_parada(2, acople(pose(-0.02, 0.01, 2.0), pose(0, 0, 0)), t=12.5)
         c.comando(replace(CMD, L_cmd=1.5, t_avance=15.0))
-        c.cerrar_parada(3, ResultadoAcople(False, 'SIN_TAG', (), None, None, 1.0), None)     # llegada sin tag: fin vacío
+        c.cerrar_parada(3, ResultadoAcople(False, 'SIN_TAG', (), None, None, 1.0), None)
         with tempfile.TemporaryDirectory() as d:
             ruta = str(Path(d) / 't.csv')
             c.exportar_tramos(ruta)
@@ -209,13 +211,12 @@ class TestCsv(unittest.TestCase):
                 filas = list(csv.reader(f))
             self.assertEqual(len(filas), 3)
             self.assertEqual(filas[0], list(ct.CAMPOS_PARADAS))
-            c.exportar_paradas(ruta)                     # sin anexar, sobrescribe
+            c.exportar_paradas(ruta)
             with open(ruta) as f:
                 self.assertEqual(len(list(csv.reader(f))), 2)
 
 
 class TestLazoCerrado(unittest.TestCase):
-    """Circuito completo simulado: tramo, acople, medición, estimador. El robot tiene escalas reales que el controlador desconoce."""
 
     def test_aprende_las_escalas_reales_y_baja_el_error_de_llegada(self):
         for semilla in range(5):
@@ -231,10 +232,9 @@ class TestLazoCerrado(unittest.TestCase):
 
     def test_la_convergencia_se_declara_en_la_mayoria_de_las_semillas(self):
         n = sum(simular_circuito(vueltas=8, semilla=s)[0].estimador.convergio() for s in range(10))
-        self.assertGreaterEqual(n, 7)          # medido: 26 de 30; el criterio es provisional y depende del ruido
+        self.assertGreaterEqual(n, 7)
 
     def test_el_estimador_no_aprende_si_se_le_da_la_pose_posterior_al_acople(self):
-        """Control negativo: con la pose corregida el tramo parece perfecto y las escalas no se descubren."""
         import prueba_calibracion_adaptativa as pca
         bien = abs(pca.simular_circuito(1.01, 1.09, 6, semilla=2)[0].estimador.escalas.ca - 1.09)
 
@@ -253,9 +253,10 @@ class TestLazoCerrado(unittest.TestCase):
         for semilla in range(10):
             sin = simular_circuito(1.01, 1.09, 2, escalas_ini=(1.0, 1.0), semilla=semilla)[0]
             con = simular_circuito(1.01, 1.09, 2, escalas_ini=(1.01, 1.09), semilla=semilla)[0]
-            self.assertGreater(sin.paradas[0].err_pos_pre_m, 0.12, msg=semilla)       # 9 % de giro a 2 m son ~28 cm (menos con el ruido)
+            self.assertGreater(sin.paradas[0].err_pos_pre_m, 0.12, msg=semilla)
             self.assertTrue(all(p.exito for p in con.paradas), msg=semilla)
 
 
 if __name__ == '__main__':
     unittest.main()
+

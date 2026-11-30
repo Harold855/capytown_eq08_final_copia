@@ -1,15 +1,6 @@
 #!/usr/bin/env python3
-"""Ensayo del acople fino en UNA estación. No es controlador de carrera.
+# Ensayo del acople fino en UNA estación.
 
-    python3 scripts/roscar_v01/prueba_acople.py simular --dx -0.06 --dy 0.02 --dth 8 --cd 1.01 --ca 1.09
-    python3 scripts/roscar_v01/prueba_acople.py ensayo --estacion 2 --marcos carrito/config/marcos.yaml
-    python3 scripts/roscar_v01/prueba_acople.py ensayo --estacion 2 --marcos ... --ejecutar --zona-segura
-
-simular: robot simulado, sin ROS.
-ensayo:  lee /tag/pose, muestra la pose y la corrección prevista. Sin --ejecutar NO publica ningún comando.
-         Con --ejecutar --zona-segura mueve el robot (zona despejada, parada física a mano, nada más publicando velocidades).
-Salida: 0 acople válido, 1 no válido o error. Con --csv añade la parada al CSV (el que lee analizar_acople.py).
-"""
 import argparse
 import math
 import signal
@@ -18,14 +9,14 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from carrito.granprix_carrito.acople import (MedidorTag, acoplar, cargar_acople, mover_con_ejecutor,  # noqa: E402
+from carrito.granprix_carrito.acople import (MedidorTag, acoplar, cargar_acople, mover_con_ejecutor,
                                              planificar_correccion)
-from carrito.granprix_carrito.calibracion_tramo import CalibradorTramo  # noqa: E402
-from carrito.granprix_carrito.configuracion import cargar_carrito  # noqa: E402
-from carrito.granprix_carrito.gestor_reset import dth_de_cuaternion  # noqa: E402
-from carrito.granprix_carrito.pose_dock import LocalizadorDock  # noqa: E402
-from carrito.granprix_carrito.transformacion_camara_dock import cargar_marcos  # noqa: E402
-from comun.yaml_estricto import ErrorYaml  # noqa: E402
+from carrito.granprix_carrito.calibracion_tramo import CalibradorTramo
+from carrito.granprix_carrito.configuracion import cargar_carrito
+from carrito.granprix_carrito.gestor_reset import dth_de_cuaternion
+from carrito.granprix_carrito.pose_dock import LocalizadorDock
+from carrito.granprix_carrito.transformacion_camara_dock import cargar_marcos
+from comun.yaml_estricto import ErrorYaml
 
 ROBOT = 'eq08-roscar'
 
@@ -150,7 +141,7 @@ def ensayo(a, cfg, mov, escalas):
         print(f'ABORTADO: {e}', file=sys.stderr)
         return 1
     finally:
-        if pub is not None and movio[0]:      # ceros solo si este script llegó a mover: no se pisa a otro controlador
+        if pub is not None and movio[0]:
             fin = time.monotonic() + 1.0
             while time.monotonic() < fin and rclpy.ok():
                 pub.publish(Twist())
@@ -162,7 +153,6 @@ def ensayo(a, cfg, mov, escalas):
 
 
 def comunes(p, suprimir=False):
-    """Opciones válidas antes y después del subcomando; en el subcomando no pisan lo ya dado (SUPPRESS)."""
     d = {'default': argparse.SUPPRESS} if suprimir else {}
     p.add_argument('--acople', help='acople.yaml (por defecto el de carrito/config)', **d)
     p.add_argument('--csv', type=Path, help='añade la parada a este CSV', **d)
@@ -170,7 +160,7 @@ def comunes(p, suprimir=False):
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    p = argparse.ArgumentParser(description='Ensayo del acople fino en UNA estación')
     comunes(p)
     sub = p.add_subparsers(dest='modo', required=True)
     s = sub.add_parser('simular')
@@ -216,3 +206,4 @@ def main(argv=None):
 
 if __name__ == '__main__':
     raise SystemExit(main())
+

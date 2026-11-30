@@ -1,17 +1,5 @@
-"""Calibración de la cámara con un damero (focal, punto principal y DISTORSIÓN del lente).
+# Calibración de la cámara con un damero (focal, punto principal y DISTORSIÓN del lente).
 
-Cuándo hace falta: el método de la regla (`calibrar.py`) ajusta la focal pero no ve la distorsión, que solo
-se nota fuera del eje (con barril k1 = -0.4 un tag a 10 cm del centro da 1.6 cm de error en z). Si la
-validación con el tag a los lados falla, se usa este método.
-
-La herramienta del docente supone un lente sin distorsión: los coeficientes solo sirven si cada imagen se
-corrige ANTES de detectar el tag (`vision.herramienta.Corrector`). La focal y la distorsión no dependen del
-tamaño exacto del cuadro del damero (solo la traslación): no hace falta medirlo al milímetro, a diferencia del
-tag en el método de la regla.
-
-Modelos: 'simple' = k1, k2 (sin tangencial ni k3; el más estable con pocas vistas y lo habitual en webcams) y
-'completo' = k1, k2, p1, p2, k3. En ambos fx = fy. Necesita OpenCV.
-"""
 from __future__ import annotations
 
 import dataclasses
@@ -37,15 +25,14 @@ MIN_IMAGENES_ERROR, MIN_IMAGENES_AVISO = 10, 15
 INCLINACION_MIN_DEG, N_INCLINADAS_MIN, INCLINACION_AVISO_DEG = 15.0, 3, 25.0
 RMS_AVISO_PX, RMS_FALLO_PX, VALIDACION_AVISO_PX = 0.7, 1.5, 1.0
 FACTOR_ATIPICA, UMBRAL_ATIPICA_PX, MAX_DESCARTE = 3.0, 1.0, 0.25
-COBERTURA_AVISO_CELDAS = 6          # de 9
-PRINCIPAL_AVISO = 0.10              # fracción de la imagen que puede desviarse el punto principal del centro
+COBERTURA_AVISO_CELDAS = 6
+PRINCIPAL_AVISO = 0.10
 DESPLAZAMIENTO_DESPRECIABLE_PX = 2.0
 EXT = ('.png', '.jpg', '.jpeg', '.bmp')
 
 
 @dataclass(frozen=True)
 class Patron:
-    """Esquinas INTERIORES del damero (un damero de 10x7 cuadros tiene 9x6 esquinas interiores)."""
     cols: int
     filas: int
     cuadro_m: float
@@ -69,17 +56,14 @@ class Patron:
         return p
 
 
-# ------------------------------------------------------------------ crear el damero para imprimir
 def imagen_damero(patron: Patron, px_cuadro: int = 80) -> np.ndarray:
-    """PNG en gris del damero con un margen blanco de un cuadro."""
     ncol, nfil = patron.cols + 1, patron.filas + 1
-    celdas = (np.indices((nfil, ncol)).sum(axis=0) % 2 == 0).astype(np.uint8)    # 1 = negro; esquina sup. izq. negra
+    celdas = (np.indices((nfil, ncol)).sum(axis=0) % 2 == 0).astype(np.uint8)
     grande = np.kron(1 - celdas, np.ones((px_cuadro, px_cuadro), np.uint8)) * 255
     return np.pad(grande, px_cuadro, constant_values=255).astype(np.uint8)
 
 
 def svg_damero(patron: Patron) -> str:
-    """SVG a tamaño real: cada cuadro mide `cuadro_m`. Imprimirlo al 100 % (sin 'ajustar a la página')."""
     ncol, nfil = patron.cols + 1, patron.filas + 1
     mm = patron.cuadro_m * 1000
     ancho, alto = (ncol + 2) * mm, (nfil + 2) * mm
@@ -91,7 +75,6 @@ def svg_damero(patron: Patron) -> str:
             f'  <rect width="{ncol + 2}" height="{nfil + 2}" fill="#fff"/>\n  <g fill="#000">\n  {cuerpo}\n  </g>\n</svg>\n')
 
 
-# ------------------------------------------------------------------ detección
 def encontrar_esquinas(imagen: np.ndarray, patron: Patron) -> Optional[np.ndarray]:
     gris = cv2.cvtColor(imagen, cv2.COLOR_BGR2GRAY) if imagen.ndim == 3 else imagen
     ok, esq = cv2.findChessboardCorners(gris, patron.tamano, flags=BUSQUEDA)
@@ -101,10 +84,9 @@ def encontrar_esquinas(imagen: np.ndarray, patron: Patron) -> Optional[np.ndarra
 
 
 def descriptor(esq: np.ndarray, ancho: int, alto: int, patron: Patron) -> Tuple[float, ...]:
-    """Resumen de la pose del damero en la imagen: centro, área y asimetrías (inclinación)."""
     p = esq.reshape(-1, 2)
     tl, tr, bl, br = p[0], p[patron.cols - 1], p[-patron.cols], p[-1]
-    lado = lambda a, b: float(np.linalg.norm(a - b))  # noqa: E731
+    lado = lambda a, b: float(np.linalg.norm(a - b))
     arriba, abajo, izq, der = lado(tl, tr), lado(bl, br), lado(tl, bl), lado(tr, br)
     area = cv2.contourArea(cv2.convexHull(p)) / (ancho * alto)
     return (float(p[:, 0].mean() / ancho), float(p[:, 1].mean() / alto), math.log(max(area, 1e-9)),
@@ -120,7 +102,6 @@ NOMBRES_CELDA = ((('arriba-izquierda', 'arriba', 'arriba-derecha'), ('izquierda'
 
 
 def cobertura(lista_esquinas: Sequence[np.ndarray], ancho: int, alto: int) -> Tuple[int, List[str]]:
-    """(celdas cubiertas de 9, nombres de las vacías) con una rejilla de 3x3 sobre la imagen."""
     cubiertas = set()
     for esq in lista_esquinas:
         for x, y in esq.reshape(-1, 2):
@@ -130,23 +111,21 @@ def cobertura(lista_esquinas: Sequence[np.ndarray], ancho: int, alto: int) -> Tu
 
 
 def inclinacion_deg(rvec: np.ndarray) -> float:
-    """Ángulo entre la normal del damero y el eje óptico: 0 = de frente."""
     R, _ = cv2.Rodrigues(np.asarray(rvec, np.float64))
     return math.degrees(math.acos(min(1.0, abs(float(R[2, 2])))))
 
 
-# ------------------------------------------------------------------ calibrar
 @dataclass(frozen=True)
 class ResultadoDamero:
     parametros: ParametrosCamara
-    errores_px: Tuple[float, ...]            # error de reproyección por imagen
+    errores_px: Tuple[float, ...]
     inclinaciones_deg: Tuple[float, ...]
     celdas_cubiertas: int
     celdas_vacias: Tuple[str, ...]
-    desplazamiento_esquina_px: float         # cuánto mueve la distorsión un punto de la esquina de la imagen
-    nombres: Tuple[str, ...]                 # imágenes usadas
-    sin_damero: Tuple[str, ...]              # imágenes donde no se halló el damero
-    descartadas: Tuple[str, ...] = ()        # imágenes con esquinas mal localizadas, quitadas del ajuste
+    desplazamiento_esquina_px: float
+    nombres: Tuple[str, ...]
+    sin_damero: Tuple[str, ...]
+    descartadas: Tuple[str, ...] = ()
 
 
 def _flags(modelo: str) -> int:
@@ -167,7 +146,6 @@ def _calibrar_cv(esquinas: Sequence[np.ndarray], patron: Patron, ancho: int, alt
 
 
 def error_reproyeccion(esq: np.ndarray, patron: Patron, K: np.ndarray, D: np.ndarray) -> float:
-    """rms (px) de las esquinas medidas contra las que predice K, D con la pose óptima de ese damero."""
     obj = patron.puntos_objeto()
     ok, rvec, tvec = cv2.solvePnP(obj, esq, K, D)
     if not ok:
@@ -177,7 +155,6 @@ def error_reproyeccion(esq: np.ndarray, patron: Patron, K: np.ndarray, D: np.nda
 
 
 def desplazamiento_en_esquina(fx: float, cx: float, cy: float, ancho: int, alto: int, d: Sequence[float]) -> float:
-    """Píxeles que la distorsión radial/tangencial desplaza un punto de la esquina de la imagen."""
     k1, k2, p1, p2, k3 = (list(d) + [0.0] * 5)[:5]
     x, y = (0 - cx) / fx, (0 - cy) / fx
     r2 = x * x + y * y
@@ -188,9 +165,6 @@ def desplazamiento_en_esquina(fx: float, cx: float, cy: float, ancho: int, alto:
 
 
 def _sin_atipicas(esquinas: Sequence[np.ndarray], patron: Patron, ancho: int, alto: int, modelo: str):
-    """Calibra y va quitando, de una en una, la imagen peor (la que más contamina el ajuste) mientras su error de
-    reproyección supere max(3 veces la mediana, 1 px). Tope: el 25 % de las imágenes y nunca bajar de 10.
-    Devuelve (índices usados, índices descartados, rms, K, D, rvecs, tvecs) de la última calibración."""
     n = len(esquinas)
     activos = list(range(n))
     descartadas: List[int] = []
@@ -248,7 +222,7 @@ def calibrar(esquinas: Sequence[np.ndarray], nombres: Sequence[str], patron: Pat
                    'La distorsión se estima en los bordes: llevar el damero hasta ellos')
 
     rms_val: Optional[float] = None
-    if n >= MIN_IMAGENES_AVISO:                      # validación cruzada: cada 5.ª imagen no se usa para ajustar
+    if n >= MIN_IMAGENES_AVISO:
         prueba = [i for i in range(n) if i % 5 == 4]
         ajuste = [i for i in range(n) if i % 5 != 4]
         _, Kv, Dv, _, _ = _calibrar_cv([esq[i] for i in ajuste], patron, ancho, alto, modelo)
@@ -330,7 +304,6 @@ def informe(r: ResultadoDamero) -> str:
     return '\n'.join(lineas)
 
 
-# ------------------------------------------------------------------ validar
 @dataclass(frozen=True)
 class ResultadoValidacionDamero:
     rms_px: float
@@ -345,8 +318,6 @@ class ResultadoValidacionDamero:
 
 
 def validar(ruta_camara: str, carpeta: Path, tolerancia_px: float = RMS_AVISO_PX) -> ResultadoValidacionDamero:
-    """Mide el error de reproyección en imágenes NUEVAS (no usadas para calibrar). Tolerancia por defecto 0.7 px: con
-    1 px, ignorar por completo una distorsión de k1 = -0.3 todavía "cumplía" (0.89 px)."""
     if not math.isfinite(tolerancia_px) or tolerancia_px <= 0:
         raise ErrorCalibracion('la tolerancia debe ser positiva')
     cam = cargar_camara(ruta_camara)
@@ -373,7 +344,6 @@ def informe_validacion(r: ResultadoValidacionDamero) -> str:
                     'La escala (focal) solo se valida con distancias medidas: `calibrar_focal.py validar` con el tag y la regla.')
 
 
-# ------------------------------------------------------------------ capturar (necesita la cámara)
 def _movimiento_px(a: np.ndarray, b: np.ndarray) -> float:
     return float(np.max(np.linalg.norm(a.reshape(-1, 2) - b.reshape(-1, 2), axis=1)))
 
@@ -382,8 +352,6 @@ def capturar(abrir_camara: Callable[[], Any], patron: Patron, salida: Path, *, o
              max_s: float = 300.0, intervalo_s: float = 0.2, estable_px: float = 1.5, distancia_min: float = 0.08,
              escribir: Callable[[str], None] = print, dormir: Callable[[float], None] = None,
              reloj: Callable[[], float] = None) -> List[Path]:
-    """Toma automática: guarda un cuadro cuando el damero se ve completo, está QUIETO y su pose difiere lo
-    suficiente de las ya guardadas. La persona solo mueve e inclina el damero. Devuelve las rutas guardadas."""
     import time
     dormir = dormir or time.sleep
     reloj = reloj or time.monotonic
@@ -432,3 +400,4 @@ def capturar(abrir_camara: Callable[[], Any], patron: Patron, salida: Path, *, o
         escribir(f'tiempo agotado con {len(guardadas)} de {objetivo} imágenes' +
                  ('' if len(guardadas) >= MIN_IMAGENES_ERROR else f' (se necesitan al menos {MIN_IMAGENES_ERROR})'))
     return guardadas
+

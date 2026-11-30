@@ -1,8 +1,5 @@
-"""medir_tag: calidad, agregación, filtro, evidencia y línea de comandos, con una cámara sintética CONOCIDA.
+# Pruebas de medir_tag: calidad, agregación, filtro y línea de comandos.
 
-Cámara 'real': 640x480, fx = fy = 522.19 (63°), distorsión k1 = -0.40, k2 = 0.10; tag impreso de 59.5 mm; la regla se
-apoya en el frente de la lente (el centro óptico queda 1.8 cm detrás). Necesita OpenCV; si falta, se omite.
-"""
 import contextlib
 import io
 import json
@@ -23,7 +20,7 @@ try:
     from vision import medicion as md
     st.detector()
     HAY = True
-except Exception as e:  # noqa: BLE001
+except Exception as e:
     HAY, MOTIVO = False, repr(e)
 
 ANCHO, ALTO, FOV = 640, 480, 63.0
@@ -33,7 +30,6 @@ SALTAR = 'OpenCV o pupil-apriltags no disponibles (pip install -r requirements-v
 
 
 def foto(z_cm=28.0, x_m=0.0, yaw=2.0, tag_id=3, dist=DIST, semilla=1, ruido=3.0, desenfoque=0.8):
-    """Tag a z_cm de la regla (z real = regla + offset) y x_m del eje, visto por la cámara con distorsión."""
     return st.renderizar(tag_id, st.rot_y(yaw), (x_m, 0.0, z_cm / 100 + OFFSET_M), ANCHO, ALTO, FOV, desenfoque_px=desenfoque,
                          ruido=ruido, semilla=semilla, tamano_m=TAG_M, dist=dist)
 
@@ -75,14 +71,13 @@ class Base(unittest.TestCase):
 @unittest.skipUnless(HAY, SALTAR)
 class TestMedir(Base):
     def test_corrige_la_distorsion_fuera_del_eje(self):
-        """Tag a 10 cm del eje: con la calibración de damero z sale bien; con el fov aproximado y sin corrección, no."""
         z_real = 0.28 + OFFSET_M
         buena = md.CamaraTag.desde_yaml(self.yaml_d, 59.5).medir(foto(x_m=0.10))
         self.assertTrue(buena.valido)
         self.assertAlmostEqual(buena.z_m, z_real, delta=0.005)
         self.assertAlmostEqual(buena.x_m, 0.10, delta=0.005)
         aprox = md.CamaraTag.desde_fov(ANCHO, ALTO, FOV, 59.5).medir(foto(x_m=0.10))
-        self.assertGreater(abs(aprox.z_m - z_real), 0.01)                         # sin corregir: más de 1 cm
+        self.assertGreater(abs(aprox.z_m - z_real), 0.01)
 
     def test_con_calibracion_de_regla_y_lente_sin_distorsion(self):
         cam = md.CamaraTag.desde_yaml(self.yaml_r)
@@ -105,18 +100,18 @@ class TestMedir(Base):
         dos = np.minimum(foto(tag_id=1, x_m=-0.08, z_cm=40, dist=None), foto(tag_id=2, x_m=0.08, z_cm=40, dist=None))
         cam2 = md.CamaraTag.desde_fov(ANCHO, ALTO, FOV, 59.5)
         self.assertEqual(cam2.medir(dos).motivo, 'varios_tags')
-        self.assertTrue(cam2.medir(dos, tag_id=2).valido)                         # con el id pedido sí se mide ese
+        self.assertTrue(cam2.medir(dos, tag_id=2).valido)
         for m in (cam.medir(vacia), cam.medir(foto(), tag_id=4)):
-            self.assertIsNone(m.x_m); self.assertIsNone(m.z_m)                    # sin pose conjeturada
+            self.assertIsNone(m.x_m); self.assertIsNone(m.z_m)
 
     def test_poca_calidad_no_entrega_pose(self):
         cam = md.CamaraTag.desde_yaml(self.yaml_d, 59.5)
-        oscura = (200 - (200 - foto(dist=DIST).astype(np.float32)) * 0.2).clip(0, 255).astype(np.uint8)   # 20 % de contraste
+        oscura = (200 - (200 - foto(dist=DIST).astype(np.float32)) * 0.2).clip(0, 255).astype(np.uint8)
         m = cam.medir(oscura)
         self.assertEqual((m.valido, m.motivo), (False, 'margen_bajo'))
         self.assertLess(m.margen, 30)
         self.assertIsNone(m.z_m)
-        self.assertTrue(cam.medir(oscura, criterios=md.Criterios(margen_min=0)).valido)   # bajando el umbral se mide
+        self.assertTrue(cam.medir(oscura, criterios=md.Criterios(margen_min=0)).valido)
         self.assertEqual(cam.medir(foto(), criterios=md.Criterios(error_pose_max=1e-12)).motivo, 'error_pose')
 
     def test_hamming_y_sin_pose_con_detecciones_simuladas(self):
@@ -136,10 +131,10 @@ class TestMedir(Base):
 
     def test_tamano_del_tag(self):
         with self.assertRaisesRegex(md.ErrorMedicion, '--tamano-mm'):
-            md.CamaraTag.desde_yaml(self.yaml_d)                                    # damero: no lo guarda
+            md.CamaraTag.desde_yaml(self.yaml_d)
         with self.assertRaisesRegex(md.ErrorMedicion, 'van ligados'):
-            md.CamaraTag.desde_yaml(self.yaml_r, 60.0)                              # regla se hizo con 59.5
-        md.CamaraTag.desde_yaml(self.yaml_r, 59.5)                                  # el mismo: bien
+            md.CamaraTag.desde_yaml(self.yaml_r, 60.0)
+        md.CamaraTag.desde_yaml(self.yaml_r, 59.5)
         for mm in (1.0, 700.0):
             with self.assertRaises(md.ErrorMedicion):
                 md.CamaraTag.desde_yaml(self.yaml_d, mm)
@@ -156,7 +151,7 @@ class TestAgregar(unittest.TestCase):
         ag = md.agregar([med(z=0.28 + 0.0005 * i, dth=0.1 * i) for i in range(10)])
         self.assertTrue(ag.aceptada)
         self.assertEqual((ag.n_cuadros, ag.n_validos, ag.id), (10, 10, 3))
-        self.assertAlmostEqual(ag.z_m, 0.28 + 0.0005 * 4.5)                         # mediana
+        self.assertAlmostEqual(ag.z_m, 0.28 + 0.0005 * 4.5)
         self.assertAlmostEqual(ag.rango_z_m, 0.0045)
 
     def test_toleran_algunos_cuadros_invalidos_y_los_cuenta(self):
@@ -165,16 +160,16 @@ class TestAgregar(unittest.TestCase):
         self.assertEqual(ag.motivos_rechazo, (('sin_tag', 2),))
 
     def test_pocos_validos(self):
-        ag = md.agregar([med()] * 6 + [med(valido=False, motivo='margen_bajo')] * 4)     # 60 % < 70 %
+        ag = md.agregar([med()] * 6 + [med(valido=False, motivo='margen_bajo')] * 4)
         self.assertEqual((ag.aceptada, ag.motivo), (False, 'pocos_cuadros_validos'))
-        self.assertIsNotNone(ag.z_m)                                                      # se conserva para diagnosticar
+        self.assertIsNotNone(ag.z_m)
 
     def test_ninguno_valido(self):
         ag = md.agregar([med(valido=False, motivo='sin_tag')] * 5)
         self.assertEqual((ag.aceptada, ag.motivo, ag.n_validos, ag.z_m), (False, 'sin_cuadros_validos', 0, None))
 
     def test_inestable(self):
-        z = md.agregar([med(z=0.28), med(z=0.28), med(z=0.29), med(z=0.28)])               # un cuadro a 1 cm
+        z = md.agregar([med(z=0.28), med(z=0.28), med(z=0.29), med(z=0.28)])
         self.assertEqual(z.motivo, 'inestable_posicion')
         x = md.agregar([med(x=0.0), med(x=0.0), med(x=0.0), med(x=0.03)])
         self.assertEqual(x.motivo, 'inestable_posicion')
@@ -185,7 +180,7 @@ class TestAgregar(unittest.TestCase):
     def test_la_mediana_ignora_un_atipico_pero_el_rango_lo_delata(self):
         ag = md.agregar([med(z=0.28)] * 9 + [med(z=0.40)])
         self.assertAlmostEqual(ag.z_m, 0.28)
-        self.assertFalse(ag.aceptada)                                                      # no se acepta sin mirar
+        self.assertFalse(ag.aceptada)
 
     def test_ids_distintos(self):
         self.assertEqual(md.agregar([med(id=1), med(id=2), med(id=1)]).motivo, 'ids_distintos')
@@ -207,7 +202,7 @@ class TestFiltro(unittest.TestCase):
         self.assertIsNone(f.agregar(med(z=0.30)))
         self.assertIsNone(f.agregar(med(z=0.28)))
         self.assertAlmostEqual(f.agregar(med(z=0.29))['z_m'], 0.29)
-        self.assertAlmostEqual(f.agregar(med(z=0.50))['z_m'], 0.29)                        # el atípico no mueve la mediana
+        self.assertAlmostEqual(f.agregar(med(z=0.50))['z_m'], 0.29)
         self.assertEqual(f.agregar(med(z=0.28))['n'], 3.0)
 
     def test_un_cuadro_invalido_no_borra_pero_varios_seguidos_si(self):
@@ -219,7 +214,7 @@ class TestFiltro(unittest.TestCase):
         for _ in range(4):
             r = f.agregar(med(valido=False))
         self.assertIsNotNone(r)
-        self.assertIsNone(f.agregar(med(valido=False)))                                   # 5 seguidos: olvida; no hay pose vieja
+        self.assertIsNone(f.agregar(med(valido=False)))
         self.assertIsNone(f.agregar(med()))
 
     def test_ventana_invalida(self):
@@ -240,16 +235,16 @@ class TestEvidencia(Base):
 
     def test_calcula_errores_y_resta_el_desfase_de_la_regla(self):
         fila = md.registrar_comparacion(self.csv, self.agregado(z_cm=31.9, dth=1.0, x_cm=0.4), md.Esperado(30.0, 0.0, 0.0), self.cam)
-        self.assertEqual(fila['offset_cm'], '1.80')                                       # tomado de la calibración
-        self.assertAlmostEqual(float(fila['err_z_cm']), 0.1, places=3)                    # 31.9 - 1.8 - 30
+        self.assertEqual(fila['offset_cm'], '1.80')
+        self.assertAlmostEqual(float(fila['err_z_cm']), 0.1, places=3)
         self.assertAlmostEqual(float(fila['err_x_cm']), 0.4, places=3)
         self.assertAlmostEqual(float(fila['err_dth_deg']), 1.0, places=2)
 
     def test_offset_manual_y_sin_desfase(self):
-        cam = md.CamaraTag.desde_yaml(self.yaml_d, 59.5)                                   # el damero no trae offset
+        cam = md.CamaraTag.desde_yaml(self.yaml_d, 59.5)
         sin = md.registrar_comparacion(self.csv, self.agregado(z_cm=31.8), md.Esperado(30.0), cam)
         self.assertEqual(sin['offset_cm'], '')
-        self.assertAlmostEqual(float(sin['err_z_cm']), 1.8, places=3)                      # incluye el desfase
+        self.assertAlmostEqual(float(sin['err_z_cm']), 1.8, places=3)
         con = md.registrar_comparacion(self.csv, self.agregado(z_cm=31.8), md.Esperado(30.0), cam, offset_cm=1.8)
         self.assertAlmostEqual(float(con['err_z_cm']), 0.0, places=3)
 
@@ -279,7 +274,7 @@ class TestEvidencia(Base):
             md.registrar_comparacion(self.csv, self.agregado(z_cm=z + 1.8, dth=dth), md.Esperado(30.0, 0.0, 0.0), self.cam)
         md.registrar_comparacion(self.csv, self.agregado(z_cm=40.0, aceptada=False), md.Esperado(30.0, 0.0, 0.0), self.cam)
         r = md.resumen(self.csv)
-        self.assertEqual((r.n_filas, r.n_aceptadas), (5, 4))                                # la no aceptada no cuenta
+        self.assertEqual((r.n_filas, r.n_aceptadas), (5, 4))
         self.assertAlmostEqual(r.errores['err_z_cm']['max_abs'], 0.4, places=3)
         self.assertAlmostEqual(r.errores['err_dth_deg']['max_abs'], 1.0, places=2)
         self.assertTrue(r.cumple)
@@ -423,7 +418,7 @@ class TestCli(Base):
         self.assertLess(abs(d['errores']['err_x_cm']), 0.6)
         self.assertLess(abs(d['errores']['err_dth_deg']), 2.0)
         self.cli(*base)
-        self.cli(*base, frames=self.vacios)                                              # una no aceptada: también se guarda
+        self.cli(*base, frames=self.vacios)
         rc, out, _, _ = self.cli('resumen', '--csv', csv_)
         self.assertEqual(rc, 0)
         self.assertIn('3 mediciones, 2 aceptadas (1 no aceptadas', out)
@@ -443,15 +438,15 @@ class TestCli(Base):
         self.assertEqual((rc, d['n_cuadros']), (0, 1))
 
     def test_errores_dan_codigo_1(self):
-        casos = [('una',),                                                                                           # sin cámara
-                 ('una', '--camara-yaml', self.yaml_d),                                                              # damero sin tamaño
-                 ('una', '--camara-yaml', self.yaml_r, '--tamano-mm', '60'),                                         # tamaño distinto
-                 ('una', '--camara-yaml', self.yaml_d, '--tamano-mm', '59.5', '--fov-h', '63'),                      # ambos
+        casos = [('una',),
+                 ('una', '--camara-yaml', self.yaml_d),
+                 ('una', '--camara-yaml', self.yaml_r, '--tamano-mm', '60'),
+                 ('una', '--camara-yaml', self.yaml_d, '--tamano-mm', '59.5', '--fov-h', '63'),
                  ('una', '--camara-yaml', str(self.base / 'no.yaml'), '--tamano-mm', '59.5'),
                  ('una', '--camara-yaml', self.yaml_d, '--tamano-mm', '59.5', '--cuadros', '0'),
                  ('una', '--camara-yaml', self.yaml_d, '--tamano-mm', '59.5', '--margen-min', '-3'),
                  ('comparar', '--camara-yaml', self.yaml_d, '--tamano-mm', '59.5', '--esperado-z-cm', '0.28',
-                  '--csv', str(self.base / 'x.csv')),                                                                # metros por cm
+                  '--csv', str(self.base / 'x.csv')),
                  ('resumen', '--csv', str(self.base / 'no_hay.csv'))]
         for args in casos:
             rc, _, err, _ = self.cli(*args)
@@ -477,3 +472,4 @@ class TestCli(Base):
 
 if __name__ == '__main__':
     unittest.main()
+

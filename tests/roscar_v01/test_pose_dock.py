@@ -1,3 +1,5 @@
+# Pruebas de pose_dock.
+
 import contextlib
 import io
 import json
@@ -57,7 +59,7 @@ class TestConvertir(Base):
         self.assertAlmostEqual(d['dock']['dy_m'], -0.01, places=4)
         self.assertAlmostEqual(d['dock']['dth_deg'], 3.0, places=2)
         self.assertTrue(d['cerca_del_dock'])
-        self.assertAlmostEqual(d['mapa']['x_m'], 2.42, places=3)                       # dock 2 en (2.40, 0.40, 0°)
+        self.assertAlmostEqual(d['mapa']['x_m'], 2.42, places=3)
 
     def test_con_banderas_y_estacion_explicita(self):
         m = self.medicion(desde_grados(0.0, 0.0, 0.0))
@@ -129,3 +131,4 @@ class TestMontaje(Base):
 
 if __name__ == '__main__':
     unittest.main()
+

@@ -1,15 +1,6 @@
 #!/usr/bin/env python3
-"""Arranque repetible de cámara (o tag emulado), reset de pose y misión, con la estación falsa si se pide.
+# Arranque repetible de cámara (o tag emulado), reset de pose y misión.
 
-    python3 -m carrito.arranque pc --dry-run                      # en tu PC: tag emulado + estación falsa + reset + misión
-    python3 -m carrito.arranque pc                                # el simulador del docente (/cmd_vel, /odom, /sim/pose) corre aparte
-    python3 -m carrito.arranque robot --cmd-topic <entrada de twist_mux> --camara-yaml F --tamano-mm 60 [--con-estacion-falsa]
-
-Siempre las mismas órdenes y el mismo entorno (ROS_DOMAIN_ID=8, ROS_LOCALHOST_ONLY=1). Si un nodo muere al arrancar se detiene todo y
-se muestra su registro; al terminar se detiene primero la misión (con SIGINT: publica ceros) y al final lo demás. Un registro por nodo en
-`<carpeta>/logs`. No es un `ros2 launch`: usa los mismos scripts que el guion de laboratorio, así que se puede revisar con --dry-run.
-Nada de esto se ha ejecutado contra ROS 2 real.
-"""
 from __future__ import annotations
 
 import argparse
@@ -26,10 +17,10 @@ from typing import Dict, List, Optional, Sequence, Tuple
 RAIZ = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RAIZ))
 
-from carrito.granprix_carrito.adaptador_ros import resolver_cmd_topic  # noqa: E402
+from carrito.granprix_carrito.adaptador_ros import resolver_cmd_topic
 
 MODOS = ('pc', 'robot')
-ENTORNO = {'ROS_DOMAIN_ID': '8', 'ROS_LOCALHOST_ONLY': '1'}       # referencia técnica del proyecto
+ENTORNO = {'ROS_DOMAIN_ID': '8', 'ROS_LOCALHOST_ONLY': '1'}
 CONFIG = RAIZ / 'carrito' / 'config'
 NODOS = RAIZ / 'carrito' / 'nodos'
 
@@ -52,7 +43,6 @@ def _nodo(script: Path, params: Dict[str, object]) -> Tuple[str, ...]:
 def procesos(modo: str, *, carpeta: str, cmd_topic: str = '', camara_yaml: str = '', tamano_mm: float = 0.0,
              image_topic: str = '/camera/image_raw', mision_yaml: str = '', retardo_odom_s: float = 0.0, con_estacion_falsa: Optional[bool] = None,
              autoiniciar_s: Optional[float] = None, t_cambio_s: float = 5.8, modo_estacion: str = 'ok', estacion_modo: int = 0) -> List[Proceso]:
-    """Lista ordenada de procesos (el último es la misión). `pc` usa el perfil simulado; `robot` exige el tópico de mando explícito."""
     if modo not in MODOS:
         raise ValueError(f'modo debe ser uno de {MODOS}')
     fisico = modo == 'robot'
@@ -63,11 +53,11 @@ def procesos(modo: str, *, carpeta: str, cmd_topic: str = '', camara_yaml: str =
     marcos = str(CONFIG / ('marcos.yaml' if fisico else 'marcos_sim.yaml'))
     lista: List[Proceso] = []
     if falsa:
-        auto = autoiniciar_s if autoiniciar_s is not None else (-1.0 if fisico else 20.0)      # en el robot, el turno se da a mano
+        auto = autoiniciar_s if autoiniciar_s is not None else (-1.0 if fisico else 20.0)
         lista.append(Proceso('estacion_falsa', _nodo(NODOS / 'estacion_falsa.py', {
             't_cambio_s': t_cambio_s, 'modo': modo_estacion, 'estacion_modo': estacion_modo, 'autoiniciar_s': auto,
             'registro_dir': f'{carpeta}/falsa'})))
-    if fisico:      # sin tag_id: sigue a /pit/dock y mide las 4 estaciones
+    if fisico:
         lista.append(Proceso('camara', _nodo(NODOS / 'camara_apriltag_node.py', {
             'camara_yaml': camara_yaml, 'tamano_mm': tamano_mm, 'image_topic': image_topic})))
     else:
@@ -93,7 +83,6 @@ def _cola(ruta: Path, n: int = 15) -> str:
 
 
 def _detener(vivos: Sequence[Tuple[Proceso, subprocess.Popen]], esperas: Tuple[float, float, float]) -> None:
-    """De la misión hacia atrás. SIGINT primero (el adaptador publica ceros al salir), luego SIGTERM y por último SIGKILL."""
     for etapa, senal in zip(esperas, (signal.SIGINT, signal.SIGTERM, signal.SIGKILL)):
         for _, p in reversed(vivos):
             if p.poll() is None:
@@ -108,7 +97,6 @@ def _detener(vivos: Sequence[Tuple[Proceso, subprocess.Popen]], esperas: Tuple[f
 
 def ejecutar(lista: Sequence[Proceso], carpeta: Path, env: Optional[Dict[str, str]] = None, espera_s: float = 3.0, sondeo_s: float = 0.2,
              esperas: Tuple[float, float, float] = (5.0, 2.0, 1.0), parar=None, salida=print) -> int:
-    """0 si se detuvo a petición; 1 si un nodo murió (al arrancar o después). Escribe `logs/<nombre>.log` por proceso."""
     logs = carpeta / 'logs'
     logs.mkdir(parents=True, exist_ok=True)
     env = env if env is not None else entorno()
@@ -137,7 +125,7 @@ def ejecutar(lista: Sequence[Proceso], carpeta: Path, env: Optional[Dict[str, st
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    ap = argparse.ArgumentParser(description='Arranque repetible de cámara (o tag emulado), reset de pose y misión')
     ap.add_argument('modo', choices=MODOS)
     ap.add_argument('--cmd-topic', default='', help='robot: entrada de twist_mux asignada al equipo (obligatorio). pc: por defecto /cmd_vel')
     ap.add_argument('--camara-yaml', default='')
@@ -176,3 +164,4 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
 if __name__ == '__main__':
     raise SystemExit(main())
+

@@ -1,22 +1,5 @@
-"""Ejecutor de movimiento en lazo abierto (secciones 1.2.4 a 1.2.7 de la división).
+# Ejecutor de movimiento en lazo abierto (secciones 1.2.4 a 1.2.7 de la división).
 
-Toma un `Comando` del planificador y lo ejecuta: primero el giro, luego el avance, por TIEMPO (lazo
-abierto, como pide el HTML). No usa ROS ni sabe de `/cmd_vel`: publica a través de una `Salida`
-(el adaptador ROS 2 publicará un Twist en la entrada autorizada de `twist_mux`) y recibe el reloj por
-inyección, así que se prueba con un reloj falso.
-
-Se maneja con `paso()`, que un temporizador llama a ~20 Hz; no bloquea. Seguridad:
-- Rechaza comandos que superen 0.20 m/s o 0.8 rad/s, no finitos o más largos que `t_max_tramo_s`. La distancia negativa
-  (marcha atrás) solo se admite con `Config(permitir_reversa=True)`; la activa el acople, nadie más.
-- Aborta y manda ceros ante: parada externa, odometría perdida, hueco de tiempo entre llamadas,
-  reloj que retrocede, error de la salida o tiempo máximo. Tras abortar NO reanuda por sí solo.
-- Entre el giro y el avance y al terminar publica ceros (pausa y asentamiento).
-- Registra lo que realmente envió: `comando_efectivo` devuelve la distancia y el giro comandados de
-  verdad, que son los que debe usar el estimador de escalas.
-
-Un nodo ROS muerto deja al robot con la última orden (el firmware no frena solo). Este módulo no puede
-actuar si no se le llama: la protección contra eso es el timeout de la entrada de `twist_mux`.
-"""
 from __future__ import annotations
 
 import math
@@ -47,26 +30,26 @@ class Salida(Protocol):
 
 @dataclass(frozen=True)
 class Config:
-    periodo_s: float = 0.05            # llamada de paso() esperada: 20 Hz
-    pausa_s: float = 0.30              # PLACEHOLDER: ceros entre el giro y el avance; medir en el robot
-    asentamiento_s: float = 0.50       # PLACEHOLDER: ceros tras avanzar, antes de dar el tramo por completo
-    max_hueco_s: float = 0.25          # más de esto entre dos llamadas = el temporizador falló
+    periodo_s: float = 0.05
+    pausa_s: float = 0.30
+    asentamiento_s: float = 0.50
+    max_hueco_s: float = 0.25
     t_max_tramo_s: float = 60.0
-    a_lin_max: Optional[float] = None  # m/s²; None = sin rampa. Solo limita acelerar, no frenar
-    a_ang_max: Optional[float] = None  # rad/s²
-    ajustar_ultimo_paso: bool = True   # el último paso de cada segmento se escala para igualar la duración
+    a_lin_max: Optional[float] = None
+    a_ang_max: Optional[float] = None
+    ajustar_ultimo_paso: bool = True
     ceros_al_abortar: int = 5
     v_max: float = V_MAX
     w_max: float = W_MAX
-    permitir_reversa: bool = False     # solo el acople la activa (L_cmd < 0 = marcha atrás a |v|); no se carga del YAML
+    permitir_reversa: bool = False
 
 
 @dataclass(frozen=True)
 class Resultado:
     estado: Estado
     motivo: Optional[str]
-    L_ejecutada: float      # m comandados de verdad (suma de v·dt)
-    phi_ejecutado: float    # rad comandados de verdad, con signo (suma de w·dt)
+    L_ejecutada: float
+    phi_ejecutado: float
     duracion_s: float
 
 
@@ -88,10 +71,9 @@ class EjecutorMovimiento:
         self._L = self._phi = 0.0
         self._ceros_pendientes = 0
         self._t_fin = None
-        self._i = 0            # segmento actual
-        self._t_seg = None     # instante del primer paso() dentro del segmento actual
+        self._i = 0
+        self._t_seg = None
 
-    # ------------------------------------------------------------------ interfaz
     @property
     def estado(self) -> Estado:
         return self._estado
@@ -122,8 +104,6 @@ class EjecutorMovimiento:
         self._reiniciar_contadores()
         self._cmd, self._estado, self._motivo = cmd, Estado.ESPERA, None
         c = self._cfg
-        # (estado, duración, v, w). Cada duración se mide desde el primer paso() del segmento, no desde un
-        # reloj absoluto: así la cuantización del temporizador no le quita tiempo al segmento.
         seg = []
         if cmd.t_giro > 0:
             seg.append((Estado.GIRANDO, cmd.t_giro, 0.0, cmd.w))
@@ -137,7 +117,6 @@ class EjecutorMovimiento:
         self._estado = seg[0][0]
 
     def abortar(self, motivo: str) -> None:
-        """Parada inmediata con ceros. No reanuda."""
         self._finalizar(Estado.ABORTADO, motivo)
 
     def paso(self) -> Estado:
@@ -152,7 +131,7 @@ class EjecutorMovimiento:
         referencia = self._t_ult_paso if self._t_ult_paso is not None else self._t0
         if ahora < referencia:
             return self._parar_por(Estado.ABORTADO, 'RELOJ_RETROCEDE', ahora)
-        if ahora - referencia > self._cfg.max_hueco_s:  # también cubre un primer paso() demasiado tardío
+        if ahora - referencia > self._cfg.max_hueco_s:
             return self._parar_por(Estado.ABORTADO, 'HUECO_DE_TIEMPO', ahora)
         self._t_ult_paso = ahora
         if self._debe_parar is not None and self._debe_parar():
@@ -172,7 +151,7 @@ class EjecutorMovimiento:
             self._i += 1
             self._t_seg = ahora
             if self._i >= len(self._segmentos):
-                return self._parar_por(Estado.COMPLETO, None, ahora)   # siempre cierra con ceros
+                return self._parar_por(Estado.COMPLETO, None, ahora)
         self._estado = est
         escala = min(1.0, restante / self._cfg.periodo_s) if self._cfg.ajustar_ultimo_paso else 1.0
         self._publicar(ahora, v * escala, w * escala)
@@ -183,11 +162,9 @@ class EjecutorMovimiento:
         return Resultado(self._estado, self._motivo, self._L, self._phi, max(0.0, fin - (self._t0 or fin)))
 
     def comando_efectivo(self, base: Comando) -> Comando:
-        """El comando que de verdad se envió (distancia y giro integrados), para el estimador de escalas."""
         r = self.resultado()
         return Comando(r.phi_ejecutado, r.L_ejecutada, base.v, base.w, base.t_giro, base.t_avance)
 
-    # ------------------------------------------------------------------ internos
     def _integrar(self, hasta: float) -> None:
         if self._t_ult_pub is not None:
             dt = max(0.0, hasta - self._t_ult_pub)
@@ -233,7 +210,6 @@ class EjecutorMovimiento:
 
 
 def pasos_hasta_el_final(ej: EjecutorMovimiento, max_pasos: int = 100000) -> Iterator[None]:
-    """Llama a paso() hasta terminar y publica los ceros finales; cada `yield` pide esperar un periodo."""
     for _ in range(max_pasos):
         if ej.paso() in FINALES:
             break
@@ -247,7 +223,7 @@ def pasos_hasta_el_final(ej: EjecutorMovimiento, max_pasos: int = 100000) -> Ite
 
 def ejecutar_hasta_el_final(ej: EjecutorMovimiento, dormir: Callable[[float], None], periodo_s: float = 0.05,
                             max_pasos: int = 100000) -> Resultado:
-    """Ayudante bloqueante para scripts y pruebas: llama a paso() cada `periodo_s` hasta terminar."""
     for _ in pasos_hasta_el_final(ej, max_pasos):
         dormir(periodo_s)
     return ej.resultado()
+

@@ -1,10 +1,5 @@
-"""Indicadores del ROSCar consolidados desde los eventos de la misión (`eventos.jsonl`).
+# Indicadores del ROSCar consolidados desde los eventos de la misión (`eventos.jsonl`).
 
-    python3 -m carrito.granprix_carrito.tablero_extension.metricas carpeta [--salida datos.json] [--cada 0.5] [--intervenciones N]
-
-Devuelve un dict serializable (lo que lee el panel). Todo dato que no existe es None: nunca se rellena con ceros. Los puntos
-de la rúbrica son una ESTIMACIÓN del equipo con la rúbrica del HTML (sin `deploy.sh`, sin video ni informe): no son la nota.
-"""
 from __future__ import annotations
 
 import argparse
@@ -26,7 +21,7 @@ VERSION = 1
 
 def percentil(valores: Sequence[float], q: float = 0.95) -> Optional[float]:
     v = sorted(valores)
-    return v[min(len(v) - 1, max(0, math.ceil(round(len(v) * q, 9)) - 1))] if v else None   # rango más cercano
+    return v[min(len(v) - 1, max(0, math.ceil(round(len(v) * q, 9)) - 1))] if v else None
 
 
 def _media(v: Sequence[float]) -> Optional[float]:
@@ -42,7 +37,6 @@ def _num(x: object) -> bool:
 
 
 def convergio(valores: Sequence[float], ventana: int = 4, tol: float = 0.01) -> bool:
-    """Mismo criterio que `EstimadorEscalas.convergencia`: las últimas `ventana` estimaciones difieren menos de `tol`."""
     u = list(valores)[-ventana:]
     return len(u) >= ventana and max(u) - min(u) < tol
 
@@ -135,11 +129,11 @@ def escribir_json(datos: dict, ruta: str) -> None:
     tmp = f'{ruta}.tmp'
     with open(tmp, 'w', encoding='utf-8') as f:
         json.dump(datos, f, ensure_ascii=False, allow_nan=False)
-    os.replace(tmp, ruta)                 # el panel nunca lee un archivo a medias
+    os.replace(tmp, ruta)
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
-    p = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    p = argparse.ArgumentParser(description='Indicadores del ROSCar consolidados desde los eventos de la misión (`eventos.jsonl`)')
     p.add_argument('carpeta')
     p.add_argument('--salida', help='escribe el JSON aquí (por defecto lo imprime)')
     p.add_argument('--cada', type=float, help='repite cada N segundos (para el panel en vivo); Ctrl+C para terminar')
@@ -166,3 +160,4 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
 if __name__ == '__main__':
     raise SystemExit(main())
+

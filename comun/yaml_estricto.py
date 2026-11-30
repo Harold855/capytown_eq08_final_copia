@@ -1,16 +1,5 @@
-"""Lectura estricta de archivos YAML de configuración. Falla cerrado ante cualquier cosa dudosa.
+# Lectura estricta de archivos YAML de configuración.
 
-Por qué no basta `yaml.safe_load`:
-- acepta claves duplicadas sin avisar y gana la última (en una configuración de seguridad es peligroso);
-- `1e3` se lee como texto (YAML 1.1 exige `1.0e+3`) y `yes/no/on/off` como booleanos;
-- no sabe nada de qué claves se esperan: un error de dedo en el nombre se ignora en silencio.
-
-Aquí se rechazan las claves duplicadas, las claves que no sean texto, las claves desconocidas o faltantes
-(`exigir_claves`) y cualquier clave que parezca una contraseña o un token (los secretos van por variable
-de entorno, nunca en el repositorio). Los lectores de números rechazan booleanos y valores no finitos.
-
-PyYAML se importa al usarse: si falta, el error lo dice claro (en la Jetson no está verificado que exista).
-"""
 from __future__ import annotations
 
 import math
@@ -26,8 +15,8 @@ class ErrorYaml(ValueError):
 
 def _importar_yaml():
     try:
-        import yaml  # type: ignore
-    except ImportError as e:  # pragma: no cover - depende del entorno
+        import yaml
+    except ImportError as e:
         raise ErrorYaml('falta PyYAML: instalar con `pip install pyyaml` o `apt install python3-yaml`') from e
     return yaml
 
@@ -35,7 +24,7 @@ def _importar_yaml():
 def _cargador():
     yaml = _importar_yaml()
 
-    class Cargador(yaml.SafeLoader):  # type: ignore[misc, name-defined]
+    class Cargador(yaml.SafeLoader):
         pass
 
     def mapeo(loader, nodo, deep=False):
@@ -69,12 +58,11 @@ def _buscar_secretos(dato: Any, ruta: str = '') -> None:
 
 
 def cargar_mapeo(ruta: str) -> Dict[str, Any]:
-    """Lee un YAML cuyo nivel superior es un mapa. Lanza ErrorYaml ante cualquier problema."""
     cargador = _cargador()
     yaml = _importar_yaml()
     try:
         with open(ruta, encoding='utf-8') as f:
-            dato = yaml.load(f, Loader=cargador)  # noqa: S506 - el cargador deriva de SafeLoader
+            dato = yaml.load(f, Loader=cargador)
     except OSError as e:
         raise ErrorYaml(f'no se pudo leer {os.path.basename(ruta)}: {e.strerror or e}') from e
     except yaml.YAMLError as e:
@@ -91,7 +79,6 @@ def volcar(dato: Dict[str, Any], encabezado: str = '') -> str:
     return (''.join(f'# {linea}\n' for linea in encabezado.splitlines()) + cuerpo) if encabezado else cuerpo
 
 
-# ------------------------------------------------------------------ validación de claves y valores
 def exigir_claves(d: Dict[str, Any], donde: str, requeridas: Iterable[str] = (),
                   opcionales: Iterable[str] = ()) -> None:
     requeridas, opcionales = tuple(requeridas), tuple(opcionales)
@@ -157,3 +144,4 @@ def texto(d: Dict[str, Any], clave: str, donde: str, permitir_none: bool = False
     if not isinstance(v, str) or not v.strip():
         raise ErrorYaml(f'{donde}.{clave}: debe ser un texto no vacío, no {v!r}')
     return v
+

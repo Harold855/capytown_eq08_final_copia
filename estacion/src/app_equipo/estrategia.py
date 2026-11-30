@@ -1,19 +1,5 @@
-"""Estrategia de cambio de pieza: un solo programa, el rol es un parámetro.
+# Estrategia de cambio de pieza: un solo programa, el rol es un parámetro.
 
-PLANTILLA PROVISIONAL. Cumple `EstrategiaDeCambio.cambiar(pose, pieza_trae)` de
-docs/arquitectura/02 del repositorio del docente. Sirve para probar la lógica y los tiempos con un
-brazo simulado; no mueve nada real hasta que exista el puerto oficial y se enseñen las poses.
-
-Principios:
-- Falla cerrada: sin poses configuradas devuelve NO_CONFIGURADO y no llama al brazo.
-- Valida antes de mover: pieza esperada, tolerancia de la pose, alcance de la cuna y bandeja.
-- Si un paso falla no intenta maniobras de recuperación: el estado del brazo es incierto y lo
-  gestiona el supervisor del curso (congela el brazo). Nunca devuelve ok sin haber terminado.
-- Un límite de tiempo propio (`tiempo_max_s`); el límite real del pit (10 s) incluye al carrito.
-- Solo usa el objeto `brazo`; no habla con el broker ni con el hardware.
-
-Supuesto: `pieza_dejo` es la pieza que queda en la cuna (None en E4).
-"""
 from __future__ import annotations
 
 import math
@@ -37,19 +23,17 @@ class EstrategiaCambio:
             raise ValueError(f'rol debe ser uno de {sorted(ROLES)}')
         self._rol, self._brazo, self._poses, self._geo = ROLES[rol], brazo, poses, geo
         self._tol_pos, self._tol_ang, self._tmax, self._reloj = tol_pos_m, tol_ang_deg, tiempo_max_s, reloj
-        self._indice = 0  # siguiente ranura de bandeja (0 a 3)
+        self._indice = 0
 
     @property
     def indice(self) -> int:
         return self._indice
 
     def fijar_indice(self, indice: int) -> None:
-        """Para reanudar tras un reinicio: el contrato no informa qué ranura toca."""
         if not 0 <= indice <= PIEZAS_POR_BANDEJA:
             raise ValueError('índice fuera de la bandeja')
         self._indice = indice
 
-    # ------------------------------------------------------------------ validación
     def _validar(self, pose: PoseDock, pieza_trae: Optional[Pieza]) -> Optional[str]:
         if self._poses is None or self._poses.rol != self._rol.estacion:
             return 'NO_CONFIGURADO'
@@ -65,7 +49,6 @@ class EstrategiaCambio:
             return 'FUERA_DE_ALCANCE'
         return None
 
-    # ------------------------------------------------------------------ pasos
     def _mover(self, pose: Pose6) -> Optional[str]:
         return None if self._brazo.mover_coords(pose) else 'MOVIMIENTO_FALLIDO'
 
@@ -81,7 +64,7 @@ class EstrategiaCambio:
         assert p is not None
         dx_mm, dy_mm = (v * 1000.0 for v in compensar(pose, self._geo).delta_en_brazo)
 
-        def cuna(base: Pose6) -> Pose6:  # la compensación solo afecta a lo que está sobre el carrito
+        def cuna(base: Pose6) -> Pose6:
             return (base[0] + dx_mm, base[1] + dy_mm, base[2], base[3], base[4], base[5])
 
         pasos: List[Paso] = []
@@ -109,11 +92,9 @@ class EstrategiaCambio:
                 ('abrir_pinza_cuna', self._abrir),
                 ('cuna_subir_colocar', lambda: self._mover(cuna(p.cuna_aprox))),
             ]
-        # El carrito no debe salir con el brazo sobre su trayectoria: pose libre al final.
         pasos.append(('pose_libre', lambda: self._mover(p.pose_libre)))
         return pasos
 
-    # ------------------------------------------------------------------ interfaz
     def cambiar(self, pose: PoseDock, pieza_trae: Optional[Pieza]) -> ResultadoCambio:
         t0 = self._reloj()
 
@@ -130,7 +111,8 @@ class EstrategiaCambio:
                 fallo = accion()
                 if fallo:
                     return fin(False, f'{fallo} en {nombre}')
-        except Exception as e:  # el supervisor congela el brazo; aquí solo se informa
+        except Exception as e:
             return fin(False, f'EXCEPCION {type(e).__name__}: {e}')
         self._indice += 1
         return fin(True)
+

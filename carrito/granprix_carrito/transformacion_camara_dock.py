@@ -1,3 +1,5 @@
+# Conversión de la pose del tag en la cámara a pose del robot en el dock.
+
 from __future__ import annotations
 
 import math
@@ -104,3 +106,4 @@ def cargar_marcos(ruta: str) -> Marcos:
     return Marcos(Montaje(pose_cam, math.radians(incl)), tag, por_dock,
                   ye.numero(cerca, 'max_m', 'marcos.cerca_del_dock', 0, 1.0, exclusivo_min=True),
                   ye.numero(cerca, 'max_deg', 'marcos.cerca_del_dock', 0, 90, exclusivo_min=True))
+

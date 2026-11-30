@@ -1,3 +1,5 @@
+# Pruebas de planificador.
+
 import math
 import random
 import sys
@@ -24,7 +26,7 @@ class TestTramo(unittest.TestCase):
         self.assertEqual((t.phi, t.L), (0.0, 0.0))
 
     def test_siempre_el_giro_mas_corto(self):
-        t = pl.planificar_tramo(Pose2D(0, 0, 3.1), (-1, -0.05))   # destino casi a 180°
+        t = pl.planificar_tramo(Pose2D(0, 0, 3.1), (-1, -0.05))
         self.assertLess(abs(t.phi), math.pi)
         t = pl.planificar_tramo(Pose2D(0, 0, math.radians(170)), (math.cos(math.radians(-170)), math.sin(math.radians(-170))))
         self.assertAlmostEqual(math.degrees(t.phi), 20.0, places=6)
@@ -63,7 +65,7 @@ class TestComando(unittest.TestCase):
         for v, w in ((0.21, 0.5), (0.10, 0.81), (0.0, 0.5), (0.10, 0.0), (float('nan'), 0.5)):
             with self.assertRaises(ValueError):
                 pl.comandar(pl.Tramo(1.0, 1.0), v=v, w=w)
-        pl.comandar(pl.Tramo(1.0, 1.0), v=0.20, w=0.80)   # los máximos sí valen
+        pl.comandar(pl.Tramo(1.0, 1.0), v=0.20, w=0.80)
 
     def test_escalas_invalidas(self):
         for cd, ca in ((0, 1), (1, -1), (float('nan'), 1)):
@@ -71,7 +73,6 @@ class TestComando(unittest.TestCase):
                 pl.Escalas(cd, ca)
 
     def test_presupuesto_del_html(self):
-        """Con 6 s de pit: 116.57 s por vuelta y 466.27 s en cuatro vueltas (contexto del equipo)."""
         t = pl.tiempo_vuelta(pl.planificar_vuelta(D), 6.0)
         self.assertAlmostEqual(t, 116.57, delta=0.01)
         self.assertAlmostEqual(4 * t, 466.27, delta=0.01)
@@ -90,7 +91,6 @@ class TestEstimador(unittest.TestCase):
         self.assertAlmostEqual(esc.cd, 1.02, places=3); self.assertAlmostEqual(esc.ca, 1.08, places=3)
 
     def test_con_valor_nominal_converge_sesgado(self):
-        """Error típico: usar el giro nominal en lugar del comandado."""
         esc = pl.Escalas()
         for _ in range(60):
             cmd = pl.comandar(pl.Tramo(math.pi / 2, 2.0), esc)
@@ -144,8 +144,8 @@ class TestAcople(unittest.TestCase):
         self.assertTrue(pl.acople_valido(0.04, 0, 6.0))
         self.assertFalse(pl.acople_valido(0.0401, 0, 0))
         self.assertFalse(pl.acople_valido(0, 0, 6.1))
-        self.assertFalse(pl.acople_valido(0.03, 0.03, 0))      # 4.24 cm
-        self.assertTrue(pl.acople_valido(0, 0, 359.0))         # -1° envuelto
+        self.assertFalse(pl.acople_valido(0.03, 0.03, 0))
+        self.assertTrue(pl.acople_valido(0, 0, 359.0))
 
     def test_sin_error_no_hay_primitivas(self):
         self.assertEqual(pl.planificar_acople(0.0, 0.0, 0.0), [])
@@ -160,16 +160,14 @@ class TestAcople(unittest.TestCase):
             dx, dy, dth = rng.uniform(-.08, .08), rng.uniform(-.08, .08), rng.uniform(-12, 12)
             for rev in (False, True):
                 fin = pl.aplicar_primitivas(Pose2D(dx, dy, math.radians(dth)), pl.planificar_acople(dx, dy, dth, permitir_reversa=rev))
-                # por debajo de 1 cm no se avanza (min_dist): el residuo puede llegar a 1 cm, muy dentro de los 4 cm
                 self.assertLess(math.hypot(fin.x, fin.y), 0.002 if math.hypot(dx, dy) >= 0.01 else 0.0101)
                 self.assertLess(abs(math.degrees(fin.th)), 0.6)
                 self.assertTrue(pl.acople_valido(fin.x, fin.y, math.degrees(fin.th)))
 
     def test_reversa_si_el_objetivo_esta_atras(self):
-        # el carrito pasó 3 cm de la cruz, mirando hacia adelante
         sin = pl.planificar_acople(0.03, 0.0, 0.0)
         con = pl.planificar_acople(0.03, 0.0, 0.0, permitir_reversa=True)
-        self.assertGreater(sum(abs(p.valor) for p in sin if p.tipo == 'giro'), math.radians(300))   # gira ~180° dos veces
+        self.assertGreater(sum(abs(p.valor) for p in sin if p.tipo == 'giro'), math.radians(300))
         self.assertEqual([p.tipo for p in con], ['avance']); self.assertAlmostEqual(con[0].valor, -0.03)
 
     def test_entradas_invalidas(self):
@@ -181,3 +179,4 @@ class TestAcople(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+

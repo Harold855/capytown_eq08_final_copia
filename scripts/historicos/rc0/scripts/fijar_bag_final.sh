@@ -1,8 +1,5 @@
 #!/usr/bin/env bash
-# Copia una corrida elegida al nombre exacto que exige el reto. No renombra ni borra la original.
-# Uso:  bash scripts/fijar_bag_final.sh bags/rc0_recta_c3_20261029_130501 rc0_recta
-# Nombres finales válidos: rc0_recta  rc0_giro  rc0_val_recta  rc0_val_giro
-# Rechaza el trabajo si el destino ya existe (no sobrescribe) o si el origen no es un bag.
+# Copia una corrida elegida al nombre exacto que exige el reto.
 
 ORIGEN="${1:?Uso: fijar_bag_final.sh <carpeta_bag_origen> <nombre_final>}"
 FINAL="${2:?Falta el nombre final (rc0_recta, rc0_giro, rc0_val_recta o rc0_val_giro)}"

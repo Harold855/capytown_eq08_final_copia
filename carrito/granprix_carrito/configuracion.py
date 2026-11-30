@@ -1,12 +1,5 @@
-"""Carga y validación de la configuración YAML del carrito (`carrito/config/`).
+# Carga y validación de la configuración YAML del carrito (`carrito/config/`).
 
-- `movimiento.yaml` -> `ConfigMovimiento` (velocidades del planificador y `Config` del ejecutor).
-- `calibracion.yaml` -> `EstimadorEscalas` (ver `calibracion.py`).
-
-Falla cerrado (ErrorYaml, que es un ValueError). Una configuración NO puede aflojar el reto: las
-velocidades máximas no pueden superar 0.20 m/s ni 0.8 rad/s. Las claves desconocidas o duplicadas son
-error. `cargar_carrito` además comprueba que el perfil de la calibración coincida con las velocidades.
-"""
 from __future__ import annotations
 
 import os
@@ -71,9 +64,8 @@ def cargar_movimiento(ruta: str) -> ConfigMovimiento:
     return ConfigMovimiento(v_ref, w_ref, v_max, w_max, config)
 
 
-def cargar_carrito(directorio: str = DIRECTORIO_DEFECTO, robot_esperado: str = None  # type: ignore[assignment]
+def cargar_carrito(directorio: str = DIRECTORIO_DEFECTO, robot_esperado: str = None
                    ) -> Tuple[ConfigMovimiento, EstimadorEscalas]:
-    """Carga `movimiento.yaml` y `calibracion.yaml` de un directorio y comprueba que sean coherentes."""
     mov = cargar_movimiento(os.path.join(directorio, 'movimiento.yaml'))
     est = EstimadorEscalas.cargar(os.path.join(directorio, 'calibracion.yaml'), robot_esperado)
     v_ref, w_ref = est.perfil
@@ -84,3 +76,4 @@ def cargar_carrito(directorio: str = DIRECTORIO_DEFECTO, robot_esperado: str = N
         raise ye.ErrorYaml(f'calibracion.perfil.w_ref ({w_ref:g}) no coincide con movimiento.velocidades.w_ref '
                            f'({mov.w_ref:g}): las escalas no valdrían para la velocidad que se va a usar')
     return mov, est
+

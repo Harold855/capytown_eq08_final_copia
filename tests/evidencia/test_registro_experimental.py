@@ -1,3 +1,5 @@
+# Pruebas de registro_experimental.
+
 import csv
 import io
 import json
@@ -62,7 +64,7 @@ class TestAgregar(Base):
                    dict(corrige='E0099')):
             with self.assertRaises(ErrorRegistro, msg=kw):
                 self.agregar(**kw)
-        self.assertEqual(self.reg.leer(), [])                          # una prueba rechazada no deja nada escrito
+        self.assertEqual(self.reg.leer(), [])
 
     def test_corrige_apunta_a_un_registro_existente(self):
         a = self.agregar()
@@ -104,7 +106,6 @@ class TestIntegridad(Base):
         self.assertIn('línea 1', self.reg.verificar()[0])
 
     def test_borrar_la_ultima_no_se_puede_detectar_sin_copia_externa(self):
-        """Límite conocido: la cadena protege el pasado, no el final. Por eso `exportar` y subir el CSV al repositorio."""
         self.llenar()
         self.editar(lambda l: l[:-1])
         self.assertEqual(self.reg.verificar(), [])
@@ -160,7 +161,6 @@ class TestIntegridad(Base):
         self.llenar(2)
         regs = self.reg.leer()
         regs[0]['corrige'] = 'E0002'
-        # reconstruir una cadena válida con una referencia hacia adelante
         prev, lineas = re_.CERO, []
         for r in regs:
             r = dict(r, prev=prev)
@@ -230,9 +230,10 @@ class TestExportarYCli(Base):
     def test_parseo_de_valores(self):
         self.assertEqual(re_._par('a=1.5'), ('a', 1.5))
         self.assertEqual(re_._par('a=true'), ('a', True))
-        self.assertEqual(re_._par('a=nan'), ('a', 'nan'))                    # nunca un NaN numérico
+        self.assertEqual(re_._par('a=nan'), ('a', 'nan'))
         self.assertEqual(re_._par('a=x=y'), ('a', 'x=y'))
 
 
 if __name__ == '__main__':
     unittest.main()
+

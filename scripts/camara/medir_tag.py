@@ -1,29 +1,6 @@
 #!/usr/bin/env python3
-"""Mide la pose de un AprilTag con una cámara calibrada: corrige la distorsión, filtra por calidad y agrega cuadros.
+# Mide la pose de un AprilTag con una cámara calibrada.
 
-    # Una medición agregada de 10 cuadros (la pose solo se entrega si el tag es único, de calidad y estable):
-    python3 scripts/camara/medir_tag.py una --camara 0 --camara-yaml experimentos/dia03_camara/camara_calibrada.yaml --tag-id 3
-
-    # Flujo continuo, un JSON por cuadro, con mediana móvil de 5:
-    python3 scripts/camara/medir_tag.py continuo --camara 0 --camara-yaml ... --ventana 5 --segundos 30
-
-    # Comparar con la verdad medida con regla y transportador y guardar la evidencia (también lo que falle):
-    python3 scripts/camara/medir_tag.py comparar --camara 0 --camara-yaml ... --esperado-z-cm 28 --esperado-x-cm 0 \\
-        --esperado-dth 0 --csv experimentos/dia03_camara_medicion/mediciones.csv
-
-    # Resumen de la evidencia (errores medio, p95 y máximo contra una tolerancia):
-    python3 scripts/camara/medir_tag.py resumen --csv experimentos/dia03_camara_medicion/mediciones.csv
-
-La fuente es `--camara` (índice, ruta o pipeline), `--imagen` o `--video`. La cámara se da con `--camara-yaml` (una
-calibración de `calibrar_focal.py` o `calibrar_damero.py`; con la de damero hay que añadir `--tamano-mm`) o, SIN
-calibrar y solo para pruebas, con `--fov-h` y `--tamano-mm`.
-
-Pose en el sistema de la CÁMARA (x a la derecha, y hacia abajo, z hacia adelante), x, y, z en METROS y dth en GRADOS.
-NO está en el marco del dock: faltan el montaje de la cámara en el carrito y `dock_frames.yaml`.
-
-Códigos de salida: 0 medición aceptada; 1 error o datos no válidos; 2 no aceptada (sin tag, inestable, poca calidad)
-o la evidencia no cumple; 3 faltan dependencias. Solo lee la cámara: no mueve ningún robot.
-"""
 import argparse
 import json
 import sys
@@ -35,7 +12,7 @@ sys.path.insert(0, str(RAIZ))
 
 
 def construir_parser():
-    p = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    p = argparse.ArgumentParser(description='Mide la pose de un AprilTag con una cámara calibrada')
     sub = p.add_subparsers(dest='comando', required=True)
 
     def fuente(q):
@@ -125,7 +102,6 @@ def main(argv=None, abrir_camara=None):
         ag = md.agregar(meds)
         salida = {'modo': args.comando, 'ts': round(time.time(), 3), 'aceptada': ag.aceptada, 'motivo': ag.motivo,
                   'id': ag.id, 'n_cuadros': ag.n_cuadros, 'n_validos': ag.n_validos}
-        # la pose solo se entrega si la medición fue aceptada
         salida.update({c: (getattr(ag, c) if ag.aceptada else None) for c in ('x_m', 'y_m', 'z_m', 'dth_deg')})
         salida.update({c: getattr(ag, c) for c in ('rango_x_m', 'rango_y_m', 'rango_z_m', 'rango_dth_deg')})
         salida.update({'rechazos': dict(ag.motivos_rechazo), 'calibrada': cam.calibrada,
@@ -206,3 +182,4 @@ def _continuo(args, md, cam, criterios, primero, fotogramas):
 
 if __name__ == '__main__':
     sys.exit(main())
+

@@ -1,3 +1,5 @@
+# Pruebas de diagnostico_roscar.
+
 import re
 import sys
 import tempfile
@@ -101,7 +103,6 @@ class TestDiagnosticoRoscar(unittest.TestCase):
             self.assertEqual(dr.main(['--simular', 'mal', '--salida', str(Path(t) / 'b.txt')]), 1)
 
     def test_el_diagnostico_es_de_solo_lectura(self):
-        """No debe crear publicadores, publicar, cambiar parámetros ni llamar servicios."""
         fuente = SCRIPT.read_text(encoding='utf-8')
         prohibidas = [r'create_publisher', r'\.publish\(', r'topic pub', r'param set', r'param load',
                       r'service call', r'create_client', r'Twist\(', r'node kill', r'lifecycle set']
@@ -110,3 +111,4 @@ class TestDiagnosticoRoscar(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+

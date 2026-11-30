@@ -1,9 +1,5 @@
-"""Robot simulado para probar el acople y la calibración sin hardware.
+# Robot simulado para probar el acople y la calibración sin hardware.
 
-Pose verdadera en el mapa; escalas reales `cd` y `ca` que el controlador no conoce; ruido multiplicativo en
-cada movimiento y ruido aditivo en la medición del tag. Implementa las interfaces `Mover` y `Medir` de
-`carrito/granprix_carrito/acople.py`. Es un modelo ideal: sin retardos, deslizamiento ni zona muerta.
-"""
 from __future__ import annotations
 
 import math
@@ -16,7 +12,7 @@ from carrito.granprix_carrito.planificador import Comando
 from carrito.granprix_carrito.pose_dock import PoseDock
 from geometria_dock.transformaciones import Pose2D, wrap
 
-PAUSA_Y_ASENTAMIENTO_S = 0.8   # igual que movimiento.yaml: 0.3 + 0.5
+PAUSA_Y_ASENTAMIENTO_S = 0.8
 
 
 class RobotSimulado:
@@ -59,8 +55,6 @@ class RobotSimulado:
 
 
 class PlantaSimulada(RobotSimulado):
-    """El mismo robot, pero con la velocidad que se le publica (`publicar`) integrada en el tiempo (`avanzar`).
-    El ruido multiplicativo se sortea una vez por cada arranque de avance o de giro."""
 
     def __init__(self, *args, **kw) -> None:
         super().__init__(*args, **kw)
@@ -79,3 +73,4 @@ class PlantaSimulada(RobotSimulado):
         d = self._v * self.cd * self._fd * dt
         self.pose = Pose2D(self.pose.x + d * math.cos(th), self.pose.y + d * math.sin(th), th)
         self.t += dt
+

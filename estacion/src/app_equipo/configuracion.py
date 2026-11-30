@@ -1,10 +1,5 @@
-"""Carga y validación de `estacion/config/estacion.yaml`. Compatible con Python 3.8.
+# Carga y validación de `estacion/config/estacion.yaml`.
 
-Falla cerrado (ErrorConfiguracion). Una configuración no puede aflojar el reto: la tolerancia de acople
-no puede superar 4 cm ni 6 grados y el tope del cambio no puede pasar de 10 s (el pit completo del reto).
-Las geometrías son SUPUESTOS hasta medir el montaje (ver el YAML). Necesita PyYAML en la Jetson: sin
-verificar; si falta, el error lo dice (las poses siguen pudiendo leerse desde .json sin PyYAML).
-"""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -28,7 +23,6 @@ class ConfigEstacion:
     geometria: GeometriaEstacion
 
     def argumentos_estrategia(self) -> Dict[str, Any]:
-        """Argumentos con nombre para `EstrategiaCambio(rol, brazo, poses, **cfg.argumentos_estrategia())`."""
         return {'geo': self.geometria, 'tol_pos_m': self.tol_pos_m, 'tol_ang_deg': self.tol_ang_deg,
                 'tiempo_max_s': self.tiempo_max_s}
 
@@ -64,3 +58,4 @@ def cargar_estacion(ruta: str) -> ConfigEstacion:
         return ConfigEstacion(tol_pos, tol_ang, tmax, g)
     except ye.ErrorYaml as e:
         raise ErrorConfiguracion(str(e)) from e
+

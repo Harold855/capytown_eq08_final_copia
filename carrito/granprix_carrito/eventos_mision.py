@@ -1,9 +1,5 @@
-"""Eventos que genera NUESTRA lógica de misión, con un formato único: una línea JSON por evento (JSONL).
+# Eventos que genera NUESTRA lógica de misión, con un formato único: una línea JSON por evento (JSONL).
 
-Es la fuente de `cronometro.py` y `metricas.py`. Registrar nunca debe detener al robot: si el disco falla se sigue en memoria
-y queda anotado en `error_escritura`. Un corte a mitad de escritura deja a lo sumo la última línea incompleta, que `leer_eventos`
-descarta. No sustituye al `grabador` del curso (video, rosbag2): es el registro de lo que decidió nuestra máquina.
-"""
 from __future__ import annotations
 
 import json
@@ -16,7 +12,7 @@ from typing import Any, Callable, Deque, Dict, List, Optional
 
 TIPOS = ('inicio', 'estado', 'entrada', 'acople', 'solicitud', 'resultado', 'rechazo', 'ignorado', 'reset', 'pit_cerrado', 'pit', 'pit_vencido',
          'vuelta', 'aviso', 'falla', 'fin')
-DURABLES = ('falla', 'fin', 'vuelta')      # estos fuerzan fsync
+DURABLES = ('falla', 'fin', 'vuelta')
 
 
 @dataclass(frozen=True)
@@ -93,7 +89,6 @@ class RegistroEventos:
 
 
 def leer_eventos(ruta: str) -> List[Evento]:
-    """Lee un JSONL. La última línea incompleta (corte de energía) se descarta; una línea mala en medio es un error."""
     with open(ruta, encoding='utf-8') as f:
         lineas = f.read().split('\n')
     if lineas and lineas[-1] == '':
@@ -107,3 +102,4 @@ def leer_eventos(ruta: str) -> List[Evento]:
                 break
             raise ValueError(f'{ruta}, línea {i + 1}: {e}') from e
     return out
+

@@ -1,10 +1,6 @@
 #!/usr/bin/env python3
-"""Resume mediciones_fisicas.csv: escalas físico/comandado, físico/odometría y dispersión.
+# Resume mediciones_fisicas.csv: escalas físico/comandado, físico/odometría y dispersión.
 
-Sirve para el día de caracterización y para fijar parámetros de la predicción firmada. NO aplica
-nada al robot: solo imprime una estimación inicial de cd y ca (válida si las corridas se hicieron
-con cd = ca = 1 y sin otro corrector que cambie lo comandado). Solo usa filas con estado COMPLETO.
-"""
 import argparse
 import csv
 import math
@@ -30,7 +26,6 @@ def resumen(valores):
 
 
 def analizar(filas, incluir_todo=False):
-    """Agrupa por (modo, superficie, velocidad) y calcula las razones. Devuelve un dict."""
     grupos = defaultdict(lambda: defaultdict(list))
     for r in filas:
         if not incluir_todo and r.get('estado', '').strip() != 'COMPLETO':
@@ -57,7 +52,7 @@ def analizar(filas, incluir_todo=False):
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(description=__doc__)
+    p = argparse.ArgumentParser(description='Resume mediciones_fisicas.csv: escalas físico/comandado, físico/odometría y dispersión')
     p.add_argument('--csv', type=Path, default=Path('experimentos/dia01_roscar/mediciones_fisicas.csv'))
     p.add_argument('--incluir-todo', action='store_true', help='incluye corridas no COMPLETO')
     a = p.parse_args(argv)
@@ -81,3 +76,4 @@ def main(argv=None):
 
 if __name__ == '__main__':
     raise SystemExit(main())
+

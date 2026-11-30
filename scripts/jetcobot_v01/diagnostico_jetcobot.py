@@ -1,16 +1,6 @@
 #!/usr/bin/env python3
-"""Diagnóstico de SOLO LECTURA del JetCobot. No envía ningún movimiento ni cambia la pinza.
+# Diagnóstico de SOLO LECTURA del JetCobot.
 
-Lee ángulos, coordenadas, valor de la pinza y estado de los servos, y mide la latencia de lectura
-del puerto serie. Sirve para llenar `2.1` y para estimar la latencia que el repositorio del
-docente deja "por confirmar". Basado en el Nivel 1 del Reto 1 (el único código que ya corrió en
-el brazo). No asume que el brazo esté en HOME.
-
-Uso (en la Jetson, con el brazo encendido y SIN otro programa usando el puerto serie):
-    python3 scripts/jetcobot_v01/diagnostico_jetcobot.py
-    python3 scripts/jetcobot_v01/diagnostico_jetcobot.py --lecturas 30 --puerto /dev/ttyUSB0
-    python3 scripts/jetcobot_v01/diagnostico_jetcobot.py --simular        # sin brazo, prueba el script
-"""
 import argparse
 import json
 import math
@@ -21,7 +11,6 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-# Límites articulares usados en el Reto 1 (grados). Son referencia, no los del guardián del curso.
 LIMITES_ARTICULARES = {1: (-168, 168), 2: (-135, 90), 3: (-150, 150), 4: (-145, 145), 5: (-165, 165), 6: (-180, 180)}
 
 
@@ -31,7 +20,6 @@ def _finitos(valores):
 
 
 def evaluar(angulos, coords, pinza, encendido, en_movimiento=None, fallos_lectura=0):
-    """Devuelve una lista de (nivel, mensaje) con nivel OK, AVISO o FALLA. Función pura."""
     r = []
     if not _finitos(angulos) or len(angulos) != 6:
         r.append(('FALLA', f'get_angles no devolvió 6 valores válidos: {angulos!r}'))
@@ -60,7 +48,6 @@ def evaluar(angulos, coords, pinza, encendido, en_movimiento=None, fallos_lectur
 
 
 def resumen_latencias(segundos):
-    """Estadísticas simples de las latencias de lectura (s). Devuelve None si no hay datos."""
     v = sorted(segundos)
     if not v:
         return None
@@ -69,7 +56,6 @@ def resumen_latencias(segundos):
 
 
 class BrazoFalso:
-    """Para --simular: devuelve lecturas plausibles sin hardware."""
     def get_angles(self): return [0.0, -20.0, 30.0, 0.0, 10.0, -45.0]
     def get_coords(self): return [140.0, -10.0, 260.0, -170.0, 0.0, -40.0]
     def get_gripper_value(self): return 100
@@ -78,7 +64,6 @@ class BrazoFalso:
 
 
 def leer(brazo, lecturas):
-    """Lee el estado una vez y mide la latencia de `lecturas` lecturas de get_coords."""
     estado = {
         'angulos': brazo.get_angles(), 'coords': brazo.get_coords(), 'pinza': brazo.get_gripper_value(),
         'encendido': brazo.is_power_on(), 'en_movimiento': brazo.is_moving(),
@@ -97,7 +82,7 @@ def leer(brazo, lecturas):
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = argparse.ArgumentParser(description='Diagnóstico de SOLO LECTURA del JetCobot', formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--puerto', default='/dev/ttyUSB0')
     p.add_argument('--baudios', type=int, default=1000000)
     p.add_argument('--lecturas', type=int, default=20, help='lecturas para medir la latencia (1 a 200)')
@@ -148,3 +133,4 @@ def main(argv=None):
 
 if __name__ == '__main__':
     raise SystemExit(main())
+

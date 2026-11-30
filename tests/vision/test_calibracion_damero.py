@@ -1,8 +1,5 @@
-"""Calibración con damero de extremo a extremo con una cámara sintética de parámetros y distorsión CONOCIDOS.
+# Calibración con damero de extremo a extremo con una cámara sintética.
 
-Cámara 'real': 640x480, fx = fy = 522.19 (63°), punto principal en el centro, distorsión k1 = -0.30, k2 = 0.08.
-Necesita OpenCV; si falta, se omite.
-"""
 import os
 import sys
 import tempfile
@@ -22,7 +19,7 @@ try:
     from vision import calibrar as cal
     from vision import herramienta as hv
     HAY = True
-except Exception as e:  # noqa: BLE001
+except Exception as e:
     HAY, MOTIVO = False, repr(e)
 
 ANCHO, ALTO = 640, 480
@@ -61,9 +58,9 @@ class TestPatronYDamero(unittest.TestCase):
 
     def test_el_svg_tiene_tamano_real(self):
         svg = dm.svg_damero(dm.Patron(9, 6, 0.025))
-        self.assertIn('width="300.000mm"', svg)           # (9 + 1 cuadros + 2 de margen) * 25 mm
-        self.assertIn('height="225.000mm"', svg)          # (6 + 1 cuadros + 2 de margen) * 25 mm
-        self.assertEqual(svg.count('<rect x='), 35)       # 10 x 7 = 70 cuadros alternados: 35 negros
+        self.assertIn('width="300.000mm"', svg)
+        self.assertIn('height="225.000mm"', svg)
+        self.assertEqual(svg.count('<rect x='), 35)
 
     def test_orientacion_invertida_no_se_detecta(self):
         e = dm.encontrar_esquinas(dm.imagen_damero(PATRON), dm.Patron(6, 9, 0.02))
@@ -85,13 +82,13 @@ class TestCalibrar(unittest.TestCase):
         self.assertAlmostEqual(p.cy, ALTO / 2, delta=2.0)
         self.assertAlmostEqual(p.distorsion[0], -0.30, delta=0.02)
         self.assertAlmostEqual(p.distorsion[1], 0.08, delta=0.05)
-        self.assertEqual(p.distorsion[2:], (0.0, 0.0, 0.0))                   # modelo simple: sin tangencial ni k3
+        self.assertEqual(p.distorsion[2:], (0.0, 0.0, 0.0))
         self.assertLess(p.damero.rms_px, 0.3)
         self.assertLess(p.damero.rms_validacion_px, 0.3)
         self.assertEqual(p.metodo, 'damero')
 
     def test_cuantifica_cuanto_distorsiona(self):
-        self.assertGreater(self.res.desplazamiento_esquina_px, 30.0)          # k1 = -0.3 mueve la esquina decenas de px
+        self.assertGreater(self.res.desplazamiento_esquina_px, 30.0)
         self.assertNotIn('regla ya bastaba', dm.informe(self.res))
 
     def test_con_poca_distorsion_lo_dice(self):
@@ -120,7 +117,6 @@ class TestCalibrar(unittest.TestCase):
         self.assertEqual(r.parametros.damero.n_imagenes, len(self.esq) - len(r.descartadas))
         self.assertAlmostEqual(r.parametros.fx / F, 1.0, delta=0.01)
         self.assertTrue(any('descartada' in a for a in r.parametros.advertencias))
-        # control: sin rechazo, esa sola imagen estropea la calibración
         _, K0, D0, _, _ = dm._calibrar_cv(mala, PATRON, self.w, self.h, 'simple')
         self.assertGreater(abs(K0[0, 0] / F - 1.0), 0.01)
 
@@ -131,7 +127,7 @@ class TestCalibrar(unittest.TestCase):
             r = dm.calibrar(mala, self.nom, PATRON, self.w, self.h)
             self.assertLessEqual(len(r.descartadas), 5)
         except cf.ErrorCalibracion as e:
-            self.assertIn('reproyección', str(e))      # con la mitad de las imágenes mal, rechaza el conjunto
+            self.assertIn('reproyección', str(e))
 
     def test_ruido_excesivo_en_todas_las_imagenes_falla(self):
         ruido = [e + np.random.default_rng(i).normal(0, 3.0, e.shape).astype(np.float32) for i, e in enumerate(self.esq)]
@@ -145,10 +141,10 @@ class TestCalibrar(unittest.TestCase):
     def test_pocas_pero_suficientes_avisa(self):
         r = dm.calibrar(self.esq[:12], self.nom[:12], PATRON, self.w, self.h)
         self.assertTrue(any(a.startswith('solo ') and 'imágenes (<' in a for a in r.parametros.advertencias))
-        self.assertIsNone(r.parametros.damero.rms_validacion_px)                  # sin validación cruzada con < 15
+        self.assertIsNone(r.parametros.damero.rms_validacion_px)
 
     def test_damero_siempre_de_frente_no_determina_la_focal(self):
-        _, imgs = fotos(14, 8)                                                     # inclinación hasta 40°...
+        _, imgs = fotos(14, 8)
         poses = ds.poses_aleatorias(14, PATRON, K, ANCHO, ALTO, semilla=8, inclinacion_max_deg=6.0)
         frente = [(f'{i}.png', ds.renderizar(PATRON, rv, tv, K, DIST, ANCHO, ALTO, semilla=i)) for i, (rv, tv) in enumerate(poses)]
         esq, nom, sin, w, h = dm._detectar_todas(frente, PATRON)
@@ -158,7 +154,7 @@ class TestCalibrar(unittest.TestCase):
     def test_cobertura_pobre_avisa_y_dice_donde_falta(self):
         rng = np.random.default_rng(3)
         imgs = []
-        for i in range(14):                                                        # siempre en el centro del cuadro
+        for i in range(14):
             ang = np.radians(rng.uniform(18, 35)); eje = np.array([1.0, 0, 0]) if i % 2 else np.array([0, 1.0, 0])
             rv = eje * ang * (1 if i % 4 < 2 else -1)
             R, _ = cv2.Rodrigues(rv)
@@ -233,12 +229,10 @@ class TestCarpetaYArchivo(unittest.TestCase):
         ruta = str(self.base / 'sin_dist.yaml')
         cf.guardar_camara(ruta, sin_dist)
         v = dm.validar(ruta, self.base / 'val3')
-        self.assertFalse(v.ok, dm.informe_validacion(v))                 # k1 = -0.3 ignorada: 0.89 px > 0.7 px
+        self.assertFalse(v.ok, dm.informe_validacion(v))
         self.assertGreater(v.rms_px, 0.7)
 
     def test_validar_NO_detecta_un_error_de_escala_de_la_focal(self):
-        """Limitación real: un 10 % de error en la focal casi no cambia la reproyección (se compensa con la
-        distancia estimada). Por eso el informe dice que la escala se valida con distancias medidas."""
         _, nuevas = fotos(8, 50)
         guardar(self.base / 'val4', nuevas)
         p = self.res.parametros
@@ -279,8 +273,8 @@ class TestCorrector(unittest.TestCase):
         e_ideal = dm.encontrar_esquinas(ideal, PATRON).reshape(-1, 2)
         e_dist = dm.encontrar_esquinas(distorsionada, PATRON).reshape(-1, 2)
         e_corr = dm.encontrar_esquinas(corregida, PATRON).reshape(-1, 2)
-        self.assertGreater(np.linalg.norm(e_dist - e_ideal, axis=1).max(), 5.0)     # distorsionada: lejos
-        self.assertLess(np.linalg.norm(e_corr - e_ideal, axis=1).max(), 0.6)        # corregida: a medio píxel
+        self.assertGreater(np.linalg.norm(e_dist - e_ideal, axis=1).max(), 5.0)
+        self.assertLess(np.linalg.norm(e_corr - e_ideal, axis=1).max(), 0.6)
 
     def test_sin_distorsion_devuelve_la_misma_imagen_y_valida_el_tamano(self):
         regla = cf.parametros_desde_ajuste(cf.Ajuste(F, 1.8, 0.1, 2, (0.1,), ()), ANCHO, ALTO, 0.0595, [15, 20, 25])
@@ -293,12 +287,11 @@ class TestCorrector(unittest.TestCase):
         img = np.zeros((ALTO, ANCHO), np.uint8)
         with self.assertRaisesRegex(ValueError, 'tamaño del tag'):
             hv.pose_tag_calibrada(img, self.cam)
-        self.assertIsNone(hv.pose_tag_calibrada(img, self.cam, tamano_m=0.0595))      # imagen vacía: sin tag, sin error
+        self.assertIsNone(hv.pose_tag_calibrada(img, self.cam, tamano_m=0.0595))
 
 
 @unittest.skipUnless(HAY, SALTAR)
 class TestCierreConElTag(unittest.TestCase):
-    """Lo que importa: el error de z fuera del eje que el método de la regla no corrige, baja con el damero."""
     TAG_M, OFFSET_M = 0.0595, 0.018
     DISTORSION = (-0.40, 0.10, 0.0, 0.0, 0.0)
 
@@ -334,7 +327,6 @@ class TestCierreConElTag(unittest.TestCase):
 
     def test_el_damero_corrige_el_error_fuera_del_eje(self):
         csv_ = self.csv_validacion('v1')
-        # 1) con el método de la regla (sin corregir distorsión) la validación falla a los lados
         regla_csv = self.base / 'regla' / 'c.csv'
         (self.base / 'regla' / 'imagenes').mkdir(parents=True)
         filas = ['imagen,distancia_cm,posicion']
@@ -348,13 +340,12 @@ class TestCierreConElTag(unittest.TestCase):
         v_regla = cal.validar(yaml_regla, csv_)
         self.assertFalse(v_regla.ok, cal.informe_validacion(v_regla))
         self.assertGreater(v_regla.max_error_cm, 1.0)
-        # 2) con la calibración de damero (corrige la distorsión) cumple en todo el cuadro
         v = cal.validar(self.yaml_damero, csv_, tamano_mm=59.5)
         self.assertTrue(v.ok, cal.informe_validacion(v))
         self.assertLess(v.max_error_cm, 0.7)
         self.assertTrue(v.corregida)
         self.assertTrue(v.offset_estimado)
-        self.assertAlmostEqual(v.offset_cm, self.OFFSET_M * 100, delta=0.5)         # recupera el offset de la regla
+        self.assertAlmostEqual(v.offset_cm, self.OFFSET_M * 100, delta=0.5)
         self.assertEqual({f[1] for f in v.filas}, {'centro', 'izq', 'der'})
 
     def test_desde_la_linea_de_comandos_con_el_yaml_del_damero(self):
@@ -365,7 +356,7 @@ class TestCierreConElTag(unittest.TestCase):
         csv_ = self.csv_validacion('v3')
         base = ['validar', '--camara-yaml', self.yaml_damero, '--csv', str(csv_)]
         self.assertEqual(calibrar_focal.main(base + ['--tamano-mm', '59.5']), 0)
-        self.assertEqual(calibrar_focal.main(base), 1)                          # el damero no guarda el tamaño del tag
+        self.assertEqual(calibrar_focal.main(base), 1)
 
     def test_con_damero_hace_falta_el_tamano_del_tag(self):
         csv_ = self.csv_validacion('v2')
@@ -377,7 +368,6 @@ class TestCierreConElTag(unittest.TestCase):
 
 
 class CamaraDamero:
-    """Reproduce una secuencia de fotogramas: por cada pose, algunos fotogramas quietos y otros movidos."""
     def __init__(self, frames, abierta=True):
         self.frames, self.i, self.abierta, self.liberada = frames, 0, abierta, False
 
@@ -434,11 +424,11 @@ class TestCapturar(unittest.TestCase):
         self.assertTrue(cam.liberada)
         self.assertEqual(sorted(p.name for p in r), [f'damero_{i:02d}.png' for i in range(12)])
         self.assertTrue(any('resolución de captura: 640x480' in m for m in self.msgs))
-        calib = dm.calcular(self.d, PATRON)                               # lo capturado sirve para calibrar
+        calib = dm.calcular(self.d, PATRON)
         self.assertAlmostEqual(calib.parametros.fx / F, 1.0, delta=0.02)
 
     def test_no_guarda_la_misma_pose_dos_veces(self):
-        frames = self.secuencia(range(12)) + self.secuencia(range(12))     # se repite todo
+        frames = self.secuencia(range(12)) + self.secuencia(range(12))
         r, _ = self.correr(frames, objetivo=10)
         self.assertEqual(len(r), 10)
         n = len(list(self.d.glob('damero_*.png')))
@@ -494,7 +484,7 @@ class TestCli(unittest.TestCase):
         self.assertEqual(self.cli(args), 0)
         yaml_ = self.d / 'cal' / 'camara_calibrada.yaml'
         self.assertTrue(yaml_.is_file())
-        self.assertEqual(self.cli(args), 1)                                # no pisa
+        self.assertEqual(self.cli(args), 1)
         self.assertEqual(self.cli(args + ['--sobrescribir']), 0)
         _, nuevas = fotos(6, 60)
         guardar(self.d / 'val', nuevas)
@@ -505,8 +495,9 @@ class TestCli(unittest.TestCase):
     def test_errores_dan_codigo_1(self):
         self.assertEqual(self.cli(['calcular', '--imagenes', str(self.d / 'no_existe')]), 1)
         self.assertEqual(self.cli(['validar', '--camara-yaml', str(self.d / 'no.yaml'), '--imagenes', str(self.d)]), 1)
-        self.assertEqual(self.cli(['crear', '--cols', '6', '--filas', '6', '--salida', str(self.d / 'x')]), 1)   # cuadrado
+        self.assertEqual(self.cli(['crear', '--cols', '6', '--filas', '6', '--salida', str(self.d / 'x')]), 1)
 
 
 if __name__ == '__main__':
     unittest.main()
+

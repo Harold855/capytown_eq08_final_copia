@@ -1,5 +1,5 @@
-"""Arranque repetible: las órdenes que arma son válidas para cada nodo, el modo robot exige el mando explícito y el lanzador falla rápido y
-detiene la misión primero. Se prueba sin ROS: los nodos con el `rclpy` sustituto y los procesos con intérpretes de Python reales."""
+# Pruebas del arranque repetible.
+
 import contextlib
 import importlib
 import io
@@ -68,7 +68,7 @@ class TestOrdenes(unittest.TestCase):
         self.assertEqual([p.nombre for p in lista], ['estacion_falsa', 'tag_emulado', 'reset', 'mision'])
         m = parametros(por_nombre(lista)['mision'])
         self.assertEqual((m['perfil'], m['marcos_yaml'], m['resultados_dir']), ('simulado', SIM, '/tmp/x/resultados'))
-        self.assertNotIn('cmd_topic', m)                                       # el simulador del docente escucha en /cmd_vel (valor por defecto)
+        self.assertNotIn('cmd_topic', m)
         self.assertEqual(parametros(por_nombre(lista)['estacion_falsa'])['autoiniciar_s'], 20.0)
         self.assertEqual(parametros(por_nombre(lista)['tag_emulado']), {'marcos_yaml': SIM, 'publicar_dock': False})
 
@@ -76,7 +76,7 @@ class TestOrdenes(unittest.TestCase):
         lista = ar.procesos('robot', carpeta='/tmp/x', **ROBOT)
         self.assertEqual([p.nombre for p in lista], ['camara', 'reset', 'mision'])
         cam = parametros(por_nombre(lista)['camara'])
-        self.assertNotIn('tag_id', cam)                                        # sigue a /pit/dock: mide las 4 estaciones
+        self.assertNotIn('tag_id', cam)
         self.assertEqual((cam['camara_yaml'], cam['tamano_mm']), ('cam.yaml', 60.0))
         m = parametros(por_nombre(lista)['mision'])
         self.assertEqual((m['perfil'], m['cmd_topic']), ('fisico', '/mux/entrada_equipo'))
@@ -131,7 +131,7 @@ class TestOrdenes(unittest.TestCase):
                 with mock.patch('time.monotonic', lambda: 1000.0):
                     nodo = NODOS[modulo]._clase_nodo()()
                 publicados[nombre] = {t for _, t, _ in nodo.pubs}
-        self.assertIn('/cmd_vel', publicados['mision'])                          # perfil simulado: el del simulador del docente
+        self.assertIn('/cmd_vel', publicados['mision'])
         self.assertIn('/tag/pose', publicados['tag_emulado'])
         self.assertIn('/granprix/turno', publicados['estacion_falsa'])
 
@@ -184,7 +184,7 @@ class TestEjecucion(unittest.TestCase):
             threading.Timer(1.0, parar.set).start()
             rc = ar.ejecutar(lista, Path(d), espera_s=0.1, sondeo_s=0.05, esperas=(3.0, 1.0, 1.0), parar=parar, salida=lambda *_: None)
             self.assertEqual(rc, 0)
-            t = {n: float(Path(ruta).read_text()) for n, ruta in marcas.items()}      # todos recibieron SIGINT (no SIGTERM)
+            t = {n: float(Path(ruta).read_text()) for n, ruta in marcas.items()}
             self.assertLessEqual(t['mision'], t['camara'])
             self.assertLessEqual(t['camara'], t['estacion'])
 
@@ -248,3 +248,4 @@ class TestLineaDeOrdenes(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+

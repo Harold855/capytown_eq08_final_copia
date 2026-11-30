@@ -1,3 +1,5 @@
+# Pruebas de estacion.
+
 import math
 import sys
 import unittest
@@ -17,7 +19,6 @@ NOMINAL = PoseDock(0.0, 0.0, 0.0)
 
 
 def poses_ejemplo(rol):
-    """Poses de PRUEBA (no son coordenadas reales del laboratorio)."""
     def p(x, y, z): return [x, y, z, -180.0, 0.0, 0.0]
     todas = {
         'cuna_aprox': p(200, 0, 150), 'cuna_agarre': p(200, 0, 120), 'cuna_dejar': p(200, 0, 120),
@@ -82,7 +83,7 @@ class TestEstrategia(unittest.TestCase):
         r = e.cambiar(NOMINAL, None)
         self.assertTrue(r.ok); self.assertEqual(r.pieza_dejo, 'A'); self.assertIsNone(r.error)
         self.assertEqual(b.nombres().count('cerrar_pinza'), 1)
-        self.assertEqual(b.llamadas[-1][1], (100, 0, 250, -180, 0, 0))  # termina en pose libre
+        self.assertEqual(b.llamadas[-1][1], (100, 0, 250, -180, 0, 0))
 
     def test_e2_retira_a_y_coloca_b(self):
         e, b = estrategia(2, tiempo_max_s=60.0)
@@ -90,7 +91,6 @@ class TestEstrategia(unittest.TestCase):
         self.assertTrue(r.ok); self.assertEqual(r.pieza_dejo, 'B')
         n = b.nombres()
         self.assertEqual(n.count('cerrar_pinza'), 2)
-        # retira de la cuna (primer movimiento a la cuna) antes de tomar del almacén
         primero_cuna = next(i for i, (nom, a) in enumerate(b.llamadas) if nom == 'mover_coords' and a[0] == 200)
         primero_almacen = next(i for i, (nom, a) in enumerate(b.llamadas) if nom == 'mover_coords' and a[0] == 150)
         self.assertLess(primero_cuna, primero_almacen)
@@ -101,7 +101,6 @@ class TestEstrategia(unittest.TestCase):
         self.assertTrue(r.ok); self.assertIsNone(r.pieza_dejo)
 
     def test_pasos_por_rol_con_duraciones_de_ejemplo(self):
-        """Con 1.0 s por movimiento y 0.4 s por pinza (PLACEHOLDERS): E2 y E3 duplican el trabajo de E1."""
         t = {}
         for rol, pieza in ((1, None), (2, 'A'), (3, 'B'), (4, 'C')):
             e, b = estrategia(rol, tiempo_max_s=60.0)
@@ -138,19 +137,19 @@ class TestEstrategia(unittest.TestCase):
         almacen = [m for m in moves if m[0] == 150.0]
         self.assertTrue(all(abs(m[0] - 220.0) < 1e-6 and abs(m[1] - 10.0) < 1e-6 for m in cuna))
         self.assertTrue(almacen and all(m[1] < 0 for m in almacen))
-        self.assertEqual(almacen[0][0], 150.0)  # el almacén no se desplaza
+        self.assertEqual(almacen[0][0], 150.0)
 
     def test_agarre_en_vacio(self):
         e, b = estrategia(1, brazo=BrazoSimulado(agarre='vacia'))
         r = e.cambiar(NOMINAL, None)
         self.assertFalse(r.ok); self.assertTrue(r.error.startswith('AGARRE_EN_VACIO'))
-        self.assertEqual(e.indice, 0)  # no consume la ranura
+        self.assertEqual(e.indice, 0)
 
     def test_movimiento_fallido_no_sigue(self):
         e, b = estrategia(2, brazo=BrazoSimulado(fallar_en=2))
         r = e.cambiar(NOMINAL, 'A')
         self.assertFalse(r.ok); self.assertIn('MOVIMIENTO_FALLIDO', r.error)
-        self.assertEqual(len(b.llamadas), 3)  # se detiene en la llamada fallida
+        self.assertEqual(len(b.llamadas), 3)
 
     def test_excepcion_se_captura(self):
         e, _ = estrategia(2, brazo=BrazoSimulado(lanzar_en=1))
@@ -193,3 +192,4 @@ class TestEstrategia(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+

@@ -1,3 +1,5 @@
+# Pruebas de camara_apriltag_node.
+
 import importlib
 import json
 import math
@@ -20,7 +22,7 @@ try:
     from vision import calibracion_focal as cf
     st.detector()
     HAY = True
-except Exception as e:  # noqa: BLE001
+except Exception as e:
     HAY, MOTIVO = False, repr(e)
 
 ANCHO, ALTO, FOV, TAG_M = 640, 480, 63.0, 0.0595
@@ -60,9 +62,9 @@ class TestImagenAGris(unittest.TestCase):
 
     def test_el_orden_de_los_canales_importa(self):
         px = np.zeros((2, 2, 3), np.uint8)
-        px[..., 0] = 255                                                          # canal 0 al máximo
-        rgb = cam.imagen_a_gris(2, 2, 'rgb8', 6, px.tobytes())                    # canal 0 = rojo
-        bgr = cam.imagen_a_gris(2, 2, 'bgr8', 6, px.tobytes())                    # canal 0 = azul
+        px[..., 0] = 255
+        rgb = cam.imagen_a_gris(2, 2, 'rgb8', 6, px.tobytes())
+        bgr = cam.imagen_a_gris(2, 2, 'bgr8', 6, px.tobytes())
         self.assertEqual((int(rgb[0, 0]), int(bgr[0, 0])), (76, 29))
 
     def test_respeta_el_step_con_relleno(self):
@@ -94,7 +96,6 @@ class TestNodo(unittest.TestCase):
         cls.dir.cleanup()
 
     def crear(self, dock=3, **p):
-        """`dock`: la estación que anuncia /pit/dock (None = nadie lo ha anunciado). Con `tag_id` fijo no hace falta."""
         Node.sobrescribe = {'camara_yaml': self.yaml_d, 'tamano_mm': 59.5, 'ventana': 1, **p}
         n = cam._clase_nodo()()
         if dock is not None and not p.get('tag_id'):
@@ -111,7 +112,7 @@ class TestNodo(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'camara_yaml'):
             cam._clase_nodo()()
         Node.sobrescribe = {'camara_yaml': self.yaml_d}
-        with self.assertRaisesRegex(Exception, 'tamano-mm'):                            # damero: no guarda el tamaño del tag
+        with self.assertRaisesRegex(Exception, 'tamano-mm'):
             cam._clase_nodo()()
 
     def test_se_suscribe_y_publica_en_los_topicos_esperados(self):
@@ -142,8 +143,8 @@ class TestNodo(unittest.TestCase):
         n = self.crear()
         n.callback('/camera/image_raw')(imagen_msg(self.foto(x_m=0.10)))
         m = n.publicador('/tag/pose').enviados[-1]
-        self.assertAlmostEqual(m.pose.position.x, 0.10, delta=0.006)                    # con distorsión y lateral de 10 cm
-        yaml_sin = str(Path(self.dir.name) / 'sin_correccion.yaml')                      # misma cámara, calibración SIN distorsión
+        self.assertAlmostEqual(m.pose.position.x, 0.10, delta=0.006)
+        yaml_sin = str(Path(self.dir.name) / 'sin_correccion.yaml')
         F = cf.focal_desde_fov(ANCHO, FOV)
         cf.guardar_camara(yaml_sin, cf.parametros_desde_ajuste(cf.Ajuste(F, 0.0, 0.1, 2, (0.1,), ()), ANCHO, ALTO, TAG_M, [15, 20, 25]))
         sin = self.crear(camara_yaml=yaml_sin, tamano_mm=0.0)
@@ -168,7 +169,6 @@ class TestNodo(unittest.TestCase):
 
     @staticmethod
     def dos_tags(a=2, b=3, z_m=0.30):
-        """Dos tags a la vista (el del dock y otro, p. ej. de otra estación o de un cubo), uno a cada lado."""
         return np.minimum(TestNodo.foto(x_m=-0.09, z_m=z_m, tag_id=a, semilla=1), TestNodo.foto(x_m=0.09, z_m=z_m, tag_id=b, semilla=2))
 
     def publicadas(self, n):
@@ -186,13 +186,13 @@ class TestNodo(unittest.TestCase):
     def test_solo_mide_el_tag_de_la_estacion_actual(self):
         n = self.crear(dock=2)
         cb = n.callback('/camera/image_raw')
-        cb(imagen_msg(self.foto(tag_id=3)))                                     # el tag de OTRA estación, bien visible
+        cb(imagen_msg(self.foto(tag_id=3)))
         self.assertEqual((self.publicadas(n), n.conteo), ([], {'otro_id': 1}))
         cb(imagen_msg(self.foto(tag_id=2)))
         self.assertEqual(len(self.publicadas(n)), 1)
-        n.callback('/pit/dock')(Ns(data=3))                                      # el carro sigue a la estación 3
+        n.callback('/pit/dock')(Ns(data=3))
         cb(imagen_msg(self.foto(tag_id=2)))
-        self.assertEqual(len(self.publicadas(n)), 1)                             # ya no acepta el 2
+        self.assertEqual(len(self.publicadas(n)), 1)
         cb(imagen_msg(self.foto(tag_id=3)))
         self.assertEqual(len(self.publicadas(n)), 2)
 
@@ -206,7 +206,7 @@ class TestNodo(unittest.TestCase):
     def test_con_dos_tags_y_sin_id_no_se_adivina(self):
         n = self.crear(dock=None, tag_id=0)
         n.callback('/camera/image_raw')(imagen_msg(self.dos_tags()))
-        self.assertEqual(self.publicadas(n), [])                                  # sin dock no mide: nada de elegir "el primero"
+        self.assertEqual(self.publicadas(n), [])
 
     def test_dos_tags_con_el_mismo_id_se_rechazan(self):
         n = self.crear(dock=2)
@@ -220,7 +220,7 @@ class TestNodo(unittest.TestCase):
             cb(imagen_msg(self.foto(tag_id=2, z_m=0.26, semilla=k)))
         n.callback('/pit/dock')(Ns(data=3))
         cb(imagen_msg(self.foto(tag_id=3, z_m=0.34, semilla=5)))
-        self.assertEqual(self.publicadas(n), [])                                  # con el filtro viejo ya habría 3 cuadros y mezclaría
+        self.assertEqual(self.publicadas(n), [])
         for k in range(2):
             cb(imagen_msg(self.foto(tag_id=3, z_m=0.34, semilla=6 + k)))
         (m,) = self.publicadas(n)
@@ -231,7 +231,7 @@ class TestNodo(unittest.TestCase):
         cb = n.callback('/camera/image_raw')
         for k in range(2):
             cb(imagen_msg(self.foto(tag_id=2, semilla=k)))
-            n.callback('/pit/dock')(Ns(data=2))                                   # la máquina lo repite cada segundo
+            n.callback('/pit/dock')(Ns(data=2))
         cb(imagen_msg(self.foto(tag_id=2, semilla=2)))
         self.assertEqual(len(self.publicadas(n)), 1)
 
@@ -256,8 +256,8 @@ class TestNodo(unittest.TestCase):
         cb = n.callback('/camera/image_raw')
         cb(imagen_msg(self.foto(tag_id=2), sec=20))
         self.assertEqual(len(self.publicadas(n)), 1)
-        cb(imagen_msg(np.full((ALTO, ANCHO), 200, np.uint8), sec=21))             # el tag desapareció
-        cb(imagen_msg(self.foto(tag_id=3), sec=22))                                 # y se ve otro
+        cb(imagen_msg(np.full((ALTO, ANCHO), 200, np.uint8), sec=21))
+        cb(imagen_msg(self.foto(tag_id=3), sec=22))
         self.assertEqual([m.header.stamp.sec for m in self.publicadas(n)], [20])
         cb(imagen_msg(self.foto(tag_id=2), sec=23))
         self.assertEqual([m.header.stamp.sec for m in self.publicadas(n)], [20, 23])
@@ -293,3 +293,4 @@ class TestNodo(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+

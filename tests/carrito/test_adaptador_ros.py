@@ -1,8 +1,5 @@
-"""Adaptador ROS 2 de la máquina del pit contra un SUSTITUTO mínimo de rclpy y de los mensajes.
+# Adaptador ROS 2 de la máquina del pit contra un rclpy sustituto.
 
-Demuestra el cableado (parámetros, tópicos, JSON del contrato, servicios, ciclo) que el autor cree que tiene. NO demuestra
-que la API real de ROS 2 esté bien usada ni que el puente MQTT del curso use estos nombres: nunca se ejecutó con ROS.
-"""
 import csv
 import importlib
 import json
@@ -115,7 +112,7 @@ class TestCableado(Base):
         n = self.crear(perfil='fisico', cmd_topic='/cmd_vel_equipo')
         n.publicar(0.1, 0.2)
         self.assertEqual([(m.linear.x, m.angular.z) for m in self.pub('/cmd_vel_equipo')], [(0.1, 0.2)])
-        self.assertNotIn('/cmd_vel', {t for _, t, _ in n.pubs})                 # ni siquiera crea el publicador en /cmd_vel
+        self.assertNotIn('/cmd_vel', {t for _, t, _ in n.pubs})
 
     def test_perfil_fisico_avisa_si_publica_directo_en_cmd_vel(self):
         n = self.crear(perfil='fisico', cmd_topic='/cmd_vel')
@@ -240,7 +237,7 @@ class TestSalidas(Base):
         self.assertEqual((d['v'], d['equipo'], d['dock'], d['pieza_trae']), (1, 8, 2, 'A'))
         self.assertAlmostEqual(d['pose']['dx'], 0.021)
         self.assertAlmostEqual(d['pose']['dy'], -0.012)
-        self.assertAlmostEqual(d['pose']['dth'], 1.8, places=6)                # en grados
+        self.assertAlmostEqual(d['pose']['dth'], 1.8, places=6)
         n.solicitud(1, pose, None)
         self.assertIsNone(json.loads(self.pub('/granprix/solicitud')[-1].data)['pieza_trae'])
 
@@ -257,7 +254,7 @@ class TestSalidas(Base):
     def test_telemetria_lleva_la_odometria_y_el_estado(self):
         n = self.crear()
         n._telemetria()
-        self.assertEqual(self.pub('/granprix/telemetria'), [])                  # sin odometría no hay pose que decir
+        self.assertEqual(self.pub('/granprix/telemetria'), [])
         q = cuaternion_de_yaw(0.5)
         self.cb('/odom')(Ns(pose=Ns(pose=Ns(position=Ns(x=1.0, y=2.0, z=0.0), orientation=Ns(x=q[0], y=q[1], z=q[2], w=q[3])))))
         n._telemetria()
@@ -282,7 +279,7 @@ class TestReset(Base):
         f = n.reset.llamadas[0]
         f.listo, f.valor = True, Ns(success=False, message=json.dumps({'motivo': 'ODOM_INSUFICIENTE', 'estacion': 1}))
         self.assertEqual(n.resultado_reset(), (False, 'ODOM_INSUFICIENTE'))
-        self.assertIsNone(n.resultado_reset())                                   # ya se consumió
+        self.assertIsNone(n.resultado_reset())
 
     def test_mensaje_ilegible_no_rompe(self):
         n = self.crear()
@@ -328,7 +325,7 @@ class TestCiclo(Base):
         self.assertEqual([json.loads(m.data)['tipo'] for m in self.pub('/granprix/evento')], ['pit_ok'])
         self.assertTrue(any(m.angular.z != 0.0 for m in self.pub('/cmd_vel')))
         docks = [m.data for m in self.nodo.publicador('/pit/dock').enviados]
-        self.assertEqual([d for i, d in enumerate(docks) if i == 0 or d != docks[i - 1]], [1, 2])      # E1 y luego E2 (con repeticiones)
+        self.assertEqual([d for i, d in enumerate(docks) if i == 0 or d != docks[i - 1]], [1, 2])
         estados = [json.loads(m.data)['estado'] for m in self.pub('/pit/estado')]
         self.assertEqual(estados[:2], ['ESPERA', 'MIDIENDO'])
         self.assertEqual(estados[-1], 'NAVEGANDO')
@@ -339,7 +336,7 @@ class TestCiclo(Base):
         self.assertEqual(len(self.pub('/pit/dock')), 1)
         self.t[0] += 0.9
         n._tick()
-        self.assertEqual(len(self.pub('/pit/dock')), 1)                           # aún no
+        self.assertEqual(len(self.pub('/pit/dock')), 1)
         self.t[0] += 0.2
         n._tick()
         self.assertEqual([m.data for m in self.pub('/pit/dock')], [1, 1])
@@ -376,10 +373,10 @@ class TestCiclo(Base):
         n = self.crear()
         srv = {nombre: cb for _, nombre, cb in n.servicios}
         r = srv['~/reiniciar'](None, Ns(success=None, message=None))
-        self.assertTrue(r.success)                                               # en ESPERA se puede
+        self.assertTrue(r.success)
         self.avanzar(n, 1.0)
         self.assertNotEqual(n.fsm.estado, E.ESPERA)
-        self.assertFalse(srv['~/reiniciar'](None, Ns(success=None, message=None)).success)      # en marcha no
+        self.assertFalse(srv['~/reiniciar'](None, Ns(success=None, message=None)).success)
         r = srv['~/parar'](None, Ns(success=None, message=None))
         self.assertEqual((r.success, n.fsm.estado, json.loads(r.message)['motivo']), (True, E.FALLA, 'PARADA_MANUAL'))
         self.assertTrue(srv['~/reiniciar'](None, Ns(success=None, message=None)).success)
@@ -388,3 +385,4 @@ class TestCiclo(Base):
 
 if __name__ == '__main__':
     unittest.main()
+

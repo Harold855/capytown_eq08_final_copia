@@ -1,24 +1,6 @@
 #!/usr/bin/env python3
-"""Calibra la focal de la cámara con un AprilTag y distancias medidas con regla (sin damero).
+# Calibra la focal de la cámara con un AprilTag y distancias medidas con regla (sin damero).
 
-    # 1) Tomar las capturas (guía interactiva; solo lee la cámara, no mueve ningún robot):
-    python3 scripts/camara/calibrar_focal.py capturar --camara 0 --ancho 640 --alto 480 \\
-        --distancias 15,20,25,30,35,40 --tamano-mm 59.5 --salida experimentos/dia03_camara/
-
-    # 2) Calcular la focal y el offset de la regla (no sobrescribe un resultado existente):
-    python3 scripts/camara/calibrar_focal.py calcular --csv experimentos/dia03_camara/capturas.csv --tamano-mm 59.5
-
-    # 3) Validar con capturas NUEVAS en otra carpeta: otras distancias y el tag también a los LADOS del cuadro
-    #    (--posicion izq / der) a la misma distancia: z debe salir igual; si no, el lente distorsiona.
-    python3 scripts/camara/calibrar_focal.py validar --camara-yaml experimentos/dia03_camara/camara_calibrada.yaml \\
-        --csv experimentos/dia03_camara_validacion/capturas.csv
-
-`--tamano-mm` es el lado del cuadrado NEGRO del tag impreso, medido con regla o calibre (no el nominal).
-También se puede calcular a partir de imágenes tomadas por otro medio (p. ej. un nodo de ROS) con un CSV
-`imagen,distancia_cm`. Procedimiento completo: docs/procedimiento_calibracion_camara.md.
-
-Códigos de salida: 0 bien; 1 error o datos no válidos; 2 la validación NO cumple; 3 faltan dependencias.
-"""
 import argparse
 import sys
 from pathlib import Path
@@ -35,7 +17,7 @@ def _distancias(texto):
 
 
 def construir_parser():
-    p = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    p = argparse.ArgumentParser(description='Calibra la focal de la cámara con un AprilTag y distancias medidas con regla (sin damero)')
     sub = p.add_subparsers(dest='comando', required=True)
 
     c = sub.add_parser('capturar', help='toma capturas guiadas con la cámara')
@@ -117,3 +99,4 @@ def main(argv=None):
 
 if __name__ == '__main__':
     sys.exit(main())
+

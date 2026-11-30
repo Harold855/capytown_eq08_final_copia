@@ -1,3 +1,5 @@
+# Pruebas de calibracion.
+
 import csv
 import math
 import os
@@ -21,13 +23,11 @@ DEG = math.pi / 180
 
 
 def llegada(inicio, cmd, cd, ca):
-    """Pose de llegada de un robot con escalas reales cd y ca que ejecuta `cmd`."""
     th = wrap(inicio.th + cmd.phi_cmd * ca)
     return Pose2D(inicio.x + cmd.L_cmd * cd * math.cos(th), inicio.y + cmd.L_cmd * cd * math.sin(th), th)
 
 
 def circuito(est, cd, ca, n=16, ruido=None):
-    """n tramos de la pista. La pose de salida es la ideal del dock (reset de pose tras cada pit)."""
     for k in range(n):
         s = k % 4 + 1
         ini, dst = D[s].pose, D[s % 4 + 1]
@@ -59,7 +59,6 @@ class TestConvergencia(unittest.TestCase):
         self.assertFalse(e.convergio())
 
     def test_igual_que_la_formula_del_html(self):
-        """Con proteger=False es exactamente la cadena de actualizar_escalas del planificador."""
         e = EstimadorEscalas(proteger=False)
         esc = pl.Escalas()
         for k in range(8):
@@ -73,8 +72,6 @@ class TestConvergencia(unittest.TestCase):
             self.assertEqual(e.escalas, esc)
 
     def test_con_el_ruido_del_simulador_oficial(self):
-        """Ruido del HTML (tag 0.5 cm por coordenada y 0.4° de rumbo): con 16 pits el error medio de las
-        escalas queda por debajo del 1 %."""
         errs = []
         for semilla in range(1, 41):
             e = EstimadorEscalas()
@@ -84,7 +81,6 @@ class TestConvergencia(unittest.TestCase):
         self.assertLess(sum(b for _, b in errs) / len(errs), 0.01)
 
     def test_criterio_de_convergencia_con_ruido(self):
-        """Medido sobre 300 semillas: sin falsos positivos y declara convergencia entre 8 y 12 pits."""
         for n, minimo, maximo in ((4, 0, 0), (12, 40, 40)):
             conv = 0
             for semilla in range(1, 41):
@@ -92,10 +88,9 @@ class TestConvergencia(unittest.TestCase):
                 circuito(e, 1.01, 1.09, n=n, ruido=(Rng(semilla), 0.005))
                 if e.convergio():
                     conv += 1
-                    self.assertLess(abs(e.escalas.cd - 1.01), 0.015)   # nunca "convergido" lejos del real
+                    self.assertLess(abs(e.escalas.cd - 1.01), 0.015)
                     self.assertLess(abs(e.escalas.ca - 1.09), 0.015)
             self.assertTrue(minimo <= conv <= maximo, f'n={n}: {conv}/40')
-
 
 
 class TestRechazos(unittest.TestCase):
@@ -126,7 +121,7 @@ class TestRechazos(unittest.TestCase):
 
     def test_razon_absurda_se_rechaza(self):
         e = EstimadorEscalas()
-        r = e.observar(self.ini, llegada(self.ini, self.cmd, 2.0, 1.0), self.cmd)   # el tag "vio" 4 m
+        r = e.observar(self.ini, llegada(self.ini, self.cmd, 2.0, 1.0), self.cmd)
         self.assertFalse(r.uso_cd); self.assertEqual(r.motivo_cd, 'razon_fuera_de_limites')
         self.assertTrue(r.uso_ca)
 
@@ -160,7 +155,7 @@ class TestPerfilYCongelado(unittest.TestCase):
         lento = pl.comandar(pl.Tramo(90 * DEG, 1.0), w=0.5, v=0.15)
         r = e.observar(ini, llegada(ini, lento, 1.1, 1.05), lento)
         self.assertEqual(r.motivo_cd, 'velocidad_distinta')
-        self.assertTrue(r.uso_ca)   # el giro sí era a la ω de referencia
+        self.assertTrue(r.uso_ca)
 
     def test_perfil_dado_al_construir(self):
         e = EstimadorEscalas(w_ref=0.5)
@@ -217,7 +212,7 @@ class TestPersistencia(unittest.TestCase):
         self.assertEqual(c.escalas, e.escalas)
         self.assertEqual((c.alpha, c.robot, c.perfil), (0.2, 'eq08-roscar', e.perfil))
         self.assertEqual(c.a_dict()['estimador'], e.a_dict()['estimador'])
-        self.assertEqual(os.listdir(self.dir.name), ['calibracion.yaml'])   # sin temporales
+        self.assertEqual(os.listdir(self.dir.name), ['calibracion.yaml'])
 
     def test_lee_un_yaml_escrito_a_mano(self):
         self.escribir(VALIDO)
@@ -234,7 +229,6 @@ class TestPersistencia(unittest.TestCase):
             EstimadorEscalas.cargar(sin_id, robot_esperado='eq08-roscar')
 
     def test_archivos_dudosos_fallan_cerrado(self):
-        """Cada caso cambia UNA sola cosa del archivo válido, para que falle por esa razón."""
         cambios = {
             'cd negativo': ('cd: 1.02', 'cd: -1.0'), 'ca fuera de límites': ('ca: 1.09', 'ca: 5.0'),
             'cd no numérico': ('cd: 1.02', 'cd: "1.02"'), 'cd booleano': ('cd: 1.02', 'cd: true'),
@@ -286,10 +280,10 @@ class TestReduccion(unittest.TestCase):
         datos = [(0.05, 0.01)] * 7 + [(0.02, 0.03)] * 3
         r = evaluar_reduccion(datos)
         self.assertEqual((r.n, r.n_mejoran, r.cumple), (10, 7, True))
-        self.assertFalse(evaluar_reduccion([(0.05, 0.01)] * 6 + [(0.02, 0.03)] * 4).cumple)   # 60 %
+        self.assertFalse(evaluar_reduccion([(0.05, 0.01)] * 6 + [(0.02, 0.03)] * 4).cumple)
 
     def test_paradas_ya_dentro_de_tolerancia(self):
-        datos = [(0.01, 0.02)] * 6 + [(0.08, 0.02)] * 4          # las 6 primeras ya estaban dentro de 4 cm
+        datos = [(0.01, 0.02)] * 6 + [(0.08, 0.02)] * 4
         con = evaluar_reduccion(datos, tolerancia=0.04)
         sin = evaluar_reduccion(datos, tolerancia=0.04, excluir_dentro=True)
         self.assertEqual(con.n_ya_dentro, 6)
@@ -307,8 +301,6 @@ class TestReduccion(unittest.TestCase):
 
 class TestConElEjecutor(unittest.TestCase):
     def test_hay_que_usar_lo_realmente_enviado(self):
-        """Con rampa de aceleración el ejecutor envía menos distancia que la del comando. Estimar con el comando
-        nominal sesga cd; con comando_efectivo converge al valor real."""
         cd_real, ca_real = 1.02, 1.0
         cfg = Config(a_lin_max=0.2, a_ang_max=2.0)
         res = {}
@@ -328,3 +320,4 @@ class TestConElEjecutor(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+

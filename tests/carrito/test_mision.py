@@ -1,3 +1,5 @@
+# Pruebas de mision.
+
 import csv
 import sys
 import tempfile
@@ -83,7 +85,7 @@ class TestConfig(unittest.TestCase):
             with self.assertRaises(ErrorYaml, msg=nuevo):
                 cargar_texto(yaml_con({viejo: nuevo}))
         with self.assertRaises(ErrorYaml):
-            cargar_texto(yaml_con({viejo: ''}))                                  # falta la clave
+            cargar_texto(yaml_con({viejo: ''}))
         with self.assertRaises(ValueError):
             ConfigMision(seguridad=Seguridad(rechazos_previos=()))
 
@@ -127,9 +129,9 @@ class TestMision(unittest.TestCase):
             self.pit(m, ok=k != 1, pieza=None if k == 1 else 'auto', t=100.0 + 10 * k)
         v = m.vueltas[0]
         self.assertEqual((v.numero, v.t_inicio, v.t_fin), (1, 100.0, 138.0))
-        self.assertEqual(v.estaciones, (1, 3, 4))                  # E2 no fue válida
+        self.assertEqual(v.estaciones, (1, 3, 4))
         self.pit(m, t=200.0)
-        self.assertEqual(m.t_inicio_vuelta, 200.0)                  # la siguiente vuelta empieza en su primer pit
+        self.assertEqual(m.t_inicio_vuelta, 200.0)
 
     def test_resultado_no_ok_y_pieza_inesperada_se_distinguen(self):
         m = Mision()
@@ -144,7 +146,7 @@ class TestMision(unittest.TestCase):
         m = Mision()
         for _ in range(3):
             self.pit(m)
-        _, (pit, _) = self.pit(m, pieza='C')                         # E4 debe dejar vacío
+        _, (pit, _) = self.pit(m, pieza='C')
         self.assertFalse(pit.valido)
 
     def test_un_pit_invalido_avanza_la_mision_igual(self):
@@ -187,3 +189,4 @@ class TestMision(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+

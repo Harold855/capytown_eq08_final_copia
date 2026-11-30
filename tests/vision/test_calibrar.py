@@ -1,9 +1,5 @@
-"""Calibración de focal de extremo a extremo con una cámara sintética de parámetros CONOCIDOS.
+# Calibración de focal de extremo a extremo con una cámara sintética.
 
-Cámara 'real': 640x480, campo de visión 63°, tag impreso de 59.5 mm, regla apoyada en el frente de la lente
-(el centro óptico queda 1.8 cm detrás). El procedimiento debe recuperar esos valores. Necesita OpenCV y
-pupil-apriltags; si faltan, se omite.
-"""
 import math
 import os
 import re
@@ -21,7 +17,7 @@ try:
     from vision import calibracion_focal as cf
     s.detector()
     HAY = True
-except Exception as e:  # noqa: BLE001
+except Exception as e:
     HAY, MOTIVO = False, repr(e)
 
 FOV_REAL, TAG_REAL_M, OFFSET_M = 63.0, 0.0595, 0.018
@@ -29,7 +25,6 @@ ANCHO, ALTO = 640, 480
 
 
 def imagen(distancia_regla_cm, semilla, tag_id=3, yaw=2.0, fov=FOV_REAL, x=None, k1=0.0):
-    """Foto del tag con el 'robot' real: z verdadera = regla + offset. `x`: desplazamiento lateral del tag (m)."""
     rng = np.random.default_rng(semilla)
     lateral = rng.uniform(-0.01, 0.01) if x is None else x
     t = (lateral, rng.uniform(-0.01, 0.01), distancia_regla_cm / 100 + OFFSET_M)
@@ -39,7 +34,6 @@ def imagen(distancia_regla_cm, semilla, tag_id=3, yaw=2.0, fov=FOV_REAL, x=None,
 
 def escribir_capturas(carpeta, distancias, cuadros=1, semilla0=0, lectura_regla=None, posicion='centro', x=None,
                       k1=0.0, anexar=False):
-    """Guarda las imágenes y el CSV. `lectura_regla` simula el error de lectura de la regla (cm)."""
     (Path(carpeta) / 'imagenes').mkdir(exist_ok=True)
     filas = [] if anexar else ['imagen,distancia_cm,posicion']
     for i, d in enumerate(distancias):
@@ -85,11 +79,10 @@ class TestCalcular(Base):
     def test_un_tamano_de_tag_mal_medido_sesga_la_focal_en_la_misma_proporcion(self):
         csv_ = escribir_capturas(self.d, [15, 20, 25, 30, 35, 40])
         bueno = cal.calcular(csv_, 59.5).parametros.fx
-        malo = cal.calcular(csv_, 60.0).parametros.fx      # se dio el nominal en vez del medido
+        malo = cal.calcular(csv_, 60.0).parametros.fx
         self.assertAlmostEqual(malo / bueno, 59.5 / 60.0, delta=0.002)
 
     def test_la_calibracion_mejora_z_frente_a_suponer_un_fov(self):
-        """Con el fov supuesto de 70° la z sale mal; con la focal ajustada, bien (validado con distancias NUEVAS)."""
         r = cal.calcular(escribir_capturas(self.d, [15, 20, 25, 30, 35, 40]), 59.5)
         cam = self.d / 'camara_calibrada.yaml'
         cf.guardar_camara(str(cam), r.parametros)
@@ -99,7 +92,6 @@ class TestCalcular(Base):
         v = cal.validar(str(cam), csv_val)
         self.assertTrue(v.ok, cal.informe_validacion(v))
         self.assertLess(v.max_error_cm, 0.6)
-        # contraste: sin calibrar (fov 70° supuesto, sin offset)
         caps = cal.cargar_capturas(cal.leer_csv(csv_val))
         grupos, _ = cal.medir_grupos(caps, (cf.focal_desde_fov(ANCHO, 70.0),) * 2 + (320.0, 240.0), 0.0595, None)
         sin = max(abs(np.median([z for z, _ in g]) - d) for (d, _), g in grupos.items())
@@ -129,7 +121,7 @@ class TestCalcular(Base):
             cal.calcular(csv_, 59.5)
 
     def test_imagenes_sin_tag_en_otras_distancias_solo_avisan(self):
-        csv_ = escribir_capturas(self.d, [15, 20, 25, 30, 35, 40], cuadros=2)   # 2 cuadros: uno sin tag no anula la distancia
+        csv_ = escribir_capturas(self.d, [15, 20, 25, 30, 35, 40], cuadros=2)
         s.ht.guardar_png(self.d / 'imagenes' / 'd25_centro_0.png', np.full((ALTO, ANCHO), 200, np.uint8))
         r = cal.calcular(csv_, 59.5)
         self.assertEqual(r.sin_tag, ('d25_centro_0.png',))
@@ -150,7 +142,7 @@ class TestCalcular(Base):
         escribir_capturas(self.d, [15, 20, 25, 30, 35, 40], cuadros=2)
         csv_ = escribir_capturas(self.d, [20, 30], posicion='izq', x=-0.06, semilla0=700, anexar=True)
         r = cal.calcular(csv_, 59.5)
-        self.assertEqual(r.n_imagenes, 12)                      # solo las centradas
+        self.assertEqual(r.n_imagenes, 12)
         self.assertTrue(any('posición distinta de centro' in a for a in r.ajuste.advertencias))
         self.assertAlmostEqual(r.parametros.fx / self.F_REAL, 1.0, delta=0.01)
 
@@ -161,7 +153,7 @@ class TestCalcular(Base):
 
     def test_tamano_de_tag_absurdo(self):
         csv_ = escribir_capturas(self.d, [15, 20, 25, 30], cuadros=1)
-        for mm in (0.0, 4.0, 600.0, float('nan'), 0.06):   # 0.06 = metros dados como milímetros
+        for mm in (0.0, 4.0, 600.0, float('nan'), 0.06):
             with self.assertRaises(cf.ErrorCalibracion, msg=str(mm)):
                 cal.calcular(csv_, mm)
 
@@ -182,7 +174,7 @@ class TestCalcular(Base):
         nueva.mkdir()
         csv_val = escribir_capturas(nueva, [17, 27, 37], semilla0=900)
         v = cal.validar(str(ruta), csv_val)
-        self.assertFalse(v.ok)                                   # fov supuesto de 70° y sin offset: no cumple
+        self.assertFalse(v.ok)
         otra = cf.ParametrosCamara(320, 240, cam.fx / 2, cam.fy / 2, 160.0, 120.0, cam.tamano_tag_m, 0.0, 0.0, 6,
                                    cam.rango_cm, 'x')
         cf.guardar_camara(str(ruta), otra)
@@ -192,7 +184,6 @@ class TestCalcular(Base):
 
 @unittest.skipUnless(HAY, 'OpenCV o pupil-apriltags no disponibles')
 class TestFueraDeEje(Base):
-    """La distorsión del lente no cambia la focal ajustada ni el residuo, pero aparece fuera del eje."""
 
     def calibrar(self, k1):
         csv_ = escribir_capturas(self.d, [15, 20, 25, 30, 35, 40], k1=k1)
@@ -214,9 +205,9 @@ class TestFueraDeEje(Base):
 
     def test_lente_con_barril_cumple_en_el_centro_pero_no_a_los_lados(self):
         cam = self.calibrar(-0.4)
-        self.assertTrue(self.validar(cam, -0.4, 0.0, 'centro').ok)            # el centro NO delata la distorsión
+        self.assertTrue(self.validar(cam, -0.4, 0.0, 'centro').ok)
         lado = self.validar(cam, -0.4, 0.10, 'der')
-        self.assertFalse(lado.ok, cal.informe_validacion(lado))              # el lado sí
+        self.assertFalse(lado.ok, cal.informe_validacion(lado))
         self.assertGreater(lado.max_error_cm, 1.0)
 
     def test_validar_separa_las_posiciones_y_avisa_si_solo_hay_centro(self):
@@ -239,7 +230,7 @@ class TestCsv(Base):
         return self.d / 'c.csv'
 
     def test_valido(self):
-        self.assertEqual(cal.leer_csv(self.escribir('imagen,distancia_cm\na.png,25.5\n'))[0][1:], (25.5, 'centro'))   # formato antiguo
+        self.assertEqual(cal.leer_csv(self.escribir('imagen,distancia_cm\na.png,25.5\n'))[0][1:], (25.5, 'centro'))
         self.assertEqual(cal.leer_csv(self.escribir('imagen,distancia_cm,posicion\na.png,25.5, IZQ \n'))[0][1:], (25.5, 'izq'))
         self.assertEqual(cal.leer_csv(self.escribir('imagen,distancia_cm,posicion\na.png,25.5,\n'))[0][2], 'centro')
 
@@ -256,7 +247,6 @@ class TestCsv(Base):
 
 
 class CamaraFalsa:
-    """Cámara que 've' el tag a la distancia que indique la persona al responder el aviso."""
     def __init__(self, estado):
         self.e = estado
         self.liberada = False
@@ -268,7 +258,7 @@ class CamaraFalsa:
         if self.e.get('muerta'):
             return False, None
         if self.e['oculto'] > 0:
-            self.e['oculto'] -= 1          # el tag vuelve a verse tras N cuadros
+            self.e['oculto'] -= 1
             return True, np.full((ALTO, ANCHO), 200, np.uint8)
         self.e['n'] += 1
         return True, imagen(self.e['d'], self.e['n'])
@@ -306,7 +296,7 @@ class TestCapturar(Base):
         self.assertAlmostEqual(res.parametros.fx / cf.focal_desde_fov(ANCHO, FOV_REAL), 1.0, delta=0.01)
 
     def test_reintenta_si_no_se_ve_el_tag(self):
-        estado = {'oculto': 5}                 # los primeros 5 cuadros no ven el tag
+        estado = {'oculto': 5}
         r, cam, msgs = self.correr([20], estado, cuadros=3, descartar=1)
         self.assertTrue(any('se necesitan al menos' in m for m in msgs))
         self.assertEqual(len(cal.leer_csv(r)), 3)
@@ -340,7 +330,7 @@ class TestCapturar(Base):
             with self.assertRaises(cf.ErrorCalibracion):
                 self.correr([20], **kw)
         with self.assertRaises(cf.ErrorCalibracion):
-            self.correr([0.3])      # metros en vez de centímetros
+            self.correr([0.3])
 
     def test_agrega_al_csv_existente_sin_repetir_el_encabezado(self):
         self.correr([15], cuadros=2, descartar=0)
@@ -364,7 +354,7 @@ class TestCli(Base):
         self.assertEqual(self.cli('calcular', '--csv', str(csv_), '--tamano-mm', '59.5'), 0)
         yaml_ = self.d / 'camara_calibrada.yaml'
         self.assertTrue(yaml_.is_file())
-        self.assertEqual(self.cli('calcular', '--csv', str(csv_), '--tamano-mm', '59.5'), 1)       # no pisa
+        self.assertEqual(self.cli('calcular', '--csv', str(csv_), '--tamano-mm', '59.5'), 1)
         self.assertEqual(self.cli('calcular', '--csv', str(csv_), '--tamano-mm', '59.5', '--sobrescribir'), 0)
         nueva = self.d / 'val'
         nueva.mkdir()
@@ -379,3 +369,4 @@ class TestCli(Base):
 
 if __name__ == '__main__':
     unittest.main()
+

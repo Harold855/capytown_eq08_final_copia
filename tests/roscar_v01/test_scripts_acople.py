@@ -1,8 +1,5 @@
-"""Pruebas de prueba_acople.py, prueba_calibracion_adaptativa.py y analizar_acople.py.
+# Pruebas de prueba_acople.py, prueba_calibracion_adaptativa.py y analizar_acople.py.
 
-El modo `ensayo` de prueba_acople.py se prueba contra un rclpy SUSTITUTO y un mundo simulado (escena 3D independiente del tag):
-demuestra que el cableado hace lo que el autor cree, no que la API real de ROS 2 esté bien usada.
-"""
 import contextlib
 import csv
 import importlib.util
@@ -64,19 +61,19 @@ class TestPruebaAcopleSimulada(unittest.TestCase):
                 rc, out, _ = correr(pa, *[ruta if x == 'A' else x for x in orden], '--dx', '-0.06')
                 self.assertEqual(rc, 0, msg=orden)
                 self.assertEqual(len(leer_csv(ruta)), 1)
-            rc, out, _ = correr(pa, 'simular', '--sin-reversa', '--dx', '0.07')                   # sobrepaso: sin reversa no se puede
+            rc, out, _ = correr(pa, 'simular', '--sin-reversa', '--dx', '0.07')
             self.assertEqual(rc, 1)
             self.assertIn('GIRO_EXCESIVO', out)
 
     def test_ensayo_acepta_las_opciones_comunes_despues_del_subcomando(self):
         with self.assertRaises(SystemExit) as c, contextlib.redirect_stderr(io.StringIO()) as err:
-            pa.main(['ensayo', '--estacion', '2', '--ejecutar', '--csv', 'x.csv'])            # falta --zona-segura, pero ya no "unrecognized"
+            pa.main(['ensayo', '--estacion', '2', '--ejecutar', '--csv', 'x.csv'])
         self.assertEqual(c.exception.code, 2)
         self.assertNotIn('unrecognized', err.getvalue())
         self.assertIn('zona-segura', err.getvalue())
 
     def test_un_robot_que_no_responde_da_codigo_1(self):
-        rc, out, _ = correr(pa, 'simular', '--dx', '-0.10', '--cd', '0.01')    # casi no avanza
+        rc, out, _ = correr(pa, 'simular', '--dx', '-0.10', '--cd', '0.01')
         self.assertEqual(rc, 1)
         self.assertIn('NO VÁLIDO', out)
 
@@ -101,7 +98,6 @@ class TestPruebaAcopleSimulada(unittest.TestCase):
 
 
 class Mundo:
-    """Robot en el marco del dock 2; Twist con las escalas reales; tag emulado con la escena 3D independiente."""
 
     def __init__(self, dx, dy, deg, cd=1.01, ca=1.09, ve_tag=True, odom_hasta=float('inf')):
         self.pose, self.cd, self.ca, self.t = Pose2D(dx, dy, math.radians(deg)), cd, ca, 5000.0
@@ -190,7 +186,7 @@ class TestEnsayoRos(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertIn('SIN_TAG', out)
         pub = next(p for _, t, p in mundo.nodo.pubs if t == '/cmd_vel')
-        self.assertEqual(pub.enviados, [])                      # ni siquiera ceros: no movió ni pisó a nadie
+        self.assertEqual(pub.enviados, [])
 
     def test_otro_publicador_de_velocidades_aborta_antes_de_mover(self):
         mundo = Mundo(-0.06, 0.02, 8.0)
@@ -203,7 +199,7 @@ class TestEnsayoRos(unittest.TestCase):
 
     def test_odometria_perdida_durante_el_movimiento_detiene_con_ceros(self):
         mundo = Mundo(-0.10, 0.0, 0.0)
-        mundo.odom_hasta = mundo.t + 3.3                     # la odometría se corta en pleno avance (empieza hacia t+3.0)
+        mundo.odom_hasta = mundo.t + 3.3
         rc, out, _ = self.ejecutar(mundo, 'ensayo', '--estacion', '2', '--marcos', MARCOS_SIM, '--ejecutar', '--zona-segura')
         self.assertEqual(rc, 1)
         self.assertIn('ODOM_PERDIDA', out)
@@ -264,7 +260,7 @@ class TestAnalizar(unittest.TestCase):
                 dom = minidom.parse(str(Path(d) / 'g' / nombre))
                 self.assertEqual(dom.documentElement.tagName, 'svg')
             barras = (Path(d) / 'g' / 'acople_errores.svg').read_text()
-            self.assertEqual(barras.count('fill="#999"'), 5 + 1)          # 5 barras + 1 muestra de la leyenda
+            self.assertEqual(barras.count('fill="#999"'), 5 + 1)
 
     def test_una_sola_parada_y_series_constantes_no_rompen(self):
         with tempfile.TemporaryDirectory() as d:
@@ -328,3 +324,4 @@ class TestCalibracionAdaptativa(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+

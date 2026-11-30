@@ -1,27 +1,5 @@
 #!/usr/bin/env python3
-"""analizar_bag — de un bag de odometría a los números que van a los CSV (RC0)
-
-INTRODUCCIÓN:
-En el laboratorio solo se mide con cinta y transportador, este script saca del
-bag lo que dice la odometría y calcula el error contra lo medido:
-
-  - recta : d_odom (norma del desplazamiento x–y), componente longitudinal y
-          desvío lateral, entre el inicio y el fin del tramo en que el robot
-          se movió.
-  - giro  : θ_odom acumulada (con unwrap, en grados, con signo: + antihorario).
-
-El tramo de movimiento se detecta con la velocidad de la propia odometría
-(|twist.linear.x| para rectas, |twist.angular.z| para giros) y no con la pose
-absoluta, así reposicionar el robot a mano antes o después, o un reinicio del
-bringup, no contamina la medida. Un bag con varias corridas se separa con
---segmento N (use --listar para ver los tramos).
-
-Por defecto imprime y no escribe nada. Solo con --escribir añade UNA fila al CSV
-indicado (nunca sobrescribe, si el archivo tiene contenido, su encabezado debe
-coincidir exactamente). La regla para corregir `r` o `b_eff` --b-eff-propuesto se teclea, no se calcula.
-Nota: calibrate_beff.py ya escribe su propia fila en calibration_log.csv con este mismo
-encabezado, --csv calibracion solo sirve para anotar a mano una iteración que no pasó por ese script.
-"""
+# analizar_bag — de un bag de odometría a los números que van a los CSV (RC0).
 
 import argparse
 import csv
@@ -33,17 +11,15 @@ from typing import Dict, List, Optional, Sequence
 
 try:
     import odom_utils as ou
-except ImportError:  # pragma: no cover
+except ImportError:
     from capytown_esan import odom_utils as ou
 
 ENCABEZADOS = {
     "linea_recta": ["corrida", "r", "d_real", "d_odom", "error_%", "desvio_lateral"],
     "validacion": ["variante", "prueba", "valor_real", "valor_odom", "error_%"],
-    # El reto no fija este encabezado. Es el que escribe calibrate_beff.py (docente) en calibration_log.csv.
     "calibracion": ["timestamp", "iteracion", "b_eff_antes", "objetivo_deg", "medido_deg", "b_eff_despues", "error_pct"],
 }
 
-# Cálculo 
 def analizar(
     t: Sequence[float],
     poses: Sequence[ou.Pose],
@@ -52,11 +28,10 @@ def analizar(
     segmento: int = 1,
     umbral: Optional[float] = None,
 ) -> Dict:
-    """Mide un tramo de movimiento. prueba: 'recta' o 'giro'. segmento: 1 = primero."""
     if prueba not in ("recta", "giro"):
         raise ValueError("prueba debe ser 'recta' o 'giro'")
     if umbral is None:
-        umbral = 0.01 if prueba == "recta" else 0.02  # m/s y rad/s
+        umbral = 0.01 if prueba == "recta" else 0.02
     col = 0 if prueba == "recta" else 1
     magnitud = [v[col] for v in vel]
     tramos = ou.segmentos_movimiento(t, magnitud, umbral)
@@ -67,7 +42,6 @@ def analizar(
     if not 1 <= segmento <= len(tramos):
         raise ValueError(f"segmento {segmento} fuera de rango: el bag tiene {len(tramos)} tramo(s)")
     i0, i1 = tramos[segmento - 1]
-    # la pose justo antes de arrancar y la primera en reposo después son los extremos reales
     a = max(i0 - 1, 0)
     b = min(i1 + 1, len(poses) - 1)
     tramo = list(poses[a : b + 1])
@@ -92,13 +66,11 @@ def listar_tramos(t, vel, prueba, umbral=None):
     col = 0 if prueba == "recta" else 1
     return ou.segmentos_movimiento(t, [v[col] for v in vel], umbral)
 
-# CSV (nunca se sobrescriben)
 def _fmt(x) -> str:
     return f"{x:.4f}" if isinstance(x, float) else str(x)
 
 
 def construir_fila(tipo: str, r: Dict, a: argparse.Namespace) -> List[str]:
-    """Arma la fila del CSV `tipo`. Falla con un mensaje claro si falta un dato."""
 
     def exige(*nombres):
         faltan = [n for n in nombres if getattr(a, n) is None]
@@ -130,8 +102,6 @@ def construir_fila(tipo: str, r: Dict, a: argparse.Namespace) -> List[str]:
     raise ValueError(f"tipo de CSV desconocido: {tipo}")
 
 def anexar_fila(ruta: str, tipo: str, fila: List[str], permitir_duplicado: bool = False) -> str:
-    """Añade `fila` a `ruta`. Crea el encabezado si el archivo no existe o solo tiene espacios.
-    En linea_recta.csv rechaza repetir la misma corrida con el mismo r (salvo permitir_duplicado)."""
     encabezado = ENCABEZADOS[tipo]
     contenido = ""
     if os.path.exists(ruta):
@@ -151,7 +121,7 @@ def anexar_fila(ruta: str, tipo: str, fila: List[str], permitir_duplicado: bool 
                         "corrida (p. ej. el siguiente), o --permitir-duplicado si de verdad quieres duplicarla.")
         modo, necesita_salto = "a", not contenido.endswith("\n")
     else:
-        modo, necesita_salto = "w", False  # vacío o solo saltos de línea: no hay datos que perder
+        modo, necesita_salto = "w", False
     with open(ruta, modo, newline="") as f:
         w = csv.writer(f, lineterminator="\n")
         if necesita_salto:
@@ -161,7 +131,6 @@ def anexar_fila(ruta: str, tipo: str, fila: List[str], permitir_duplicado: bool 
         w.writerow(fila)
     return ruta
 
-# Validación de lo que se teclea (errores típicos como cm en vez de m, coma decimal...)
 def _rango(nombre: str, valor, minimo: float, maximo: float, unidad: str, pista: str = "") -> None:
     if valor is None:
         return
@@ -170,7 +139,6 @@ def _rango(nombre: str, valor, minimo: float, maximo: float, unidad: str, pista:
 
 
 def validar_entradas(a: argparse.Namespace) -> None:
-    """Lanza ValueError con un mensaje específico si un dato tecleado parece mal (unidades, signo, rango)."""
     for nombre, valor in (("--d-real", a.d_real), ("--valor-real", a.valor_real if getattr(a, "prueba", "") == "recta" else None)):
         if valor is not None and valor > 5:
             raise ValueError(f"{nombre}={valor} parece estar en CENTÍMETROS; el CSV usa METROS (p. ej. {valor/100:g}).")
@@ -224,8 +192,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         a.theta_medido = a.theta_real
 
     try:
-        validar_entradas(a)  # errores de captura, antes de abrir el bag
-        import plot_odom  # lee el bag (necesita rosbag2_py)
+        validar_entradas(a)
+        import plot_odom
 
         plot_odom.chequear_bag(a.bag.rstrip("/\\"))
         topic, t, poses, vel = plot_odom.leer_odometria(a.bag.rstrip("/\\"), a.topic)
@@ -267,11 +235,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     except ImportError as e:
         try:
             from plot_odom import explicar_import
-        except ImportError:  # pragma: no cover
-            explicar_import = lambda x: f"falta el módulo {getattr(x, 'name', x)}"  # noqa: E731
+        except ImportError:
+            explicar_import = lambda x: f"falta el módulo {getattr(x, 'name', x)}"
         print(f"ERROR: {explicar_import(e)}", file=sys.stderr)
         return 3
-    except Exception as e:  # noqa: BLE001  (cualquier otro: se muestra qué fue, para corregirlo rápido)
+    except Exception as e:
         print(f"ERROR inesperado ({type(e).__name__}): {e}\n  -> copia este mensaje para depurarlo "
               "(RC0_DEBUG=1 muestra el detalle completo).", file=sys.stderr)
         if os.environ.get("RC0_DEBUG"):
@@ -282,3 +250,4 @@ def main(argv: Optional[List[str]] = None) -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+

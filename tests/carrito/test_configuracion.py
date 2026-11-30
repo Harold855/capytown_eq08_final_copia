@@ -1,3 +1,5 @@
+# Pruebas de configuracion.
+
 import os
 import sys
 import tempfile
@@ -25,7 +27,6 @@ class Base(unittest.TestCase):
         self.addCleanup(self.dir.cleanup)
 
     def con_cambio(self, archivo, viejo, nuevo, nombre):
-        """Copia los YAML del repo a una carpeta temporal cambiando UNA cosa en `archivo`."""
         for f in ('movimiento.yaml', 'calibracion.yaml'):
             texto = (RAIZ / 'carrito' / 'config' / f).read_text(encoding='utf-8')
             if f == archivo:
@@ -38,14 +39,13 @@ class Base(unittest.TestCase):
 
 class TestArchivosDelRepo(unittest.TestCase):
     def test_movimiento_coincide_con_los_valores_del_codigo(self):
-        """Si alguien cambia un valor por defecto del código o del YAML sin el otro, esto lo avisa."""
         m = cargar_movimiento(str(MOV))
         self.assertEqual((m.v_ref, m.w_ref, m.v_max, m.w_max), (pl.V_REF, pl.W_REF, pl.V_MAX, pl.W_MAX))
         self.assertEqual(m.ejecutor, Config())
 
     def test_calibracion_semilla(self):
         e = EstimadorEscalas.cargar(str(CAL), robot_esperado='eq08-roscar')
-        self.assertEqual(e.escalas, pl.Escalas(1.0, 1.0))      # sin caracterizar: no hay escalas inventadas
+        self.assertEqual(e.escalas, pl.Escalas(1.0, 1.0))
         self.assertEqual((e.alpha, e.perfil), (0.35, (pl.V_REF, pl.W_REF)))
 
     def test_carrito_completo_y_coherente(self):
@@ -125,3 +125,4 @@ class TestCoherenciaMovimientoCalibracion(Base):
 
 if __name__ == '__main__':
     unittest.main()
+

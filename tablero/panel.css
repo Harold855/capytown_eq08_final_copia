@@ -1,3 +1,4 @@
+/* Estilos del panel del tablero. */
 :root{--bg:#f4f5f7;--card:#fff;--fg:#1b1f24;--tenue:#69707a;--borde:#d9dde3;--ok:#1a7f37;--mal:#cf222e;--aviso:#9a6700;--azul:#0b5cad;--morado:#8250df}
 @media (prefers-color-scheme:dark){:root{--bg:#0f1317;--card:#171c22;--fg:#e6e9ed;--tenue:#98a0aa;--borde:#2c343d;--ok:#3fb950;--mal:#ff6b6b;--aviso:#d4a72c;--azul:#58a6ff;--morado:#b392f0}}
 *{box-sizing:border-box}

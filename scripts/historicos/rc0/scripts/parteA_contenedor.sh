@@ -1,12 +1,8 @@
 #!/usr/bin/env bash
-# Parte A — diagnóstico de SOLO LECTURA dentro del contenedor ROS 2 (o en una máquina con ROS 2).
-# No publica en /cmd_vel, no lanza bringup, no instala nada. Cada medición tiene tiempo límite.
-# Uso:  bash scripts/parteA_contenedor.sh [setup_log.txt]
-# Registra: dominio, nodos, topics con tipo, frecuencia de odometría e IMU, soporte de rosbag2.
-# Los valores que aparezcan en las presentaciones (p. ej. ~50 Hz) NO son mediciones de tu robot: aquí se mide.
+# Parte A: diagnóstico de solo lectura dentro del contenedor ROS 2.
 
 LOG="${1:-setup_log.txt}"
-SEG="${HZ_SEGUNDOS:-10}"   # duración de cada medición de frecuencia
+SEG="${HZ_SEGUNDOS:-10}"
 
 [ -f /opt/ros/humble/setup.bash ] && source /opt/ros/humble/setup.bash
 command -v ros2 >/dev/null 2>&1 || { echo "ros2 no está en el PATH: ¿estás en el contenedor y con el entorno cargado (source /opt/ros/humble/setup.bash)?"; exit 1; }
@@ -41,7 +37,6 @@ command -v ros2 >/dev/null 2>&1 || { echo "ros2 no está en el PATH: ¿estás en
   for t in $ODOMS /imu; do
     if echo "$TOPICS" | grep -q "^$t "; then
       echo ">> $t"
-      # timeout -s INT: al cortar, ros2 imprime un traceback largo; se filtran solo las líneas de frecuencia
       HZ_OUT="$(PYTHONUNBUFFERED=1 timeout -s INT "$SEG" ros2 topic hz "$t" 2>&1 | grep -E 'average rate|min:' | tail -n 4)"
       if [ -n "$HZ_OUT" ]; then echo "$HZ_OUT"; else echo "(sin mensajes en ${SEG} s)"; fi
     fi

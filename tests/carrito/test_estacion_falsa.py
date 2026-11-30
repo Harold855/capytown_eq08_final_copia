@@ -1,8 +1,5 @@
-"""Estación y curso falsos: núcleo, integración con la máquina de la misión y cableado del nodo (con `rclpy` sustituto).
+# Estación y curso falsos: núcleo, integración con la misión y nodo.
 
-El nodo se prueba contra un sustituto de rclpy: demuestra el cableado y la compatibilidad de JSON con `adaptador_ros`, no que la
-API real de ROS 2 esté bien usada.
-"""
 import dataclasses
 import importlib
 import json
@@ -61,7 +58,6 @@ def entorno(**kw):
 
 
 def listo(**kw):
-    """Entorno con turno dado y las estaciones ya en ESPERANDO (lo que ve el carro al llegar a una parada)."""
     e, r = entorno(**kw)
     e.iniciar()
     correr(e, r, 0.3)
@@ -105,7 +101,7 @@ class TestCurso(unittest.TestCase):
         self.assertTrue(de(correr(e, r, 2.0), 'turno')[-1]['autorizado'])
         e.retirar_turno()
         self.assertFalse(de(correr(e, r, 1.5), 'turno')[-1]['autorizado'])
-        self.assertFalse(any(m['autorizado'] for m in de(correr(e, r, 20.0), 'turno')))        # no se reautoriza sola
+        self.assertFalse(any(m['autorizado'] for m in de(correr(e, r, 20.0), 'turno')))
 
     def test_bandera_y_enlace_cambian_de_inmediato(self):
         e, r = entorno()
@@ -120,8 +116,8 @@ class TestCurso(unittest.TestCase):
     def test_reenvio_periodico_como_un_topico_retenido(self):
         e, r = entorno()
         s = correr(e, r, 10.0)
-        self.assertAlmostEqual(len(de(s, 'enlace')), 20, delta=2)            # 2 Hz
-        self.assertAlmostEqual(len(de(s, 'turno')), 10, delta=2)             # 1 Hz
+        self.assertAlmostEqual(len(de(s, 'enlace')), 20, delta=2)
+        self.assertAlmostEqual(len(de(s, 'turno')), 10, delta=2)
         self.assertAlmostEqual(len([m for m in de(s, 'estacion_estado') if m['estacion'] == 1]), 10, delta=2)
 
     def test_enlace_mudo_deja_de_publicar(self):
@@ -150,7 +146,7 @@ class TestEstacion(unittest.TestCase):
         self.assertEqual((res['ok'], res['estacion'], res['equipo'], res['pieza_dejo'], res['t_cambio']), (True, 2, 8, 'B', 5.8))
         self.assertEqual(e.estados[2], 'LISTA')
         s = correr(e, r, 1.0)
-        self.assertEqual(e.estados[2], 'ESPERANDO')                          # LISTA -> LIBRE -> ESPERANDO: vuelve a recibir
+        self.assertEqual(e.estados[2], 'ESPERANDO')
         self.assertEqual(e.n['resultados'], 1)
         self.assertEqual([m['estado'] for m in de(s, 'estacion_estado') if m['estacion'] == 2][-1], 'ESPERANDO')
 
@@ -185,13 +181,13 @@ class TestEstacion(unittest.TestCase):
             e.solicitud(est, sol(est, **kw))
             (res,) = de(correr(e, r, 1.0), 'resultado')
             self.assertEqual((res['ok'], res['motivo']), (False, motivo))
-            self.assertEqual(e.estados[est], 'ESPERANDO')                    # un rechazo no cambia el estado de la estación
+            self.assertEqual(e.estados[est], 'ESPERANDO')
 
     def test_un_rechazo_deja_la_estacion_esperando_y_un_exito_la_deja_lista(self):
         for pose, esperado in ((0.0, 'LISTA'), (0.1, 'ESPERANDO')):
             e, r = self.intercambio(t_cambio_s=0.1, t_liberar_s=5.0)
             e.solicitud(1, sol(1, dx=pose))
-            correr(e, r, 0.5)                                                    # ya respondió y aún no liberó
+            correr(e, r, 0.5)
             self.assertEqual(e.estados[1], esperado, msg=pose)
 
     def test_turno_de_otro_equipo(self):
@@ -212,11 +208,11 @@ class TestEstacion(unittest.TestCase):
         self.assertEqual((e.n['solicitudes'], e.estados[1]), (0, 'ESPERANDO'))
 
     def test_solo_se_acepta_con_la_estacion_en_esperando(self):
-        e, r = entorno(t_cambio_s=0.1)                                       # sin turno: las estaciones siguen LIBRE
+        e, r = entorno(t_cambio_s=0.1)
         e.solicitud(1, sol(1))
         (res,) = de(correr(e, r, 1.0), 'resultado')
         self.assertEqual((res['ok'], res['motivo'], e.estados[1], e.ultima_solicitud['estado_al_recibir']), (False, 'NO_ESPERANDO', 'LIBRE', 'LIBRE'))
-        e, r = entorno(t_cambio_s=0.1, esperando_retardo_s=3.0)              # con turno pero antes del retardo
+        e, r = entorno(t_cambio_s=0.1, esperando_retardo_s=3.0)
         e.iniciar()
         correr(e, r, 1.0)
         self.assertEqual(e.estados[1], 'LIBRE')
@@ -242,7 +238,7 @@ class TestEstacion(unittest.TestCase):
                 e.bandera('roja')
             e.solicitud(1, sol(1, **kw))
             self.assertEqual(de(correr(e, r, 1.0), 'resultado')[0]['motivo'], motivo, msg=(kw, i))
-        e, r = entorno(t_cambio_s=0.1)                                       # el estado se valida antes que todo lo demás
+        e, r = entorno(t_cambio_s=0.1)
         e.solicitud(1, sol(1, equipo=7, dx=0.5))
         self.assertEqual(de(correr(e, r, 1.0), 'resultado')[0]['motivo'], 'NO_ESPERANDO')
 
@@ -254,7 +250,7 @@ class TestEstacion(unittest.TestCase):
         self.assertEqual((res['ok'], res['pieza_dejo'], res['t_cambio']), (False, None, None))
         self.assertNotIn('CAMBIANDO', {m['estado'] for m in de(s, 'estacion_estado')})
         self.assertEqual((e.estados[1], e.n['rechazos']), ('ESPERANDO', 1))
-        self.assertIsNone(e.solicitud(1, sol(1)))                              # reintento aceptado de inmediato
+        self.assertIsNone(e.solicitud(1, sol(1)))
         self.assertEqual(e.estados[1], 'CAMBIANDO')
 
     def test_una_segunda_solicitud_mientras_cambia_se_ignora(self):
@@ -262,7 +258,7 @@ class TestEstacion(unittest.TestCase):
         e.solicitud(1, sol(1))
         self.assertEqual(e.solicitud(1, sol(1)), 'OCUPADA')
         self.assertEqual(len(de(correr(e, r, 3.0), 'resultado')), 1)
-        self.assertIsNone(e.solicitud(1, sol(1)))                              # libre otra vez: acepta
+        self.assertIsNone(e.solicitud(1, sol(1)))
 
     def test_estaciones_independientes(self):
         e, r = self.intercambio(t_cambio_s=1.0)
@@ -293,7 +289,7 @@ class TestModosDeFalla(unittest.TestCase):
     def test_falla_manipulacion_acepta_se_mueve_y_falla_a_mitad_del_cambio(self):
         e, r = listo(modo='falla_manipulacion', estacion_modo=2, t_cambio_s=4.0)
         e.solicitud(2, sol(2))
-        self.assertEqual(e.estados[2], 'CAMBIANDO')                            # aceptó: el brazo ya puede moverse
+        self.assertEqual(e.estados[2], 'CAMBIANDO')
         s = correr(e, r, 1.5)
         self.assertEqual(de(s, 'resultado'), [])
         s = correr(e, r, 1.0)
@@ -301,8 +297,8 @@ class TestModosDeFalla(unittest.TestCase):
         self.assertEqual((res['ok'], res['pieza_dejo'], res['motivo'], res['t_cambio']), (False, None, 'FALLA_MANIPULACION', 2.0))
         self.assertEqual(e.estados[2], 'LISTA')
         correr(e, r, 2.0)
-        self.assertEqual(e.estados[2], 'ESPERANDO')                            # y vuelve a recibir: el carro no debe aprovecharlo
-        self.assertEqual(e.n['rechazos'], 0)                                   # no fue un rechazo
+        self.assertEqual(e.estados[2], 'ESPERANDO')
+        self.assertEqual(e.n['rechazos'], 0)
 
     def test_la_pieza_equivocada_la_descubre_la_estrategia_despues_de_aceptar(self):
         e, r = listo(t_cambio_s=2.0)
@@ -358,7 +354,6 @@ class TestModosDeFalla(unittest.TestCase):
 
 
 class Puente:
-    """Une el entorno falso con `MaquinaPit` como lo harían el adaptador y los tópicos, sin ROS."""
 
     def __init__(self, mundo, e):
         self.m, self.e = mundo, e
@@ -465,7 +460,7 @@ class TestConLaMaquinaDeLaMision(unittest.TestCase):
         self.assertEqual((m.mision.pits[0].rechazos, m.mision.pits[0].valido), (1, True))
 
     def test_una_estacion_mas_estricta_que_el_acople_agota_los_dos_reintentos_y_falla(self):
-        m, e = mundo(tol_pos_m=0.02)                                           # el acople se da por bueno hasta 3 cm: volver a medir no cambia la pose
+        m, e = mundo(tol_pos_m=0.02)
         self.assertEqual(correr_mision(m), E.FALLA)
         self.assertEqual((m.fsm.motivo, e.instantanea()['rechazos'], e.ultimo_motivo), ('RESULTADO_NO_OK', 3, 'FUERA_DE_TOLERANCIA'))
 
@@ -485,7 +480,7 @@ class TestConLaMaquinaDeLaMision(unittest.TestCase):
         m, e = mundo(modo='falla_manipulacion', estacion_modo=2)
         self.assertEqual(correr_mision(m), E.FALLA)
         self.assertEqual(m.fsm.motivo, 'FALLA_EN_MANIPULACION')
-        for _ in range(1200):                                                   # un minuto con la estación otra vez en ESPERANDO
+        for _ in range(1200):
             m.paso(lambda mm: None)
         i = e.instantanea()
         self.assertEqual((m.fsm.estado, i['solicitudes'], e.estados[2]), (E.FALLA, 2, 'ESPERANDO'))
@@ -514,7 +509,7 @@ class TestConLaMaquinaDeLaMision(unittest.TestCase):
         m, e = mundo()
         hasta(m, E.NAVEGANDO)
         e.enlace(True, mudo=True)
-        for _ in range(20):                                                   # 1 s de silencio < 2 s de enlace_max_s
+        for _ in range(20):
             m.paso(lambda mm: None)
         e.enlace(True)
         for _ in range(100):
@@ -640,7 +635,6 @@ class TestNodo(unittest.TestCase):
 
 
 class TestCompatibleConElAdaptador(unittest.TestCase):
-    """El adaptador real (con rclpy sustituto) y la estación falsa conversando por los tópicos: primer pit completo."""
 
     def test_primer_pit_de_punta_a_punta(self):
         Node.sobrescribe = {'marcos_yaml': SIM, 'perfil': 'simulado'}
@@ -679,7 +673,7 @@ class TestCompatibleConElAdaptador(unittest.TestCase):
 
         for _ in range(40):
             paso()
-        self.assertEqual(auto.fsm.estado, E.ESPERA)                           # sin turno no arranca
+        self.assertEqual(auto.fsm.estado, E.ESPERA)
         falsa.entorno.iniciar()
         for _ in range(400):
             paso()
@@ -694,3 +688,4 @@ class TestCompatibleConElAdaptador(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+

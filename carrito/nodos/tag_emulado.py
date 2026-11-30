@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Nodo ROS 2 que emula la medición del tag a partir de la pose simulada.
+
 import math
 import random
 import sys
@@ -8,10 +10,10 @@ from typing import Dict, Optional, Tuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from carrito.granprix_carrito.docks import DOCKS_HTML, Dock  # noqa: E402
-from carrito.granprix_carrito.gestor_reset import cuaternion_de_dth, yaw_de_cuaternion  # noqa: E402
-from carrito.granprix_carrito.transformacion_camara_dock import Marcos, cargar_marcos  # noqa: E402
-from geometria_dock.transformaciones import Pose2D, componer, invertir  # noqa: E402
+from carrito.granprix_carrito.docks import DOCKS_HTML, Dock
+from carrito.granprix_carrito.gestor_reset import cuaternion_de_dth, yaw_de_cuaternion
+from carrito.granprix_carrito.transformacion_camara_dock import Marcos, cargar_marcos
+from geometria_dock.transformaciones import Pose2D, componer, invertir
 
 
 @dataclass(frozen=True)
@@ -147,3 +149,4 @@ def main(args=None):
 
 if __name__ == '__main__':
     main()
+

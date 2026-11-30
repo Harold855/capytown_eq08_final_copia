@@ -1,3 +1,5 @@
+# Pruebas de docks.
+
 import json
 import math
 import sys
@@ -29,9 +31,9 @@ class TestDocks(unittest.TestCase):
         self.assertAlmostEqual(p.x, 2.40); self.assertAlmostEqual(p.y, 0.40); self.assertAlmostEqual(p.th, 0.0)
 
     def test_dx_sigue_el_rumbo_y_dy_va_a_la_izquierda(self):
-        p = dock_a_mapa(DOCKS_HTML[1], 0.03, 0.02, 0)      # E1 llega mirando al sur
+        p = dock_a_mapa(DOCKS_HTML[1], 0.03, 0.02, 0)
         self.assertAlmostEqual(p.y, 0.37); self.assertAlmostEqual(p.x, 0.42)
-        p = dock_a_mapa(DOCKS_HTML[3], 0.03, 0.02, 0)      # E3 llega mirando al norte
+        p = dock_a_mapa(DOCKS_HTML[3], 0.03, 0.02, 0)
         self.assertAlmostEqual(p.y, 2.43); self.assertAlmostEqual(p.x, 2.38)
 
     def test_ida_y_vuelta(self):
@@ -56,3 +58,4 @@ class TestDocks(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+

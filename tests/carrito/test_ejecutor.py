@@ -1,3 +1,5 @@
+# Pruebas de ejecutor.
+
 import math
 import random
 import sys
@@ -24,7 +26,6 @@ class Reloj:
 
 
 class Planta:
-    """Robot ideal: integra por tramos constantes lo que se le publica, con escalas reales cd y ca."""
 
     def __init__(self, reloj, pose, cd=1.0, ca=1.0):
         self.reloj, self.pose, self.cd, self.ca = reloj, pose, cd, ca
@@ -71,9 +72,9 @@ class TestSecuencia(unittest.TestCase):
         comandos = [(round(v, 6), round(w, 6)) for _, v, w in planta.publicado]
         iw = [i for i, (v, w) in enumerate(comandos) if w != 0]
         iv = [i for i, (v, w) in enumerate(comandos) if v != 0]
-        self.assertLess(max(iw), min(iv))                      # el giro va primero
-        self.assertTrue(all(v == 0 for v, _ in comandos[max(iw) + 1:min(iv)]))   # pausa en cero entre ambos
-        self.assertEqual(comandos[-1], (0.0, 0.0))             # termina en ceros
+        self.assertLess(max(iw), min(iv))
+        self.assertTrue(all(v == 0 for v, _ in comandos[max(iw) + 1:min(iv)]))
+        self.assertEqual(comandos[-1], (0.0, 0.0))
 
     def test_ejecuta_lo_comandado(self):
         ej, _, _ = ejecutar(CMD)
@@ -130,12 +131,10 @@ class TestPrecision(unittest.TestCase):
         for s in range(50):
             _, planta, _ = ejecutar(pl.comandar(pl.Tramo(math.pi / 2, 2.0)), jitter=0.3, semilla=s)
             errs.append((abs(math.degrees(planta.pose.th) - 90.0), math.hypot(planta.pose.x - 0.0, planta.pose.y) ))
-        self.assertLess(max(e[0] for e in errs), 2.0)     # grados de rumbo con ±30 % de jitter
-        # tras girar 90° y avanzar 2 m el robot queda a ~2 m del origen en y; el error es la desviación
+        self.assertLess(max(e[0] for e in errs), 2.0)
         self.assertLess(max(abs(e[1] - 2.0) for e in errs), 0.05)
 
     def test_escalas_reales_se_compensan(self):
-        """Robot con cd=1.02 y ca=1.09: sin compensar se pasa; con las escalas correctas llega."""
         sin = ejecutar(pl.comandar(pl.Tramo(math.pi / 2, 2.0)), cd=1.02, ca=1.09)[1].pose
         con = ejecutar(pl.comandar(pl.Tramo(math.pi / 2, 2.0), pl.Escalas(1.02, 1.09)), cd=1.02, ca=1.09)[1].pose
         self.assertGreater(abs(math.degrees(sin.th) - 90), 5)
@@ -143,14 +142,13 @@ class TestPrecision(unittest.TestCase):
         self.assertLess(abs(math.hypot(con.x, con.y) - 2.0), 0.01)
 
     def test_lazo_completo_planificador_ejecutor_estimador(self):
-        """Cuatro vueltas con un robot imperfecto: el error de llegada baja al aprender las escalas."""
         real_cd, real_ca = 1.02, 1.09
         esc, pose_real = pl.Escalas(), D[1].pose
         errores = []
         for k in range(16):
             s = k % 4 + 1
             destino = D[s % 4 + 1]
-            creida = pose_real      # medición perfecta del tag al salir del dock
+            creida = pose_real
             tr = pl.planificar_tramo(creida, (destino.x, destino.y))
             cmd = pl.comandar(tr, esc)
             ej, planta, _ = ejecutar(cmd, pose_real, real_cd, real_ca)
@@ -158,7 +156,7 @@ class TestPrecision(unittest.TestCase):
             errores.append(math.hypot(fin.x - destino.x, fin.y - destino.y))
             d, g = pl.medir_tramo(creida, fin)
             esc = pl.actualizar_escalas(esc, ej.comando_efectivo(cmd), d, g).escalas
-            pose_real = Pose2D(destino.x, destino.y, destino.rumbo)   # reset de pose tras el pit
+            pose_real = Pose2D(destino.x, destino.y, destino.rumbo)
         self.assertLess(errores[-1], errores[0] / 5)
         self.assertAlmostEqual(esc.ca, real_ca, delta=0.01)
         self.assertAlmostEqual(esc.cd, real_cd, delta=0.01)
@@ -256,13 +254,13 @@ class TestSeguridad(unittest.TestCase):
         base = pl.comandar(pl.Tramo(0.0, 1.0))
         ej, planta, _ = ejecutar(base, cfg=cfg)
         vs = [v for _, v, _ in planta.publicado]
-        self.assertAlmostEqual(vs[0], 0.2 * 0.05, places=9)          # arranca desde el reposo
+        self.assertAlmostEqual(vs[0], 0.2 * 0.05, places=9)
         self.assertAlmostEqual(max(vs), 0.10, places=9)
         for a_, b_ in zip(vs, vs[1:]):
-            self.assertLessEqual(b_ - a_, 0.2 * 0.05 + 1e-9)          # nunca acelera más de lo permitido
-        self.assertLess(ej.resultado().L_ejecutada, 1.0)              # la rampa recorta lo ejecutado...
+            self.assertLessEqual(b_ - a_, 0.2 * 0.05 + 1e-9)
+        self.assertLess(ej.resultado().L_ejecutada, 1.0)
         ef = ej.comando_efectivo(base)
-        self.assertAlmostEqual(ef.L_cmd, ej.resultado().L_ejecutada)  # ...y el estimador usa lo efectivo
+        self.assertAlmostEqual(ef.L_cmd, ej.resultado().L_ejecutada)
 
     def test_cierra_con_ceros_aunque_no_haya_asentamiento(self):
         ej, planta, _ = ejecutar(pl.comandar(pl.Tramo(0.0, 0.5)), cfg=Config(asentamiento_s=0.0))
@@ -272,7 +270,6 @@ class TestSeguridad(unittest.TestCase):
 
 
 class TestReversa(unittest.TestCase):
-    """L_cmd < 0 = marcha atrás a |v|. Solo con Config(permitir_reversa=True); el acople es el único que la activa."""
     ATRAS = pl.Comando(0.0, -0.20, 0.10, 0.0, 0.0, 2.0)
 
     def test_por_defecto_se_rechaza(self):
@@ -293,7 +290,7 @@ class TestReversa(unittest.TestCase):
         ej, _, _ = ejecutar(self.ATRAS, cfg=Config(permitir_reversa=True))
         ef = ej.comando_efectivo(self.ATRAS)
         self.assertAlmostEqual(ef.L_cmd, -0.20, places=9)
-        self.assertEqual(ef.v, 0.10)                        # la rapidez sigue siendo positiva
+        self.assertEqual(ef.v, 0.10)
 
     def test_con_giro_previo_retrocede_en_el_nuevo_rumbo(self):
         cmd = pl.Comando(math.pi / 2, -0.10, 0.10, 0.5, math.pi, 1.0)
@@ -310,3 +307,4 @@ class TestReversa(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+

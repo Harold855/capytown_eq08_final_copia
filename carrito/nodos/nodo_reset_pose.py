@@ -1,25 +1,27 @@
 #!/usr/bin/env python3
+# Nodo ROS 2 del reset de pose (servicio /reset_pose/aplicar y TF map -> odom).
+
 import json
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-import rclpy  # noqa: E402
-from geometry_msgs.msg import PoseStamped, TransformStamped  # noqa: E402,F401
-from nav_msgs.msg import Odometry  # noqa: E402
-from rclpy.node import Node  # noqa: E402
-from rclpy.qos import qos_profile_sensor_data  # noqa: E402
-from std_msgs.msg import Int32, String  # noqa: E402
-from std_srvs.srv import Trigger  # noqa: E402
-from tf2_ros import TransformBroadcaster  # noqa: E402
+import rclpy
+from geometry_msgs.msg import PoseStamped, TransformStamped
+from nav_msgs.msg import Odometry
+from rclpy.node import Node
+from rclpy.qos import qos_profile_sensor_data
+from std_msgs.msg import Int32, String
+from std_srvs.srv import Trigger
+from tf2_ros import TransformBroadcaster
 
-from carrito.granprix_carrito.gestor_reset import (GestorReset, cuaternion_de_yaw, dth_de_cuaternion,  # noqa: E402
+from carrito.granprix_carrito.gestor_reset import (GestorReset, cuaternion_de_yaw, dth_de_cuaternion,
                                                    yaw_de_cuaternion)
-from carrito.granprix_carrito.transformacion_camara_dock import cargar_marcos  # noqa: E402
-from carrito.granprix_carrito.pose_dock import LocalizadorDock  # noqa: E402
-from carrito.granprix_carrito.reset_pose import ResetPose  # noqa: E402
-from geometria_dock.transformaciones import Pose2D  # noqa: E402
+from carrito.granprix_carrito.transformacion_camara_dock import cargar_marcos
+from carrito.granprix_carrito.pose_dock import LocalizadorDock
+from carrito.granprix_carrito.reset_pose import ResetPose
+from geometria_dock.transformaciones import Pose2D
 
 PARAMETROS = {
     'marcos_yaml': '', 'odom_topic': '/odom', 'tag_topic': '/tag/pose', 'dock_topic': '/pit/dock', 'map_frame': 'map',
@@ -133,3 +135,4 @@ def main(args=None):
 
 if __name__ == '__main__':
     main()
+

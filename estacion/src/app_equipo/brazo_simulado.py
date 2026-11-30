@@ -1,9 +1,5 @@
-"""Brazo simulado para probar la estrategia sin hardware ni broker.
+# Brazo simulado para probar la estrategia sin hardware ni broker.
 
-Registra cada llamada y avanza un reloj falso con duraciones configurables, de modo que también
-sirve para estimar el presupuesto de tiempo de un cambio (con duraciones medidas en el brazo real).
-Las duraciones por defecto son PLACEHOLDERS, no mediciones.
-"""
 from __future__ import annotations
 
 from typing import List, Optional, Tuple
@@ -53,3 +49,4 @@ class BrazoSimulado:
 
     def nombres(self) -> List[str]:
         return [n for n, _ in self.llamadas]
+

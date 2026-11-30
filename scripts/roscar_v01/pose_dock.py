@@ -1,14 +1,6 @@
 #!/usr/bin/env python3
-"""Convierte la pose del tag (salida de medir_tag.py) en pose del robot en el dock y en el mapa, u obtiene el montaje.
+# Convierte la pose del tag en pose del robot en el dock y en el mapa.
 
-    python3 scripts/camara/medir_tag.py una --camara-yaml cam.yaml --tag-id 2 | \\
-        python3 scripts/roscar_v01/pose_dock.py convertir --marcos carrito/config/marcos.yaml
-
-    python3 scripts/camara/medir_tag.py una --camara-yaml cam.yaml --tag-id 2 | \\
-        python3 scripts/roscar_v01/pose_dock.py montaje --tag-en-dock 0.38,0,0 --robot-en-dock 0,0,0
-
-Códigos de salida: 0 bien; 1 error o datos no válidos; 2 la pose está fuera del dock (convertir). Solo calcula.
-"""
 import argparse
 import json
 import math
@@ -16,9 +8,9 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from carrito.granprix_carrito import transformacion_camara_dock as mc  # noqa: E402
-from comun.yaml_estricto import ErrorYaml  # noqa: E402
-from geometria_dock.transformaciones import desde_grados  # noqa: E402
+from carrito.granprix_carrito import transformacion_camara_dock as mc
+from comun.yaml_estricto import ErrorYaml
+from geometria_dock.transformaciones import desde_grados
 
 
 def _terna(texto):
@@ -30,7 +22,7 @@ def _terna(texto):
 
 
 def construir_parser():
-    p = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    p = argparse.ArgumentParser(description='Convierte la pose del tag (salida de medir_tag.py) en pose del robot en el dock y en el mapa')
     sub = p.add_subparsers(dest='comando', required=True)
 
     def medicion(q):
@@ -92,3 +84,4 @@ def main(argv=None):
 
 if __name__ == '__main__':
     sys.exit(main())
+

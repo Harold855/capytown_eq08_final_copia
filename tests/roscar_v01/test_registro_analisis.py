@@ -1,3 +1,5 @@
+# Pruebas de registro_analisis.
+
 import argparse
 import csv
 import sys
@@ -81,3 +83,4 @@ class TestAnalisis(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+

@@ -1,4 +1,4 @@
-"""Pruebas de la lógica de secuencia_rc0 (plan, topes de seguridad y criterio de parada). Sin ROS ni robot."""
+# Pruebas de la lógica de secuencia_rc0 (plan, topes de seguridad y criterio de parada).
 
 import math
 import os
@@ -8,14 +8,13 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "capytown_esan"))
 
-import secuencia_rc0 as sq  # noqa: E402
+import secuencia_rc0 as sq
 
 
 def plan(**kw):
     return sq.validar_y_planear(**kw)
 
 
-# ---------------------------------------------------------------- plan
 def test_recta_por_defecto_replica_el_anexo_b():
     p = plan(modo="recta")
     assert (p["vx"], p["wz"], p["parada_por"]) == (0.10, 0.0, "tiempo")
@@ -36,11 +35,11 @@ def test_sentido_define_el_signo_de_omega_y_no_el_de_v():
 
 
 @pytest.mark.parametrize("kw", [
-    dict(modo="recta", v=0.25),          # sobre el tope
-    dict(modo="recta", v=-0.10),         # marcha atrás no permitida
+    dict(modo="recta", v=0.25),
+    dict(modo="recta", v=-0.10),
     dict(modo="recta", v=0.0),
     dict(modo="giro", omega=1.5),
-    dict(modo="giro", omega=-0.5),       # el sentido va en 'sentido'
+    dict(modo="giro", omega=-0.5),
     dict(modo="giro", target_angle_deg=0.0),
     dict(modo="recta", duracion=0.0),
     dict(modo="vuelta"),
@@ -66,10 +65,9 @@ def test_720_grados_a_0_5_rad_s_cabe_en_el_tope():
     assert p["duracion_max_s"] <= sq.TIEMPO_MAX_ABS
 
 
-# ---------------------------------------------------------------- acumulador
 def test_acumulador_giro_horario_cruzando_pi():
     a = sq.Acumulador()
-    for g in range(0, -361, -5):  # 0 → -360° en pasos de 5°, yaw envuelto
+    for g in range(0, -361, -5):
         y = math.atan2(math.sin(math.radians(g)), math.cos(math.radians(g)))
         a.actualizar(0, 0, y)
     assert math.degrees(a.theta) == pytest.approx(-360.0, abs=1e-6)
@@ -85,7 +83,6 @@ def test_acumulador_distancia_desde_la_primera_pose_y_reinicio():
     assert a.dist == 0.0
 
 
-# ---------------------------------------------------------------- criterio de parada
 def acum(dist=0.0, grados=0.0):
     a = sq.Acumulador()
     a.dist, a.theta = dist, math.radians(grados)
@@ -118,7 +115,7 @@ def test_odometria_que_se_corta_aborta_la_prueba_por_odometria():
 
 
 def test_giro_que_nunca_llega_al_angulo_se_corta_por_duracion_maxima():
-    p = plan(modo="giro")  # p. ej. el script lee un topic cuyo yaw no crece
+    p = plan(modo="giro")
     assert sq.motivo_de_fin(p, p["duracion_max_s"] - 0.1, acum(grados=10), 0.02, 1.0) is None
     assert "duración máxima" in sq.motivo_de_fin(p, p["duracion_max_s"], acum(grados=10), 0.02, 1.0)
 
@@ -129,7 +126,6 @@ def test_giro_por_tiempo_termina_a_target_sobre_omega():
     assert sq.motivo_de_fin(p, p["duracion_esperada_s"], acum(), None, 1.0).startswith("completado")
 
 
-# ---------------------------------------------------------------- diagnóstico previo al movimiento
 def niveles(res):
     return [n for n, _ in res]
 
@@ -154,5 +150,6 @@ def test_evaluar_entorno_sin_bag_avisa_pero_no_bloquea():
 
 
 def test_evaluar_entorno_con_odom_raw_el_corrector_cuenta_como_suscriptor():
-    assert niveles(sq.evaluar_entorno(0, 1, 2, 2))[-1] == "AVISO"   # 2 = este nodo + odom_corrector: aún sin bag
+    assert niveles(sq.evaluar_entorno(0, 1, 2, 2))[-1] == "AVISO"
     assert niveles(sq.evaluar_entorno(0, 1, 3, 2))[-1] == "OK"
+

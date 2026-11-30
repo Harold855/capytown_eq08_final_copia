@@ -1,7 +1,5 @@
-"""Sustituto mínimo de rclpy y de los mensajes para probar el cableado de los nodos sin ROS.
+# Sustituto mínimo de rclpy y de los mensajes para probar los nodos sin ROS.
 
-Demuestra lo que el autor cree que hace la API; NO demuestra que la API real esté bien usada.
-"""
 import sys
 import types
 
@@ -199,3 +197,4 @@ def desinstalar(*modulos_nodo):
     for m in NOMBRES + tuple(modulos_nodo):
         sys.modules.pop(m, None)
     Node.sobrescribe = {}
+

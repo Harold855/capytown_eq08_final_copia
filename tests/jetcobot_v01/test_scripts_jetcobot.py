@@ -1,3 +1,5 @@
+# Pruebas de scripts_jetcobot.
+
 import re
 import sys
 import tempfile
@@ -42,7 +44,6 @@ class TestDiagnostico(unittest.TestCase):
             self.assertEqual(dj.main(['--simular', '--lecturas', '3', '--salida', str(Path(d) / 'x.txt')]), 0)
 
     def test_el_diagnostico_es_de_solo_lectura(self):
-        """El script no debe contener ninguna orden de movimiento, de pinza ni de apagado."""
         fuente = (SCRIPTS / 'diagnostico_jetcobot.py').read_text(encoding='utf-8')
         prohibidas = [r'send_angle', r'send_coord', r'set_gripper', r'\.power_off\(', r'\.power_on\(', r'release_all',
                       r'release_servo', r'focus_servo', r'jog_', r'sync_send', r'set_color', r'set_fresh_mode']
@@ -74,3 +75,4 @@ class TestCronometro(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+

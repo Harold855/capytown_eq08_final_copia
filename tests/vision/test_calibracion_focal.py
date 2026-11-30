@@ -1,4 +1,5 @@
-"""Matemática y archivo de la calibración de focal. No necesita OpenCV."""
+# Matemática y archivo de la calibración de focal.
+
 import math
 import os
 import sys
@@ -16,7 +17,6 @@ F_REAL = cf.focal_desde_fov(ANCHO, 63.0)
 
 
 def modelo(f_real=F_REAL, offset=1.8, ruido=0.0):
-    """z estimada con la focal supuesta f: proporcional a f / f_real (cámara pin-hole)."""
     def z_est(distancias):
         def inner(f):
             return [(f / f_real) * (d + offset) + ruido * ((-1) ** i) for i, d in enumerate(distancias)]
@@ -68,7 +68,7 @@ class TestAjuste(unittest.TestCase):
                                  500.0, ANCHO)
 
     def test_rango_corto_pero_valido_da_aviso(self):
-        a = self.ajustar(d=[20, 24, 28, 32])      # 12 cm: resoluble pero poco determinado
+        a = self.ajustar(d=[20, 24, 28, 32])
         self.assertTrue(any('rango' in x for x in a.advertencias))
 
     def test_mediciones_incoherentes_no_se_aceptan(self):
@@ -77,7 +77,7 @@ class TestAjuste(unittest.TestCase):
 
         def mala(f):
             v = z(f)
-            v[3] += 8.0 * (f / F_REAL)          # un punto con la regla mal leída por 8 cm
+            v[3] += 8.0 * (f / F_REAL)
             return v
         with self.assertRaisesRegex(cf.ErrorCalibracion, 'error de'):
             cf.ajustar_focal(d, mala, 500.0, ANCHO)
@@ -93,10 +93,8 @@ class TestAjuste(unittest.TestCase):
         self.assertTrue(any('campo de visión' in x for x in a.advertencias))
 
     def test_el_tamano_del_tag_sesga_la_focal_uno_a_uno(self):
-        """Dar un tag 1 % más grande que el real hace que la focal salga 1 % más chica: hay que medirlo bien."""
         d = self.D
         z_real = modelo()(d)
-        # con el tamaño dado L' = 1.01 L, z_est se multiplica por 1.01
         a = cf.ajustar_focal(d, lambda f: [1.01 * v for v in z_real(f)], 500.0, ANCHO)
         self.assertAlmostEqual(a.f_px / F_REAL, 1 / 1.01, delta=1e-6)
 
@@ -201,7 +199,7 @@ class TestArchivoDamero(unittest.TestCase):
         with open(self.ruta, encoding='utf-8') as f:
             base = f.read()
         self.escribir(base + 'distorsion: {k1: 0.1, k2: 0, p1: 0, p2: 0, k3: 0}\n')
-        with self.assertRaisesRegex(ErrorYaml, 'no admite'):                      # regla + distorsión
+        with self.assertRaisesRegex(ErrorYaml, 'no admite'):
             cf.cargar_camara(self.ruta)
 
     def test_damero_con_tag_o_sin_distorsion_falla(self):
@@ -236,3 +234,4 @@ class TestArchivoDamero(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+

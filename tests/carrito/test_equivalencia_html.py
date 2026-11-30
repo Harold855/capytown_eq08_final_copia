@@ -1,4 +1,5 @@
-"""El port en Python (con NUESTRO planificador y estimador) debe reproducir el simulate() original del HTML."""
+# El port en Python debe reproducir el simulate() original del HTML.
+
 import json
 import math
 import sys
@@ -33,7 +34,6 @@ class TestEquivalenciaConElHtml(unittest.TestCase):
                                         f'{campo}: {a[campo]} != {b[campo]}')
 
     def test_cifras_del_contexto_del_equipo(self):
-        """Semilla 7, modo recal, parámetros por defecto: 479.653 s, cd 1.011667, ca 0.985804."""
         caso = next(c for c in REF['casos'] if (c['params'], c['seed'], c['mode']) == ('A', 7, 'recal'))
         r = simular(caso['p'], 'recal', 4, 7)
         self.assertAlmostEqual(r[-1]['t1'], 479.653, places=3)
@@ -47,3 +47,4 @@ class TestEquivalenciaConElHtml(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+

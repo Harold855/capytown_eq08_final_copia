@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Ensayo supervisado de UN movimiento en una zona despejada. No es controlador de carrera."""
+# Ensayo supervisado de UN movimiento en una zona despejada.
+
 import argparse
 import csv
 from datetime import datetime, timezone
@@ -11,7 +12,7 @@ import sys
 
 
 def argumentos():
-    p=argparse.ArgumentParser(description=__doc__)
+    p=argparse.ArgumentParser(description='Ensayo supervisado de UN movimiento en una zona despejada')
     p.add_argument('modo',choices=['recta','giro'])
     p.add_argument('--distancia',type=float,default=.25,help='metros, 0 < d <= 2')
     p.add_argument('--grados',type=float,default=15.,help='ángulo con signo, magnitud <= 90')
@@ -106,7 +107,6 @@ def main():
     finally:
         if started:
             elapsed=time.monotonic()-t0
-            # Publicar ceros repetidamente incluso si se recibió Ctrl+C.
             end=time.monotonic()+1.5
             while time.monotonic()<end and rclpy.ok():
                 pub.publish(Twist())
@@ -128,3 +128,4 @@ def main():
     return 0 if status=='COMPLETO' else 1
 
 if __name__=='__main__': raise SystemExit(main())
+

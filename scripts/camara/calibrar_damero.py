@@ -1,25 +1,6 @@
 #!/usr/bin/env python3
-"""Calibra la cámara con un damero: focal, punto principal y DISTORSIÓN del lente.
+# Calibra la cámara con un damero: focal, punto principal y DISTORSIÓN del lente.
 
-Usar cuando la validación con el tag a los lados del cuadro falla (`calibrar_focal.py validar`): el método de la regla
-no corrige la distorsión. Procedimiento: docs/procedimiento_calibracion_damero.md.
-
-    # 0) Generar el damero para imprimir al 100 % (SVG a tamaño real) y medir con regla el cuadro impreso:
-    python3 scripts/camara/calibrar_damero.py crear --cols 9 --filas 6 --cuadro-mm 20 --salida experimentos/damero/
-
-    # 1) Tomar imágenes: mover e inclinar el damero frente a la cámara; guarda solo cuando está quieto y es una pose nueva
-    python3 scripts/camara/calibrar_damero.py capturar --camara 0 --ancho 640 --alto 480 --salida experimentos/dia03_damero/
-
-    # 2) Calcular y guardar camara_calibrada.yaml (no sobrescribe sin --sobrescribir):
-    python3 scripts/camara/calibrar_damero.py calcular --imagenes experimentos/dia03_damero/ --cuadro-mm 20
-
-    # 3) Validar con imágenes NUEVAS, y luego con el tag a los lados (calibrar_focal.py validar --camara-yaml ... --tamano-mm 59.5)
-    python3 scripts/camara/calibrar_damero.py validar --camara-yaml experimentos/dia03_damero/camara_calibrada.yaml \\
-        --imagenes experimentos/dia03_damero_validacion/
-
-`--cols` y `--filas` son las esquinas INTERIORES (un damero de 10x7 cuadros tiene 9x6). Códigos de salida: 0 bien;
-1 error o datos no válidos; 2 la validación NO cumple; 3 faltan dependencias.
-"""
 import argparse
 import sys
 from pathlib import Path
@@ -29,7 +10,7 @@ sys.path.insert(0, str(RAIZ))
 
 
 def construir_parser():
-    p = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    p = argparse.ArgumentParser(description='Calibra la cámara con un damero: focal, punto principal y DISTORSIÓN del lente')
     sub = p.add_subparsers(dest='comando', required=True)
 
     def patron(q, cuadro=True):
@@ -135,3 +116,4 @@ def main(argv=None):
 
 if __name__ == '__main__':
     sys.exit(main())
+

@@ -1,3 +1,5 @@
+# Pruebas de gestor_reset.
+
 import math
 import sys
 import unittest
@@ -216,7 +218,6 @@ class TestAplicar(unittest.TestCase):
 
 
 class TestRetardoDeLaOdometria(unittest.TestCase):
-    """El robot se mueve hasta t = 0.9 s (verdadero) y se detiene. La odometría llega con 0.5 s de retardo."""
     RETARDO = 0.5
 
     def escena(self, retardo_param):
@@ -246,3 +247,4 @@ class TestRetardoDeLaOdometria(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+

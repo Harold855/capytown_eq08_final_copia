@@ -1,15 +1,6 @@
 #!/usr/bin/env python3
-"""Registro de las pruebas de laboratorio: una línea JSON por prueba, solo se añade, y cada línea lleva el hash de la anterior.
+# Registro de las pruebas de laboratorio: solo se añade y cada línea lleva el hash de la anterior.
 
-    python3 -m carrito.granprix_carrito.registro_experimental agregar --tipo recta --robot eq08-roscar --operador ana --estado ok \\
-        --parametro distancia_m=0.5 --resultado distancia_fisica_m=0.49 --archivo experimentos/dia01_roscar/movimientos_odom.csv
-    python3 -m carrito.granprix_carrito.registro_experimental listar | verificar | exportar --salida registro.csv
-
-Las pruebas fallidas se registran igual (`--estado fallo`); una corrección es un registro nuevo con `--corrige ID`, nunca una
-edición. Los archivos adjuntos guardan su SHA-256: si cambian después, `verificar` lo dice. La cadena de hashes detecta que se
-edite, borre o reordene una línea, no que alguien con acceso al archivo lo reescriba entero. Complementa a la bitácora escrita
-(`docs/bitacora_laboratorio.md`), no la sustituye.
-"""
 from __future__ import annotations
 
 import argparse
@@ -67,7 +58,6 @@ class RegistroExperimental:
         self.ruta, self._reloj = ruta, reloj
 
     def leer(self) -> List[dict]:
-        """Registros en orden. Lanza ErrorRegistro con la primera línea rota (edición, borrado, reordenamiento o corte)."""
         if not os.path.exists(self.ruta):
             return []
         with open(self.ruta, encoding='utf-8') as f:
@@ -125,7 +115,6 @@ class RegistroExperimental:
         return r
 
     def verificar(self, base: Optional[str] = None) -> List[str]:
-        """Lista de problemas (vacía = íntegro): cadena de hashes y archivos adjuntos (existen y no cambiaron)."""
         try:
             registros = self.leer()
         except ErrorRegistro as e:
@@ -173,7 +162,7 @@ def _par(texto: str) -> tuple:
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
-    p = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    p = argparse.ArgumentParser(description='Registro de las pruebas de laboratorio')
     p.add_argument('--ruta', default=RUTA_DEFECTO)
     sub = p.add_subparsers(dest='cmd', required=True)
     a = sub.add_parser('agregar')
@@ -214,3 +203,4 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
 if __name__ == '__main__':
     raise SystemExit(main())
+

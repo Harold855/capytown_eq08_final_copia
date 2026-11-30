@@ -1,10 +1,5 @@
-"""Misión completa simulada: máquina del pit + planta continua + estación simulada, con reloj falso a 20 Hz.
+# Misión completa simulada: máquina del pit, planta continua y estación simulada.
 
-    python3 simulacion/mision_simulada.py --cd 1.01 --ca 1.09 --t-cambio 5.8 [--csv pits.csv]
-
-La estación valida la pose con la posición VERDADERA del robot (la que el robot real no conoce), así que un acople que
-solo parece bueno no pasa. Es un modelo ideal: sin retardos de cámara ni de /odom, sin deslizamiento ni zona muerta.
-"""
 from __future__ import annotations
 
 import argparse
@@ -14,24 +9,20 @@ from pathlib import Path
 from typing import Callable, List, Optional, Tuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from carrito.granprix_carrito.acople import ConfigAcople, MedidorTag, cargar_acople  # noqa: E402
-from carrito.granprix_carrito.calibracion import EstimadorEscalas  # noqa: E402
-from carrito.granprix_carrito.calibracion_tramo import CalibradorTramo  # noqa: E402
-from carrito.granprix_carrito.configuracion import cargar_carrito  # noqa: E402
-from carrito.granprix_carrito.docks import DOCKS_HTML, mapa_a_dock  # noqa: E402
-from carrito.granprix_carrito.maquina_pit import Estado, MaquinaPit  # noqa: E402
-from carrito.granprix_carrito.mision import ConfigMision, Mision, cargar_mision  # noqa: E402
-from carrito.granprix_carrito.planificador import Escalas, acople_valido  # noqa: E402
-from simulacion.robot_simulado import PlantaSimulada  # noqa: E402
+from carrito.granprix_carrito.acople import ConfigAcople, MedidorTag, cargar_acople
+from carrito.granprix_carrito.calibracion import EstimadorEscalas
+from carrito.granprix_carrito.calibracion_tramo import CalibradorTramo
+from carrito.granprix_carrito.configuracion import cargar_carrito
+from carrito.granprix_carrito.docks import DOCKS_HTML, mapa_a_dock
+from carrito.granprix_carrito.maquina_pit import Estado, MaquinaPit
+from carrito.granprix_carrito.mision import ConfigMision, Mision, cargar_mision
+from carrito.granprix_carrito.planificador import Escalas, acople_valido
+from simulacion.robot_simulado import PlantaSimulada
 
 DT = 0.05
 
 
 class EstacionSimulada:
-    """Recibe la solicitud y responde. Valida con la pose VERDADERA. Si acepta: CAMBIANDO durante `t_cambio`, resultado, LISTA y de
-    vuelta a ESPERANDO. Si rechaza: resultado ok=false a los 0.2 s y la estación sigue en ESPERANDO (como el supervisor del docente).
-    `respuesta(est, ok, deja)` fuerza un rechazo previo: devuelve (ok, deja) o (ok, deja, motivo). `falla_manipulacion(est)` -> True hace que
-    la estación ACEPTE, pase a CAMBIANDO y falle a mitad del cambio (ok=false con t_cambio): el brazo ya se movió."""
 
     def __init__(self, mundo: 'Mundo', t_cambio: float = 5.8, t_rechazo: float = 0.2, t_liberar: float = 0.5) -> None:
         self.mundo, self.t_cambio, self.t_rechazo, self.t_liberar = mundo, t_cambio, t_rechazo, t_liberar
@@ -71,7 +62,6 @@ RESETS = ('aplicado', 'rechazado', 'no_disponible')
 
 
 class PuertoSimulado:
-    """`reset`: aplicado (lo normal), rechazado (el servicio responde ok=false SALTO_EXCESIVO) o no_disponible (el servicio no existe)."""
 
     def __init__(self, mundo: 'Mundo', reset_tras_intentos: int = 0, reset: str = 'aplicado') -> None:
         if reset not in RESETS:
@@ -129,7 +119,7 @@ class Mundo:
         medidor = MedidorTag(lambda: self.t, lambda s: None)
         self.fsm = MaquinaPit(self.mision, mov, self.cfg_acople, CalibradorTramo(estimador), medidor, self.planta, self.puerto,
                               lambda: self.t, lambda: 1.7e9 + self.t, odom_ok, eventos)
-        for n in (1, 2, 3, 4):                                  # el curso ya dio el turno: las estaciones esperan
+        for n in (1, 2, 3, 4):
             self.fsm.recibir_estacion(n, 'ESPERANDO')
         self.tag_visto, self.tag_activo, self.vel = 0, True, []
         publicar = self.planta.publicar
@@ -179,7 +169,7 @@ def resumen(m: Mundo) -> None:
     print(f'Estado final: {f.estado.value} {f.motivo or ""} a los {m.t - 1000.0:.1f} s; vueltas cerradas: {len(ms.vueltas)}')
     print('vuelta est  t_pit  pre_cm  corr  post_cm   cd     ca   válido   motivo')
     for p in ms.pits:
-        n = lambda x, k: '  -  ' if x is None else f'{x * k:5.2f}'  # noqa: E731
+        n = lambda x, k: '  -  ' if x is None else f'{x * k:5.2f}'
         print(f'{p.vuelta:5d} E{p.estacion}  {n(p.t_pit_s, 1)}  {n(p.err_pos_pre_m, 100)}  {p.correcciones:4d}  '
               f'{n(p.err_pos_post_m, 100)}  {p.cd or 0:.3f}  {p.ca or 0:.3f}  {str(p.valido):5s}  {p.motivo or ""}')
     ev = f.calibrador.evaluacion()
@@ -187,7 +177,7 @@ def resumen(m: Mundo) -> None:
 
 
 def main(argv=None) -> int:
-    p = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    p = argparse.ArgumentParser(description='Misión completa simulada')
     p.add_argument('--cd', type=float, default=1.01)
     p.add_argument('--ca', type=float, default=1.09)
     p.add_argument('--cd-ini', type=float, default=1.0, help='escala de distancia con la que arranca el estimador')
@@ -206,3 +196,4 @@ def main(argv=None) -> int:
 
 if __name__ == '__main__':
     raise SystemExit(main())
+

@@ -1,14 +1,5 @@
-"""Acople fino: ciclo medir -> corregir -> medir con control proporcional.
+# Acople fino: ciclo medir -> corregir -> medir con control proporcional.
 
-Reutiliza `planificar_acople` (geometría), `comandar` (compensa con cd y ca), `EjecutorMovimiento`
-(publica) y `acople_valido` (4 cm y 6°). Aquí solo se añade el ciclo, la ganancia y las salvaguardas.
-La medición y el movimiento entran como funciones, así que no usa ROS. Los umbrales propios son provisionales.
-
-El ciclo es un generador (`acoplar_pasos`): cada `yield` pide esperar un periodo. `acoplar` lo corre de forma bloqueante y la
-máquina del pit lo avanza un paso por tick sin hilos. `medir` y `mover` pueden ser funciones normales o generadores.
-
-Las correcciones del acople NO alimentan al estimador de escalas (ver calibracion_tramo.py).
-"""
 from __future__ import annotations
 
 import dataclasses
@@ -32,7 +23,7 @@ from .planificador import (TOL_ANG_DEG, TOL_POS_M, V_MAX, W_MAX, Comando, Escala
 from .pose_dock import PoseDock
 
 VERSION = 1
-MAX_REINTENTOS = 2    # límite del reto
+MAX_REINTENTOS = 2
 
 Medir = Callable[[], Optional[PoseDock]]
 Mover = Callable[[Comando], Tuple[Comando, Resultado]]
@@ -40,19 +31,19 @@ Mover = Callable[[Comando], Tuple[Comando, Resultado]]
 
 @dataclass(frozen=True)
 class ConfigAcople:
-    tol_pos_m: float = 0.03       # se corrige hasta quedar dentro de esto (margen sobre los 4 cm del reto)
-    tol_ang_deg: float = 4.0      # idem sobre los 6°
-    ganancia_pos: float = 1.0     # fracción de la distancia que se avanza en cada corrección
-    ganancia_ang: float = 1.0     # fracción del giro final que se aplica
+    tol_pos_m: float = 0.03
+    tol_ang_deg: float = 4.0
+    ganancia_pos: float = 1.0
+    ganancia_ang: float = 1.0
     reintentos: int = MAX_REINTENTOS
-    v: float = 0.10               # igual a movimiento.v_ref: las escalas cd/ca valen a esa velocidad
+    v: float = 0.10
     w: float = 0.50
-    error_max_m: float = 0.30     # más lejos no se intenta acoplar
+    error_max_m: float = 0.30
     error_max_deg: float = 45.0
-    giro_max_deg: float = 120.0   # no se hace ningún giro mayor de esto
-    reversa_max_m: float = 0.10   # marcha atrás permitida; 0 la desactiva
-    lecturas_max: int = 3         # intentos seguidos de medir antes de rendirse por tag ausente
-    presupuesto_s: Optional[float] = 4.0   # no se inicia otra corrección pasado este tiempo; None = sin límite
+    giro_max_deg: float = 120.0
+    reversa_max_m: float = 0.10
+    lecturas_max: int = 3
+    presupuesto_s: Optional[float] = 4.0
     min_avance_m: float = 0.01
     min_giro_deg: float = 1.0
 
@@ -87,8 +78,8 @@ class Intento:
 
 @dataclass(frozen=True)
 class ResultadoAcople:
-    exito: bool                    # la última pose medida cumple los 4 cm y 6° del reto
-    motivo: Optional[str]          # None: dentro del margen interno; 'EN_BORDE': exito pero sin margen; otro: por qué se paró
+    exito: bool
+    motivo: Optional[str]
     intentos: Tuple[Intento, ...]
     pose_inicial: Optional[PoseDock]
     pose_final: Optional[PoseDock]
@@ -99,7 +90,6 @@ class ResultadoAcople:
         return len(self.intentos)
 
 
-# ------------------------------------------------------------------ plan de una corrección
 def _dentro(p: PoseDock, cfg: ConfigAcople) -> bool:
     pos, ang = error_acople(p.dx, p.dy, p.dth_deg)
     return pos <= cfg.tol_pos_m and ang <= cfg.tol_ang_deg
@@ -112,7 +102,6 @@ class _Rechazo(Exception):
 
 
 def _tramos(p: PoseDock, cfg: ConfigAcople) -> List[Tramo]:
-    """Una o dos pasadas (giro+avance, giro final), con la ganancia aplicada al avance y al giro final."""
     pos, ang = error_acople(p.dx, p.dy, p.dth_deg)
     if pos <= cfg.tol_pos_m:
         return [Tramo(-p.dth * cfg.ganancia_ang, 0.0)]
@@ -133,7 +122,6 @@ def _tramos(p: PoseDock, cfg: ConfigAcople) -> List[Tramo]:
 
 
 def comando_acople(tramo: Tramo, escalas: Escalas, cfg: ConfigAcople) -> Comando:
-    """`comandar` solo admite distancia positiva: la marcha atrás se expresa con L_cmd < 0 y duración positiva."""
     c = comandar(Tramo(tramo.phi, abs(tramo.L)), escalas, cfg.v, cfg.w)
     return c if tramo.L >= 0 else dataclasses.replace(c, L_cmd=-c.L_cmd)
 
@@ -142,7 +130,6 @@ def planificar_correccion(p: PoseDock, escalas: Escalas, cfg: ConfigAcople) -> L
     return [comando_acople(t, escalas, cfg) for t in _tramos(p, cfg)]
 
 
-# ------------------------------------------------------------------ ciclo
 Pasos = Generator[None, None, Any]
 
 
@@ -154,7 +141,6 @@ def _llamar(f: Callable, *args: Any) -> Pasos:
 
 
 def correr(gen: Pasos, dormir: Callable[[float], None], periodo_s: float = 0.02) -> Any:
-    """Corre un generador de pasos de forma bloqueante y devuelve su valor final."""
     try:
         while True:
             next(gen)
@@ -173,7 +159,6 @@ def _leer(medir: Medir, intentos: int) -> Pasos:
 
 def _bloqueo(pose: PoseDock, n: int, cfg: ConfigAcople, transcurrido: float, parar: Optional[Callable[[], bool]]
              ) -> Optional[str]:
-    """Motivo por el que no se debe intentar otra corrección (None = se puede)."""
     if math.hypot(pose.dx, pose.dy) > cfg.error_max_m or abs(pose.dth_deg) > cfg.error_max_deg:
         return 'FUERA_DE_ALCANCE'
     if n > cfg.reintentos:
@@ -201,10 +186,6 @@ def _ejecutar(cmds: List[Comando], mover: Mover) -> Generator[None, None, Tuple[
 def acoplar_pasos(medir: Medir, mover: Mover, cfg: ConfigAcople = ConfigAcople(), escalas: Escalas = Escalas(),
                   reloj: Callable[[], float] = time.monotonic, debe_parar: Optional[Callable[[], bool]] = None,
                   pose_inicial: Optional[PoseDock] = None) -> Generator[None, None, ResultadoAcople]:
-    """Corrige hasta quedar dentro de la tolerancia interna, con `1 + reintentos` correcciones como máximo.
-    `medir` devuelve la pose en el dock con el robot ya quieto (None si no hay tag); `mover` ejecuta un Comando y
-    devuelve (comando efectivo, Resultado del ejecutor). `pose_inicial` evita repetir la primera medición.
-    Tras un movimiento fallido no se afirma ninguna pose final."""
     t0 = reloj()
     pose = inicial = pose_inicial if pose_inicial is not None else (yield from _leer(medir, cfg.lecturas_max))
     intentos: List[Intento] = []
@@ -241,14 +222,10 @@ def acoplar_pasos(medir: Medir, mover: Mover, cfg: ConfigAcople = ConfigAcople()
 def acoplar(medir: Medir, mover: Mover, cfg: ConfigAcople = ConfigAcople(), escalas: Escalas = Escalas(),
             reloj: Callable[[], float] = time.monotonic, debe_parar: Optional[Callable[[], bool]] = None,
             pose_inicial: Optional[PoseDock] = None, dormir: Callable[[float], None] = time.sleep) -> ResultadoAcople:
-    """Versión bloqueante de `acoplar_pasos` (scripts y pruebas). Con funciones normales nunca duerme."""
     return correr(acoplar_pasos(medir, mover, cfg, escalas, reloj, debe_parar, pose_inicial), dormir)
 
 
-# ------------------------------------------------------------------ medición y movimiento reales
 class MedidorTag:
-    """Entrega una pose estable del tag: mediana de `lecturas` mediciones llegadas DESPUÉS de que el robot se quedó quieto.
-    Las lecturas anteriores al reposo (o con la imagen aún en movimiento) no valen. `agregar` lo llama el callback del tópico."""
 
     def __init__(self, reloj: Callable[[], float], dormir: Callable[[float], None], lecturas: int = 3,
                  espera_s: float = 0.8, timeout_s: float = 3.0) -> None:
@@ -262,11 +239,9 @@ class MedidorTag:
         self._lect.append((self._reloj(), pose))
 
     def en_reposo(self, espera_s: Optional[float] = None) -> None:
-        """Solo valen las lecturas posteriores a ahora + `espera_s` (por defecto la del medidor; 0 si el robot no se movió)."""
         self._desde = self._reloj() + (self._espera if espera_s is None else espera_s)
 
     def intentar(self) -> Optional[PoseDock]:
-        """Sin esperar: la pose estable si ya llegaron `lecturas` mediciones posteriores al reposo, o None."""
         nuevas = [p for t, p in self._lect if t >= self._desde]
         return self._mediana(nuevas[-self._n:]) if len(nuevas) >= self._n else None
 
@@ -293,8 +268,6 @@ def mover_con_ejecutor(salida: Salida, reloj: Callable[[], float], dormir: Optio
                        config: Config = Config(), cfg: ConfigAcople = ConfigAcople(),
                        odom_ok: Optional[Callable[[], bool]] = None, debe_parar: Optional[Callable[[], bool]] = None,
                        al_parar: Optional[Callable[[], None]] = None) -> Mover:
-    """Un `Mover` que ejecuta cada Comando con el ejecutor existente. `al_parar` se llama al terminar (p. ej. `MedidorTag.en_reposo`).
-    Con `dormir=None` devuelve un generador de pasos (para la máquina del pit); si se cancela, publica ceros."""
     config = dataclasses.replace(config, permitir_reversa=cfg.reversa_max_m > 0)
 
     def pasos(cmd: Comando) -> Generator[None, None, Tuple[Comando, Resultado]]:
@@ -304,16 +277,14 @@ def mover_con_ejecutor(salida: Salida, reloj: Callable[[], float], dormir: Optio
             yield from pasos_hasta_el_final(ej)
         finally:
             if ej.estado is not Estado.ESPERA:
-                ej.abortar('CANCELADO')   # no hace nada si ya terminó; si se cancela a medias, frena
+                ej.abortar('CANCELADO')
         if al_parar is not None:
             al_parar()
         return ej.comando_efectivo(cmd), ej.resultado()
     return pasos if dormir is None else (lambda cmd: correr(pasos(cmd), dormir, config.periodo_s))
 
 
-# ------------------------------------------------------------------ configuración
 def cargar_acople(ruta: Optional[str] = None, mov: Optional[ConfigMovimiento] = None) -> ConfigAcople:
-    """Carga `acople.yaml`. Con `mov`, exige que v y w coincidan con movimiento.yaml (si no, cd y ca no valdrían)."""
     ruta = ruta or os.path.join(DIRECTORIO_DEFECTO, 'acople.yaml')
     d = ye.cargar_mapeo(ruta)
     ye.exigir_claves(d, 'acople', ('version', 'tolerancia', 'ganancias', 'velocidades', 'reintentos', 'alcance',
@@ -355,3 +326,4 @@ def cargar_acople(ruta: Optional[str] = None, mov: Optional[ConfigMovimiento] = 
             min_giro_deg=ye.numero(mini, 'giro_deg', dmi, 0, 10, exclusivo_min=True))
     except ValueError as e:
         raise ye.ErrorYaml(f'acople: {e}') from e
+

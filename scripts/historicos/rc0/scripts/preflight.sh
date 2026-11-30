@@ -1,7 +1,5 @@
 #!/usr/bin/env bash
-# Comprobaciones de LECTURA antes de mover el robot. No publica en /cmd_vel ni cambia nada.
-# Uso (dentro del contenedor ros2_dev, en la raíz del repo):  bash scripts/preflight.sh
-# Cada línea es OK / AVISO / FALLA con el motivo y qué hacer. Termina con código != 0 si hay alguna FALLA.
+# Comprobaciones de lectura antes de mover el robot.
 
 FALLAS=0; AVISOS=0
 ok()    { echo "OK      $*"; }
@@ -22,7 +20,6 @@ if [ -z "${ROS_DOMAIN_ID:-}" ]; then falla "ROS_DOMAIN_ID sin definir: source co
 elif [ "$ROS_DOMAIN_ID" != "8" ]; then falla "ROS_DOMAIN_ID=$ROS_DOMAIN_ID: el reto del Grupo 8 usa 8. Haz: source config/atajos_rc0.sh"
 else ok "ROS_DOMAIN_ID=8 (dominio del reto; los valores iniciales de la Parte A se tomaron con 20)"; fi
 
-# El descubrimiento de nodos micro-ROS puede tardar tras reconectar la placa (caso visto: 1.ª lectura sin /YB_Car_Node, 2.ª con él): se reintenta.
 NODOS=""
 for _i in $(seq 1 "${RC0_REINTENTOS:-3}"); do
   NODOS="$(timeout 10 ros2 node list 2>/dev/null)"
@@ -55,8 +52,6 @@ PUBS="$(echo "$INFO" | awk '/Publisher count:/{print $3}')"; SUBS="$(echo "$INFO
 if [ "${PUBS:-0}" -gt 0 ] 2>/dev/null; then falla "ya hay $PUBS publicador(es) en /cmd_vel (otro nodo de movimiento abierto)"; else ok "nadie más publica en /cmd_vel"; fi
 if [ "${SUBS:-0}" -ge 1 ] 2>/dev/null; then ok "/cmd_vel tiene $SUBS suscriptor(es) (driver de la placa)"; else falla "nadie escucha /cmd_vel: el robot no se movería"; fi
 
-# Ventana de 8 s: el arranque del 'echo' (descubrimiento) se come 1-2 s y con 4 s dio lecturas de 9 a 32 mensajes con /odom sano (11 Hz).
-# La medición fiable de frecuencia es 'parteA' (ros2 topic hz); esto solo detecta un /odom mudo o muy lento.
 N="$(PYTHONUNBUFFERED=1 timeout 8 ros2 topic echo /odom --no-arr 2>/dev/null | grep -c '^---')"
 if [ "${N:-0}" -eq 0 ]; then falla "/odom no publica en 8 s: si /odom_raw sí publica, odom_corrector está caído; si tampoco, revisa Agent/placa"
 elif [ "$N" -lt 40 ]; then aviso "/odom llega lento: $N mensajes en 8 s (lo normal ≈ 11 Hz → ~65-88); mide con 'parteA' (ros2 topic hz) antes de alarmarte"

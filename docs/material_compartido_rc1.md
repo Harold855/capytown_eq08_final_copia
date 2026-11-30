@@ -35,8 +35,8 @@ Nuestros scripts de ROS (`prueba_movimiento.py`) **nunca se han ejecutado contra
 ros2 launch yahboomcar_sim sim.launch.py world:=arena_rc1 start:=1.0,1.0,0.0 robot_radius:=0.14 noise:=none
 
 # Terminal 2: nuestro script (solo cálculo y luego ejecución)
-python3 scripts/roscar_v01/prueba_movimiento.py recta --distancia 0.25
-python3 scripts/roscar_v01/prueba_movimiento.py recta --distancia 0.25 --ejecutar --zona-segura
+python3 scripts/roscar/prueba_movimiento.py recta --distancia 0.25
+python3 scripts/roscar/prueba_movimiento.py recta --distancia 0.25 --ejecutar --zona-segura
 
 # Verdad del simulador, antes y después:
 ros2 topic echo /sim/pose --once

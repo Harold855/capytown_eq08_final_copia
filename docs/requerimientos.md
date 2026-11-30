@@ -9,7 +9,7 @@ Cada requisito indica su fuente, qué parte del código lo cubre, qué prueba lo
 | ID | Requisito | Fuente | Cobertura | Prueba | Estado |
 |---|---|---|---|---|---|
 | RQ-01 | Cuatro vueltas consecutivas en 12 min como máximo | Ref. §7 | `planificador.tiempo_vuelta`: 116.57 s por vuelta con pit de 6 s, 466.27 s las cuatro, sin aceleración ni reintentos | `tests/carrito/test_planificador.py` | Simulado (cota ideal) |
-| RQ-02 | Pit ≤ 10 s, desde que el carrito frena hasta que arranca | Ref. §7 | `estacion.yaml: tiempo_max_s` (8 s, propio, ≤ 10 s por el cargador); `scripts/jetcobot_v01/cronometro_ciclo.py` | `tests/estacion/test_configuracion.py` | **Pendiente medir.** Con duraciones de ejemplo E2/E3 tardan 15.4 s |
+| RQ-02 | Pit ≤ 10 s, desde que el carrito frena hasta que arranca | Ref. §7 | `estacion.yaml: tiempo_max_s` (8 s, propio, ≤ 10 s por el cargador); `scripts/jetcobot/cronometro_ciclo.py` | `tests/estacion/test_configuracion.py` | **Pendiente medir.** Con duraciones de ejemplo E2/E3 tardan 15.4 s |
 | RQ-03 | Tolerancia de posición ≤ 4 cm | Ref. §7 | `planificador.acople_valido`; `estrategia`; el cargador rechaza tolerancias mayores | `test_planificador.py`, `tests/estacion/` | Verificado (lógica) |
 | RQ-04 | Tolerancia angular ≤ 6° (ambas a la vez) | Ref. §7 | idem | idem | Verificado (lógica) |
 | RQ-05 | Máximo 2 reintentos automáticos de acople por parada | Ref. §7, doc. 03 | `acople.acoplar` (`1 + reintentos` correcciones; el cargador y `ConfigAcople` rechazan más de 2) | `test_acople.py` | Simulado. **Abierto:** si los 2 reintentos incluyen la primera corrección. Los rechazos de la estación (que no cuentan como intervención) gastan el mismo presupuesto de 2 por parada (`maquina_pit`, `test_maquina_pit.py`) |
@@ -28,11 +28,11 @@ Cada requisito indica su fuente, qué parte del código lo cubre, qué prueba lo
 
 | ID | Requisito | Fuente | Cobertura | Prueba | Estado |
 |---|---|---|---|---|---|
-| RQ-16 | Mensajes MQTT v1 (`v`, `ts`, `equipo`, `dock`, `pose{dx, dy, dth}`...) con metros y **grados** en `dth` | doc. 00 | `scripts/roscar_v01/mensajes_contrato.py` | `tests/integracion/test_contrato_carrito.py` contra los modelos `pydantic` del docente | Verificado. Sin broker real |
+| RQ-16 | Mensajes MQTT v1 (`v`, `ts`, `equipo`, `dock`, `pose{dx, dy, dth}`...) con metros y **grados** en `dth` | doc. 00 | `scripts/roscar/mensajes_contrato.py` | `tests/integracion/test_contrato_carrito.py` contra los modelos `pydantic` del docente | Verificado. Sin broker real |
 | RQ-17 | Tópicos, QoS, retenidos y quién publica | doc. 00 | `integracion/configuracion/mqtt.yaml` | `test_mqtt_config.py` (contra el módulo y la tabla del docente) | Verificado. Sin broker real |
 | RQ-18 | Telemetría de hasta 5 Hz | doc. 00 | tope en `mqtt.yaml` (el cargador rechaza más) | `test_mqtt_config.py` | **Configurado**: nadie publica telemetría aún |
 | RQ-19 | Race Control marca OFFLINE tras 3 s sin telemetría | `monitor_latidos.py` del docente | `mqtt.yaml: offline_tras_s` | `test_mqtt_config.py` | **Configurado**; no hay latido implementado |
-| RQ-20 | ROS 2 local: `ROS_DOMAIN_ID=8`, `ROS_LOCALHOST_ONLY=1`; entre máquinas solo MQTT | doc. 00 y 03 | avisos en `preflight.sh` y `diagnostico_roscar.py` | `tests/roscar_v01/test_diagnostico_roscar.py` (con `--simular`) | Verificado en el script; sin robot |
+| RQ-20 | ROS 2 local: `ROS_DOMAIN_ID=8`, `ROS_LOCALHOST_ONLY=1`; entre máquinas solo MQTT | doc. 00 y 03 | avisos en `preflight.sh` y `diagnostico_roscar.py` | `tests/roscar/test_diagnostico_roscar.py` (con `--simular`) | Verificado en el script; sin robot |
 | RQ-21 | Ningún secreto en el repositorio; la contraseña MQTT va en `GRANPRIX_MQTT_CLAVE` | doc. 00 | `comun/yaml_estricto.py` rechaza claves con aspecto de secreto; `.gitignore` | `tests/comun`, `test_mqtt_config.py` | Verificado |
 | RQ-22 | El curso posee `puente_mqtt`, `vigilante_red`, `grabador`: no se reescriben | doc. 03 | no se copian ni se reescriben | — | Cumplido por omisión |
 
@@ -54,7 +54,7 @@ Cada requisito indica su fuente, qué parte del código lo cubre, qué prueba lo
 | RQ-29 | Validar antes de mover: pieza, tolerancia, alcance, bandeja | división §2.5 | `PIEZA_INESPERADA`, `FUERA_DE_TOLERANCIA`, `FUERA_DE_ALCANCE`, `BANDEJA_AGOTADA` | `test_estacion.py` | Verificado (lógica) |
 | RQ-30 | Un fallo detiene la secuencia y termina en una pose libre | división §2.6 | `estrategia.py` | `test_estacion.py` | Verificado (lógica) |
 | RQ-31 | Roles E1 a E4 (carga A / A→B / B→C / descarga C) | HTML | `roles.py` | `test_estacion.py` | Verificado (lógica). Bandeja de 4 piezas: **supuesto** |
-| RQ-32 | Diagnóstico del brazo de solo lectura | división §2.1 | `diagnostico_jetcobot.py` | `tests/jetcobot_v01/` (el archivo no contiene órdenes de movimiento, pinza ni apagado) | Verificado; **nunca contra un brazo** |
+| RQ-32 | Diagnóstico del brazo de solo lectura | división §2.1 | `diagnostico_jetcobot.py` | `tests/jetcobot/` (el archivo no contiene órdenes de movimiento, pinza ni apagado) | Verificado; **nunca contra un brazo** |
 | RQ-33 | Compensación de la pose de la cuna | división §2.4 | `compensacion_pose.py` | `test_estacion.py` | Simulado. Marcos supuestos |
 
 ## 5. Seguridad y autonomía
@@ -67,7 +67,7 @@ Cada requisito indica su fuente, qué parte del código lo cubre, qué prueba lo
 | RQ-44 | No hay movimiento sin turno autorizado, con bandera roja, sin enlace o durante un intercambio; toda velocidad pasa por una puerta | división §1.5 | `Seguridad`, `SalidaSegura`, ceros en estados quietos | `test_maquina_pit.py` (21 mutaciones del código detectadas) | Simulado. No sustituye al vigilante del curso ni a la parada física |
 | RQ-45 | Plazo en cada estado y falla segura ante errores internos | división §1.5 | `_plazo`, `_fallar`, `FALLA` terminal hasta `reiniciar()` | `test_maquina_pit.py` | Simulado. Plazos provisionales |
 | RQ-46 | Cuatro vueltas, piezas A→B→C y 16 pits; vuelta válida con sus cuatro paradas | Ref. §7 | `mision.py`, `mision.yaml` | `test_mision.py`, `test_maquina_pit.py` | Simulado |
-| RQ-37 | Ningún programa mueve un robot sin pedirlo explícitamente | — | diagnósticos de solo lectura; `prueba_movimiento.py` calcula salvo `--ejecutar --zona-segura` | `tests/roscar_v01`, `tests/jetcobot_v01` | Verificado en los scripts |
+| RQ-37 | Ningún programa mueve un robot sin pedirlo explícitamente | — | diagnósticos de solo lectura; `prueba_movimiento.py` calcula salvo `--ejecutar --zona-segura` | `tests/roscar`, `tests/jetcobot` | Verificado en los scripts |
 
 ## 6. Evidencia, entrega y reproducibilidad
 

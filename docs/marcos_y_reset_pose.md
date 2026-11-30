@@ -1,6 +1,6 @@
 # Cámara → dock y reset de pose
 
-Lógica en `carrito/granprix_carrito/transformacion_camara_dock.py` y `reset_pose.py`, configuración en `carrito/config/marcos.yaml` y script `scripts/roscar_v01/pose_dock.py`. Es Python puro y se probó **en simulación** (escena física en 3D y, aparte, imágenes renderizadas pasadas por el detector); **nunca con el robot ni con una cámara real**. Falta el adaptador ROS 2 que publique el TF `map → odom`.
+Lógica en `carrito/granprix_carrito/transformacion_camara_dock.py` y `reset_pose.py`, configuración en `carrito/config/marcos.yaml` y script `scripts/roscar/pose_dock.py`. Es Python puro y se probó **en simulación** (escena física en 3D y, aparte, imágenes renderizadas pasadas por el detector); **nunca con el robot ni con una cámara real**. Falta el adaptador ROS 2 que publique el TF `map → odom`.
 
 ## Archivos
 | Archivo | Función |
@@ -12,7 +12,7 @@ Lógica en `carrito/granprix_carrito/transformacion_camara_dock.py` y `reset_pos
 | `tests/carrito/test_transformacion_camara_dock.py` | Verificar signos, unidades y transformaciones. |
 | `tests/carrito/test_reset_pose.py` | Validar matemáticamente la corrección. |
 
-Además: `pose_dock.py` (`PoseDock`, `LocalizadorDock`), `gestor_reset.py` (odometría en el tiempo, tag fresco) y `nodos/nodo_reset_pose.py` (TF `map → odom` y servicio), con sus pruebas (`test_localizador_dock.py`, `test_gestor_reset.py`, `test_nodo_reset_pose.py`, `test_tag_emulado.py`, `test_camara_apriltag_node.py`, `tests/vision/test_marcos_imagen.py`) y `scripts/roscar_v01/pose_dock.py`.
+Además: `pose_dock.py` (`PoseDock`, `LocalizadorDock`), `gestor_reset.py` (odometría en el tiempo, tag fresco) y `nodos/nodo_reset_pose.py` (TF `map → odom` y servicio), con sus pruebas (`test_localizador_dock.py`, `test_gestor_reset.py`, `test_nodo_reset_pose.py`, `test_tag_emulado.py`, `test_camara_apriltag_node.py`, `tests/vision/test_marcos_imagen.py`) y `scripts/roscar/pose_dock.py`.
 
 ## Convenciones
 - Todo en el plano, con `T_A_B` = coordenadas de B expresadas en A (`geometria_dock.transformaciones`). Robot: x adelante, y a la izquierda, ángulo antihorario.
@@ -33,7 +33,7 @@ Hipótesis del modelo: el tag está vertical y el eje óptico no tiene alabeo; l
 Colocar el robot con exactitud sobre la marca del dock, medir el tag con la cámara calibrada y medir con regla dónde está el tag en el dock:
 ```bash
 python3 scripts/camara/medir_tag.py una --camara-yaml cam.yaml --tag-id 2 | \
-    python3 scripts/roscar_v01/pose_dock.py montaje --tag-en-dock 0.38,0,0 --robot-en-dock 0,0,0
+    python3 scripts/roscar/pose_dock.py montaje --tag-en-dock 0.38,0,0 --robot-en-dock 0,0,0
 ```
 Imprime el bloque para `marcos.yaml`. Absorbe juntos los errores del montaje y del tag, pero **hereda el error con que se colocó el robot** sobre la marca (1 cm de error de colocación = 1 cm de error en la pose). Repetir en varios docks y colocaciones, y comparar.
 

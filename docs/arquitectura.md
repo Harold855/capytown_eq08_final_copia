@@ -43,7 +43,7 @@ Entre máquinas solo hay MQTT, HTTP y SSH. ROS 2 vive dentro del Pi5. `twist_mux
 | `camara_apriltag` | Equipo (base del curso) | `vision/` (medición, calibración, corrector de distorsión) | Medición (`vision/medicion.py`, `scripts/camara/medir_tag.py`), calibración y corrección de distorsión **simuladas**. El nodo `nodos/camara_apriltag_node.py` está escrito (solo probado contra un sustituto de `rclpy`) |
 | `maquina_pit` | Equipo | `maquina_pit.py` + `mision.py` (usan `acople`, `CalibradorTramo`, `EjecutorMovimiento`, `planificador`) y `adaptador_ros.py` | Máquina **simulada de punta a punta**; el nodo, solo contra un sustituto de `rclpy` (ver `mision.md`) |
 | `puente_mqtt`, `vigilante_red`, `tablero_web`, `grabador` | Curso | `integracion/` solo describe la conexión y los tópicos | Sin verificar con un broker real |
-| `placa_micro_ros` | Yahboom | `scripts/roscar_v01/` la diagnostica (solo lectura) | Sin verificar en el robot |
+| `placa_micro_ros` | Yahboom | `scripts/roscar/` la diagnostica (solo lectura) | Sin verificar en el robot |
 
 ### Estación (Jetson)
 | Componente del curso | Dueño | Nuestra pieza | Estado |
@@ -171,4 +171,4 @@ El estimador necesita la pose medida **antes** de cualquier acople, y el comando
 - **Las protecciones del estimador y los placeholders del ejecutor son nuestros**, no del curso: deben revisarse con datos medidos.
 
 ## 9. Estado seguro
-La máquina de la misión publica ceros en `FALLA`, `FIN` y todos los estados quietos, y filtra todo `Twist` por `SalidaSegura` (ver `mision.md`). Ningún script de este repositorio mueve un robot por defecto. El diagnóstico del JetCobot es de solo lectura (una prueba lo exige) y `prueba_movimiento.py` solo calcula salvo `--ejecutar --zona-segura`. El ejecutor termina siempre con ceros. Aun así, **si el proceso muere nadie envía el cero**: la protección real es el *timeout* de `twist_mux` y un medio de corte físico (ver `scripts/roscar_v01/README.md`).
+La máquina de la misión publica ceros en `FALLA`, `FIN` y todos los estados quietos, y filtra todo `Twist` por `SalidaSegura` (ver `mision.md`). Ningún script de este repositorio mueve un robot por defecto. El diagnóstico del JetCobot es de solo lectura (una prueba lo exige) y `prueba_movimiento.py` solo calcula salvo `--ejecutar --zona-segura`. El ejecutor termina siempre con ceros. Aun así, **si el proceso muere nadie envía el cero**: la protección real es el *timeout* de `twist_mux` y un medio de corte físico (ver `scripts/roscar/README.md`).

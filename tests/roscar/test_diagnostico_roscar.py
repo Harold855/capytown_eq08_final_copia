@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[2]  # raíz del repositorio
-SCRIPT = RAIZ / 'scripts' / 'roscar_v01' / 'diagnostico_roscar.py'  # script del diagnóstico
+SCRIPT = RAIZ / 'scripts' / 'roscar' / 'diagnostico_roscar.py'  # script del diagnóstico
 sys.path.insert(0, str(SCRIPT.parent))
 import diagnostico_roscar as dr
 

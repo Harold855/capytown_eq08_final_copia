@@ -4,7 +4,7 @@ import math
 from pathlib import Path
 import sys
 import unittest
-sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'scripts'/'roscar_v01'))
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'scripts'/'roscar'))
 import random
 from matematica import DOCKS, wrap, planificar, compensar, actualizar_escala, giro_medido
 

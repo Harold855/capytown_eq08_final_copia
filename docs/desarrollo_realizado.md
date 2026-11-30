@@ -20,16 +20,16 @@ Otros documentos: arquitectura en [`arquitectura.md`](arquitectura.md), requisit
 |---|---|---|
 | Análisis y contexto | `docs/contexto_analisis.md`, README de entrada y `docs/referencia_del_reto.md` (el detalle del reto), división v1.3 como guía | Documentos |
 | Repositorio del docente | `vendor/granprix/` (89 archivos, sin modificar, commit `285c829`) | Verificado: 126 pruebas de `pc-race` y 24 de la herramienta AprilTag (familia `tag36h11`) pasan |
-| ROSCar: base de laboratorio | `scripts/roscar_v01/` (v0.1 entregada + registro, análisis, contrato y diagnóstico), `scripts/historicos/` (RC-0 y RC-1), procedimiento de laboratorio | Verificado en lo puro; el código que usa `rclpy` **sin verificar** |
+| ROSCar: base de laboratorio | `scripts/roscar/` (v0.1 entregada + registro, análisis, contrato y diagnóstico), `scripts/historicos/` (RC-0 y RC-1), procedimiento de laboratorio | Verificado en lo puro; el código que usa `rclpy` **sin verificar** |
 | ROSCar: planificador | `carrito/granprix_carrito/planificador.py`, `docks.py` | Verificado; equivale al `simulate()` del HTML a 1e-9 |
 | ROSCar: ejecutor de movimiento | `carrito/granprix_carrito/ejecutor.py` | Simulado (reloj falso y robot ideal) |
 | ROSCar: estimadores `cd` y `ca` | `carrito/granprix_carrito/calibracion.py` | Simulado |
-| ROSCar: cámara → dock y reset de pose | `carrito/granprix_carrito/transformacion_camara_dock.py`, `reset_pose.py`, `config/marcos.yaml`, `scripts/roscar_v01/pose_dock.py` | Simulado; **falta medir el montaje de la cámara** |
+| ROSCar: cámara → dock y reset de pose | `carrito/granprix_carrito/transformacion_camara_dock.py`, `reset_pose.py`, `config/marcos.yaml`, `scripts/roscar/pose_dock.py` | Simulado; **falta medir el montaje de la cámara** |
 | Configuración YAML | 6 archivos + cargador estricto `comun/yaml_estricto.py` | Verificado |
-| MQTT | `integracion/configuracion/mqtt.yaml`, `mqtt_config.py`, `scripts/roscar_v01/mensajes_contrato.py` | Verificado contra el contrato del docente; **sin broker real** |
-| Estación (JetCobot) | `estacion/` estrategia, roles, compensación, poses, brazo simulado; `scripts/jetcobot_v01/` | Simulado; **nunca contra un brazo** |
+| MQTT | `integracion/configuracion/mqtt.yaml`, `mqtt_config.py`, `scripts/roscar/mensajes_contrato.py` | Verificado contra el contrato del docente; **sin broker real** |
+| Estación (JetCobot) | `estacion/` estrategia, roles, compensación, poses, brazo simulado; `scripts/jetcobot/` | Simulado; **nunca contra un brazo** |
 | Visión sin robot | `vision/`, `simulacion/*sintetico.py`, calibración con regla y con damero, `medir_tag.py` | Simulado (cámara sintética); **nunca con la cámara real** |
-| ROSCar: acople fino y calibración por tramo | `carrito/granprix_carrito/acople.py`, `calibracion_tramo.py`, `config/acople.yaml`, `simulacion/robot_simulado.py`, `scripts/roscar_v01/prueba_acople.py`, `prueba_calibracion_adaptativa.py`, `analizar_acople.py` | Simulado; **el ensayo con el robot está preparado, sin ejecutar** |
+| ROSCar: acople fino y calibración por tramo | `carrito/granprix_carrito/acople.py`, `calibracion_tramo.py`, `config/acople.yaml`, `simulacion/robot_simulado.py`, `scripts/roscar/prueba_acople.py`, `prueba_calibracion_adaptativa.py`, `analizar_acople.py` | Simulado; **el ensayo con el robot está preparado, sin ejecutar** |
 | Pruebas | 930 propias en 8 carpetas | Verificado |
 | Entorno | `scripts/preparar_entorno.sh`, `requirements-*.txt` | Verificado en Linux, Python 3.13 |
 
@@ -82,8 +82,8 @@ integracion/                   configuración MQTT (mqtt.yaml + lector)
 vision/                        herramienta AprilTag del docente, calibración de cámara (regla y damero)
 simulacion/                    modelo del simulador del HTML, barridos, imágenes sintéticas
 scripts/
-  roscar_v01/                  inicio del ROSCar: preflight, diagnóstico, prueba de movimiento, registro, análisis
-  jetcobot_v01/                diagnóstico (solo lectura) y cronómetro del JetCobot
+  roscar/                  inicio del ROSCar: preflight, diagnóstico, prueba de movimiento, registro, análisis
+  jetcobot/                diagnóstico (solo lectura) y cronómetro del JetCobot
   camara/                      calibrar_focal.py (regla), calibrar_damero.py y medir_tag.py
   historicos/                  copias de RC-0 y RC-1 (referencia, sin modificar)
   preparar_entorno.sh, ejecutar_pruebas.sh
@@ -99,11 +99,11 @@ requirements-dev.txt, requirements-vision.txt
 - El README y el análisis se alinearon con el repositorio del docente (`9a2ecdb`) porque este "manda" sobre el HTML (el docente lo indicó). La división del equipo v1.3 se adoptó como guía.
 - `vendor/granprix/` es una copia fija (no un submódulo): ver `vendor/README.md`.
 
-### 4.2 ROSCar: base de laboratorio (`scripts/roscar_v01/`, `scripts/historicos/`)
-- v0.1 del equipo (`matematica.py`, `preflight.sh`, `prueba_movimiento.py`) más: `registrar_medicion.py` (valida filas de `mediciones_fisicas.csv`, rechaza centímetros donde van metros), `analizar_movimientos.py`, `mensajes_contrato.py` y `diagnostico_roscar.py`.
+### 4.2 ROSCar: base de laboratorio (`scripts/roscar/`, `scripts/historicos/`)
+- v0.1 del equipo (`matematica.py`, `preflight.sh`, `prueba_movimiento.py`) más: `registrar_medicion.py` (valida filas de `mediciones_fisicas_roscar.csv`, rechaza centímetros donde van metros), `analizar_movimientos.py`, `mensajes_contrato.py` y `diagnostico_roscar.py`.
 - `diagnostico_roscar.py` es de **solo lectura** y da veredicto OK/AVISO/FALLA: entorno ROS, un solo `/odom_corrector`, `/cmd_vel`, frecuencia de `/odom`, batería, qué calibración está activa (si es la de RC-1, la de otro grupo o la equivocada), cámara, disco y hora. Probado con `--simular ok|mal`; la parte que consulta ROS (`recolectar`) **no se ha ejecutado**.
 - `scripts/historicos/rc0` y `rc1` son copias sin modificar de lo que se usó en RC-0 y RC-1. Se excluyó el `wheel_params.yaml` de RC-0 (era de otro robot) y se conservó `scripts/historicos/rc1/wheel_params_g8.yaml`. No se aplican parámetros históricos a robots distintos.
-- `docs/procedimiento_laboratorio_roscar.md` y `docs/material_docente_rc1.md` documentan cómo se corrió en RC-0/RC-1.
+- `docs/procedimiento_pruebas_roscar.md` y `docs/material_compartido_rc1.md` documentan cómo se corrió en RC-0/RC-1.
 
 ### 4.3 ROSCar: planificador (`carrito/granprix_carrito/planificador.py`, `docks.py`)
 - Los cuatro docks del reto: D1 (0.40, 0.40, −90°), D2 (2.40, 0.40, 0°), D3 (2.40, 2.40, +90°), D4 (0.40, 2.40, 180°).
@@ -131,7 +131,7 @@ requirements-dev.txt, requirements-vision.txt
 - `pose_dock.py` (`LocalizadorDock`, `PoseDock`) es la interfaz que consumirá el pit: la pose del ROSCar respecto al dock desde el tag (para acoplar y para la `solicitud`) o desde la odometría con el último reset (cuando el tag no se ve), con su error frente a 4 cm y 6° y el formato del contrato.
 - `gestor_reset.py` y `nodos/nodo_reset_pose.py`: el adaptador ROS 2 del reset (TF `map → odom`, servicio `Trigger`, odometría interpolada en el instante de la medición para sortear su retardo). La lógica es Python puro y está probada; el nodo se probó **solo contra un sustituto de `rclpy`**, nunca con ROS.
 - `nodos/tag_emulado.py` emula el AprilTag a partir de `/sim/pose` del simulador RC-1 (que no dibuja tags), con visibilidad y ruido; `nodos/camara_apriltag_node.py` integra la medición con ROS 2 (imagen → `/tag/pose`, sin `cv_bridge`). Ambos, como el nodo del reset, se probaron **solo contra un sustituto de `rclpy`**. El marco base por defecto es `base_footprint` (el de RC-1 y del simulador).
-- `scripts/roscar_v01/pose_dock.py convertir | montaje` lo expone por línea de comandos sobre la salida de `medir_tag.py`.
+- `scripts/roscar/pose_dock.py convertir | montaje` lo expone por línea de comandos sobre la salida de `medir_tag.py`.
 - **Simulado:** escena física 3D independiente (2 mm y 0.2° en la zona de acople) y del píxel a la pose (p95 0.35 cm y 0.44°, con el montaje conocido). Los errores del montaje pasan 1 a 1 a la pose.
 - **Falta medir** el montaje de la cámara y la posición del tag en el dock (`marcos.yaml` falla mientras haya `null`), y el publicador ROS 2 del TF. Detalle: [`marcos_y_reset_pose.md`](marcos_y_reset_pose.md).
 
@@ -178,12 +178,12 @@ Seis archivos, cada uno con su lector validado, más un cargador estricto compar
 
 Reglas que el cargador hace cumplir: una configuración **no puede aflojar el reto** (0.20 m/s y 0.8 rad/s, 4 cm y 6°, 10 s, 5 Hz); claves desconocidas, faltantes o duplicadas son error (PyYAML por sí solo acepta duplicados y gana la última); tipos exactos; ningún secreto en el archivo (la contraseña MQTT va en `GRANPRIX_MQTT_CLAVE`). No se crearon `dock_frames.yaml`, `camara.yaml` (semilla), `almacenes.yaml` ni `manipulacion.yaml`: no hay datos reales ni el docente publicó el esquema.
 
-### 4.7 MQTT (`integracion/`, `scripts/roscar_v01/mensajes_contrato.py`)
+### 4.7 MQTT (`integracion/`, `scripts/roscar/mensajes_contrato.py`)
 - `mqtt.yaml` (broker `192.168.50.10:1883`, equipo 8, diez tópicos con QoS y retenido) se compara en pruebas con el módulo de tópicos y la tabla del documento del docente: si el contrato cambia, falla una prueba.
 - `mensajes_contrato.py` construye los mensajes del carrito (unidades internas SI; `dth` en grados en el contrato) y se prueba contra los modelos `pydantic` del docente.
 - **Sin verificar:** ejecución contra un Mosquitto real. El usuario `carrito08` es una deducción del patrón `carritoNN`.
 
-### 4.8 Estación / JetCobot (`estacion/`, `scripts/jetcobot_v01/`)
+### 4.8 Estación / JetCobot (`estacion/`, `scripts/jetcobot/`)
 - Estrategia de cambio por rol (E1 carga A, E2 retira A y coloca B, E3 retira B y coloca C, E4 retira C), con compensación de la cuna, poses enseñadas en el laboratorio y brazo simulado. **Falla cerrada:** sin poses devuelve `NO_CONFIGURADO` y no llama al brazo; valida pieza, tolerancia, alcance y bandeja antes de mover; un fallo detiene la secuencia.
 - `diagnostico_jetcobot.py` (solo lectura; una prueba comprueba que el archivo no contiene órdenes de movimiento, pinza ni apagado) y `cronometro_ciclo.py` (cronómetro manual por fases).
 - **Supuestos:** la firma del puerto `BrazoJetCobot`, el marco del dock, el significado de `pieza_dejo`. Ver `estacion/README.md`.
@@ -206,7 +206,7 @@ Reglas que el cargador hace cumplir: una configuración **no puede aflojar el re
 |---|---|---|
 | 1 | α = 0.35 da el menor error de llegada (2.6 cm, 83 % de llegadas válidas) con un robot simulado que gira +9 % y avanza +1 %. α = 0.10 tarda 17 pits en estabilizar `ca` y una carrera tiene 16 | `simulacion/barrido_alpha.py`; simulado |
 | 2 | Con α = 0.35, `ca` tarda unos 5 pits en estabilizarse (más de una vuelta): conviene **sembrar las escalas con valores caracterizados** en vez de arrancar con 1.0 | mismo barrido; simulado |
-| 3 | El estimador debe recibir lo **enviado**, no lo nominal: con lo nominal converge a ≈ la raíz de la escala real (1.044 en vez de 1.09) | prueba en `tests/roscar_v01`; verificado |
+| 3 | El estimador debe recibir lo **enviado**, no lo nominal: con lo nominal converge a ≈ la raíz de la escala real (1.044 en vez de 1.09) | prueba en `tests/roscar`; verificado |
 | 4 | Con rampa de aceleración, estimar con el comando nominal sesga `cd` cerca de 1 %; con `comando_efectivo` no | `tests/carrito/test_calibracion.py`; simulado |
 | 5 | La distancia `z` del tag es la magnitud frágil: un campo de visión supuesto con 6 % de error da **2 cm** de error; con 60° real y 70° supuestos, **4.9 cm** (más que la tolerancia de 4 cm). Un tag impreso con 3–5 % de error en tamaño suma 1–1.4 cm | `docs/apriltag_sin_robot.md`; simulado |
 | 6 | El error angular del tag (`dth`) es peor con el tag **de frente**: p95 de 1.0–1.7° con 640×480 y máximo de hasta 3.7° con 320×240 (tolerancia 6°) | `simulacion/barrido_apriltag.py`; simulado |
@@ -246,11 +246,11 @@ bash scripts/ejecutar_pruebas.sh                   # "TODO OK" si pasan
 
 | Carpeta | Pruebas | Cubre |
 |---|---|---|
-| `tests/roscar_v01` | 70 | v0.1, registro, análisis, diagnóstico con `--simular`, conversión cámara → dock y scripts del acople (el modo `ensayo` con `rclpy` sustituto) |
+| `tests/roscar` | 70 | v0.1, registro, análisis, diagnóstico con `--simular`, conversión cámara → dock y scripts del acople (el modo `ensayo` con `rclpy` sustituto) |
 | `tests/integracion` | 20 | mensajes y `mqtt.yaml` contra el contrato del docente (necesita `pydantic`) |
 | `tests/geometria_dock` | 6 | transformaciones 2D |
 | `tests/estacion` | 38 | estrategia, compensación, poses, configuración |
-| `tests/jetcobot_v01` | 11 | diagnóstico y cronómetro |
+| `tests/jetcobot` | 11 | diagnóstico y cronómetro |
 | `tests/carrito` | 551 | docks, planificador, equivalencia con el HTML, ejecutor, estimadores, configuración, cámara → dock, reset, nodos con `rclpy` sustituto, acople, calibración por tramo, máquina de la misión y su adaptador |
 | `tests/evidencia` | 67 | registro experimental y verificador de evidencia (MP4, rosbag2, CSV, cobertura) |
 | `tests/comun` | 15 | cargador YAML estricto |

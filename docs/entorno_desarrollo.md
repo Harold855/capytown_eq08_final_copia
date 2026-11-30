@@ -6,7 +6,7 @@ Qué hay que tener en cada máquina y qué está **verificado**. Lo no verificad
 |---|---|---|
 | PC / laptop (Linux, macOS, WSL2 o Windows) | Python 3.10+, `.venv`, pruebas de software, Race Control del docente | **Verificado** (Linux, Python 3.13) |
 | WSL2 con Ubuntu 22.04 | ROS 2 Humble y el simulador de RC-1 | Sin verificar aquí; procedimiento de RC-1 |
-| Pi5 del ROSCar (contenedor `ros2_dev`) | ROS 2 Humble, `rclpy`, nuestros scripts | Sin verificar; ver `docs/procedimiento_laboratorio_roscar.md` |
+| Pi5 del ROSCar (contenedor `ros2_dev`) | ROS 2 Humble, `rclpy`, nuestros scripts | Sin verificar; ver `docs/procedimiento_pruebas_roscar.md` |
 | Jetson de la estación | Python de la imagen, `pymycobot` | Sin verificar; el código está escrito para Python 3.8+ |
 
 ## 1. PC: entorno de pruebas (sin robots ni red)
@@ -32,7 +32,7 @@ python vendor/granprix/pc-race/simulador_carritos.py --host localhost --carritos
 Verificado: las 126 pruebas de `pc-race` pasan. **No verificado:** la ejecución contra un Mosquitto real (no había broker en el entorno donde se preparó). La instalación editable deja `pc_race.egg-info` dentro de `vendor/`; está ignorada por Git y no modifica archivos versionados.
 
 ## 3. WSL2 + ROS 2 Humble + simulador (para ensayar scripts de ROS)
-Seguir `instalar_en_wsl.sh` y `SIMULACION.md` del repositorio de RC-1 (rama `claude/sleepy-knuth-kc6wex` o el zip del docente). Luego, `docs/material_docente_rc1.md` sección 3. Copiar este repositorio **dentro** de Ubuntu (`~/`), no trabajar desde `/mnt/c`.
+Seguir `instalar_en_wsl.sh` y `SIMULACION.md` del repositorio de RC-1 (rama `claude/sleepy-knuth-kc6wex` o el zip del docente). Luego, `docs/material_compartido_rc1.md` sección 3. Copiar este repositorio **dentro** de Ubuntu (`~/`), no trabajar desde `/mnt/c`.
 
 ## 4. Pi5 y Jetson
 - Pi5: ROS 2 vive en el contenedor `ros2_dev` (`docker exec -it ros2_dev bash`). Llevar el repositorio con `scp` y `docker cp`.

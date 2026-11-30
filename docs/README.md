@@ -23,9 +23,9 @@ Qué hay y cuándo leerlo. Los documentos están agrupados por lo que se necesit
 | Documento | Qué contiene |
 |---|---|
 | [`guion_laboratorio.md`](guion_laboratorio.md) | **Guion del día con el ROSCar**: escalera de 10 pasos con comandos, criterios, pruebas con la estación falsa y tabla de valores a medir |
-| [`procedimiento_laboratorio_roscar.md`](procedimiento_laboratorio_roscar.md) | Cómo se trabajó en RC-0 y RC-1 (VNC, contenedor, scripts) |
-| [`material_docente_rc1.md`](material_docente_rc1.md) | Material del docente de RC-1 y ensayo de los scripts en su simulador |
-| [`../scripts/roscar_v01/README.md`](../scripts/roscar_v01/README.md) | Preflight, diagnóstico, prueba de movimiento, registro y análisis de mediciones |
+| [`procedimiento_pruebas_roscar.md`](procedimiento_pruebas_roscar.md) | Cómo se trabajó en RC-0 y RC-1 (VNC, contenedor, scripts) |
+| [`material_compartido_rc1.md`](material_compartido_rc1.md) | Material del docente de RC-1 y ensayo de los scripts en su simulador |
+| [`../scripts/roscar/README.md`](../scripts/roscar/README.md) | Preflight, diagnóstico, prueba de movimiento, registro y análisis de mediciones |
 | [`../carrito/README.md`](../carrito/README.md) | Planificador, ejecutor, estimadores y acople: API, supuestos y verificación |
 | [`bitacora_laboratorio.md`](bitacora_laboratorio.md) | Plantilla de la bitácora por sesión |
 
@@ -44,7 +44,7 @@ Qué hay y cuándo leerlo. Los documentos están agrupados por lo que se necesit
 ## Para el día de laboratorio con el JetCobot
 | Documento | Qué contiene |
 |---|---|
-| [`../scripts/jetcobot_v01/README.md`](../scripts/jetcobot_v01/README.md) | Diagnóstico de solo lectura y cronómetro del ciclo |
+| [`../scripts/jetcobot/README.md`](../scripts/jetcobot/README.md) | Diagnóstico de solo lectura y cronómetro del ciclo |
 | [`../estacion/README.md`](../estacion/README.md) | Estrategia de cambio, supuestos, hallazgo de tiempo y cómo enseñar las poses |
 
 ## Referencias externas

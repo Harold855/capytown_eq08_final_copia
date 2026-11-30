@@ -148,4 +148,4 @@ parada = calibrador.cerrar_parada(estacion, res, post=pose_tras_el_intercambio, 
 5. **Reversa:** `planificar_acople` no la usa por defecto (el carrito no detecta obstáculos hacia atrás). `acople.acoplar` la permite hasta 10 cm (`reversa_max_m` en `acople.yaml`; 0 la desactiva) y el ejecutor solo la admite con `Config(permitir_reversa=True)`.
 6. **Por debajo de 1 cm** `planificar_acople` no avanza, solo corrige el rumbo; los giros menores de 0.5° se omiten (`acople.yaml` usa 1 cm y 1°).
 7. **No modela** aceleración, frenado, retardo de `/odom`, ni qué pasa si el tag deja de verse durante el acople.
-8. `scripts/roscar_v01/matematica.py` (v0.1) queda como referencia histórica; este módulo lo sustituye.
+8. `scripts/roscar/matematica.py` (v0.1) queda como referencia histórica; este módulo lo sustituye.

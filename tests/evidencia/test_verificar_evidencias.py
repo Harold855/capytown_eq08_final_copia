@@ -177,7 +177,7 @@ class TestVerificar(Base):
         esperado = {'bag_vacio': 'sin mensajes de odometria', 'bag_sin_metadata': 'sin metadata.yaml', 'imu_ausente': 'sin mensajes de imu',
                     'video_truncado': 'cortado', 'video_sin_moov': 'moov', 'video_pequeno': '160x120', 'sin_video_vuelta3': 'video vuelta 3',
                     'csv_sin_filas': 'solo tiene el encabezado', 'sin_csv_vuelta2': 'eventos del pit vuelta 2',
-                    'sin_bag_vuelta4': 'bag vuelta 4'}
+                    'sin_bag_vuelta4': 'bag vuelta 4', 'pit_sin_reset': 'secuencia de pit incompleta'}
         for defecto, texto in esperado.items():
             with self.subTest(defecto):
                 with tempfile.TemporaryDirectory() as d:
@@ -185,6 +185,54 @@ class TestVerificar(Base):
                     inf = ve.verificar(d, SPEC)
                     self.assertFalse(inf.ok)
                     self.assertIn(texto, textos(inf))
+
+    def csv_de_mision(self, d, reset):
+        from simulacion.mision_simulada import Mundo
+        m = Mundo(escalas_ini=(1.01, 1.09), reset=reset)
+        m.correr()
+        af.carpeta_simulada(d)
+        for n in (1, 2, 3, 4):
+            os.remove(os.path.join(d, 'csv', f'lap{n:02d}_pits.csv'))
+        ruta = os.path.join(d, 'csv', 'pits_tanda.csv')
+        m.mision.exportar_pits(ruta)
+        return ruta
+
+    def test_una_entrega_exitosa_sin_reset_queda_como_secuencia_de_pit_incompleta(self):
+        for reset, motivo in (('aplicado', None), ('rechazado', 'reset rechazado'), ('no_disponible', 'reset no_disponible')):
+            with self.subTest(reset), tempfile.TemporaryDirectory() as d:
+                self.csv_de_mision(d, reset)
+                inf = ve.verificar(d, SPEC)
+                if motivo is None:
+                    self.assertTrue(inf.ok, textos(inf))
+                    self.assertNotIn('secuencia de pit incompleta', textos(inf))
+                else:
+                    self.assertFalse(inf.ok)
+                    t = textos(inf)
+                    self.assertIn('secuencia de pit incompleta', t)
+                    self.assertIn(motivo, t)
+                    self.assertTrue(all(f'vuelta {v} E{e}' in t for v in (1, 2, 3, 4) for e in (1, 2, 3, 4)))      # las 16 paradas
+
+    def test_secuencia_completa_que_miente_se_detecta(self):
+        with tempfile.TemporaryDirectory() as d:
+            ruta = self.csv_de_mision(d, 'no_disponible')
+            Path(ruta).write_text(Path(ruta).read_text().replace('False', 'True'))
+            self.assertIn('secuencia_completa no concuerda', textos(ve.verificar(d, SPEC)))
+
+    def test_un_csv_sin_las_columnas_nuevas_no_se_cuestiona(self):
+        af.carpeta_simulada(self.dir)
+        self.assertTrue(self.verificar().ok)
+        Path(self.ruta('csv', 'lap01_pits.csv')).write_text('vuelta,estacion,t_pit_s\n' + ''.join(f'1,{e},7.0\n' for e in (1, 2, 3, 4)))
+        self.assertTrue(self.verificar().ok)
+
+    def test_un_pit_fallido_no_se_reporta_como_secuencia_incompleta_por_este_motivo(self):
+        af.carpeta_simulada(self.dir)
+        p = Path(self.ruta('csv', 'lap01_pits.csv'))
+        lineas = p.read_text().splitlines()
+        cab = lineas[0].split(',')
+        fila = lineas[1].split(',')
+        fila[cab.index('intercambio')], fila[cab.index('reset')], fila[cab.index('secuencia_completa')] = 'falla_manipulacion', '', 'False'
+        p.write_text('\n'.join([lineas[0], ','.join(fila), *lineas[2:]]) + '\n')
+        self.assertNotIn('secuencia de pit incompleta', textos(self.verificar()))
 
     def test_bag_cuyo_metadata_miente_es_aviso_pero_el_bag_vacio_es_falla(self):
         af.carpeta_simulada(self.dir, defectos=('bag_metadata_miente',))

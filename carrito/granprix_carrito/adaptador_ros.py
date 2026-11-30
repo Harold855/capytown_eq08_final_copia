@@ -15,9 +15,11 @@ sys.path.insert(0, str(RAIZ / 'scripts' / 'roscar_v01'))    # mensajes_contrato.
 from carrito.granprix_carrito.gestor_reset import dth_de_cuaternion, yaw_de_cuaternion  # noqa: E402
 
 DOCK_CADA_S = 1.0
+PERFILES = ('fisico', 'simulado')
+CMD_SIMULADO = '/cmd_vel'          # el simulador del docente (RC-1) escucha aquí; el robot real NO tiene valor por defecto
 PARAMETROS = {
     'carrito_dir': str(RAIZ / 'carrito' / 'config'), 'robot': 'eq08-roscar', 'marcos_yaml': '', 'mision_yaml': '', 'acople_yaml': '',
-    'odom_topic': '/odom', 'tag_topic': '/tag/pose', 'cmd_topic': '/cmd_vel', 'reset_service': '/reset_pose/aplicar',
+    'perfil': 'fisico', 'odom_topic': '/odom', 'tag_topic': '/tag/pose', 'cmd_topic': '', 'reset_service': '/reset_pose/aplicar',
     'turno_topic': '/granprix/turno', 'bandera_topic': '/granprix/bandera', 'enlace_topic': '/granprix/enlace',
     'estacion_topic': '/granprix/estacion_estado', 'resultado_topic': '/granprix/resultado',
     'solicitud_topic': '/granprix/solicitud', 'evento_topic': '/granprix/evento', 'vuelta_topic': '/granprix/vuelta',
@@ -34,6 +36,22 @@ def leer_json(texto):
     except (TypeError, ValueError):
         return None
     return d if isinstance(d, dict) else None
+
+
+def resolver_cmd_topic(p):
+    """Tópico del mando. Perfil físico: debe darse explícito (la entrada de twist_mux asignada al equipo) o el nodo no arranca.
+    Perfil simulado: por defecto el del simulador. Nunca se asume `/cmd_vel` en el robot real."""
+    if p['perfil'] not in PERFILES:
+        raise ValueError(f"perfil debe ser uno de {PERFILES}, no {p['perfil']!r}")
+    cmd = p['cmd_topic'].strip() if isinstance(p['cmd_topic'], str) else ''
+    if not cmd and p['perfil'] == 'simulado':
+        cmd = CMD_SIMULADO
+    if not cmd:
+        raise ValueError('perfil físico: falta el parámetro cmd_topic (la entrada de twist_mux asignada al equipo; no se asume /cmd_vel). '
+                         'Para probar sin robot use perfil:=simulado')
+    if not cmd.startswith('/') or ' ' in cmd:
+        raise ValueError(f'cmd_topic {cmd!r} no es un nombre de tópico absoluto (empieza con /)')
+    return cmd
 
 
 def _clase_nodo():
@@ -61,7 +79,10 @@ def _clase_nodo():
             p = {nombre: self.get_parameter(nombre).value for nombre in PARAMETROS}
             if not p['marcos_yaml']:
                 raise ValueError('falta el parámetro marcos_yaml (carrito/config/marcos.yaml con el montaje medido)')
+            p['cmd_topic'] = resolver_cmd_topic(p)
             self.p = p
+            if p['perfil'] == 'fisico' and p['cmd_topic'] == '/cmd_vel':
+                self.get_logger().warning('perfil físico publicando en /cmd_vel: confirme que es la entrada de twist_mux de este equipo y no su salida')
             mov, estimador = cargar_carrito(p['carrito_dir'], p['robot'])
             cfg_mision = cargar_mision(p['mision_yaml'] or None)
             cfg_acople = cargar_acople(p['acople_yaml'] or None, mov)
@@ -182,7 +203,9 @@ def _clase_nodo():
         def _on_resultado(self, msg):
             n, d = self._campo(msg, 'estacion', int)
             if n is not None and d.get('equipo') == self.equipo and isinstance(d.get('ok'), bool):
-                self.fsm.recibir_resultado(n, d['ok'], d.get('pieza_dejo'), d['motivo'] if isinstance(d.get('motivo'), str) else None)
+                tc = d.get('t_cambio')
+                self.fsm.recibir_resultado(n, d['ok'], d.get('pieza_dejo'), d['motivo'] if isinstance(d.get('motivo'), str) else None,
+                                           tc if isinstance(tc, (int, float)) and not isinstance(tc, bool) else None)
 
         # ---------------- Servicios y ciclo
         def _srv_reiniciar(self, peticion, respuesta):

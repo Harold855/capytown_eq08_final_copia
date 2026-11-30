@@ -26,7 +26,7 @@ sys.path.insert(0, str(RAIZ))
 from carrito.granprix_carrito.mision import ConfigMision, cargar_mision  # noqa: E402
 from carrito.granprix_carrito.planificador import TOL_ANG_DEG, TOL_POS_M  # noqa: E402
 
-MODOS = ('ok', 'rechazar', 'no_responder', 'pieza_mala', 'offline')
+MODOS = ('ok', 'rechazar', 'no_responder', 'pieza_mala', 'falla_manipulacion', 'offline')
 HOLGURA_S = 0.05                                                              # medio periodo del temporizador (10 Hz): evita que el redondeo alargue el reenvío
 INTERVALO = {'enlace': 0.5, 'turno': 1.0, 'bandera': 1.0, 'estado': 1.0}      # reenvío periódico, como un tópico retenido
 PARAMETROS = {
@@ -120,7 +120,7 @@ class EntornoFalso:
         self.enlace_ok, self.enlace_mudo = bool(ok), bool(mudo)
 
     def fallar_proximo(self, modo='rechazar'):
-        if modo not in ('rechazar', 'no_responder', 'pieza_mala'):
+        if modo not in ('rechazar', 'no_responder', 'pieza_mala', 'falla_manipulacion'):
             raise ValueError('modo no válido para una sola vez')
         self._proximo = modo
 
@@ -142,13 +142,14 @@ class EntornoFalso:
         equipo, dx, dy, dth, pieza = v
         n['solicitudes'] += 1
         modo, self._proximo = self._proximo or (self.cfg.modo if self.cfg.estacion_modo in (None, estacion) else 'ok'), None
-        ok, deja, motivo = self._decidir(modo, estacion, equipo, dx, dy, dth, pieza)
+        acepta, ok, deja, motivo = self._decidir(modo, estacion, equipo, dx, dy, dth, pieza)
         self.ultima_solicitud = {'estacion': estacion, 'equipo': equipo, 'dx': dx, 'dy': dy, 'dth': dth, 'pieza_trae': pieza, 'modo': modo,
                                  'ok': ok, 'motivo': motivo, 'estado_al_recibir': self.estados[estacion]}
         t = self._reloj()
-        if ok:                                            # se acepta: la estación pasa a CAMBIANDO
+        if acepta:                                        # se acepta: la estación pasa a CAMBIANDO (y el brazo puede moverse)
+            dur = self.cfg.t_cambio_s * (1.0 if ok else 0.5)          # una falla llega a mitad del cambio: el brazo ya retiró la pieza
             self.estados[estacion] = 'CAMBIANDO'
-            self._pend[estacion] = {'t_fin': t + self.cfg.t_cambio_s, 'fase': 'cambiando', 'ok': True, 'deja': deja, 'motivo': None,
+            self._pend[estacion] = {'t_fin': t + dur, 'dur': dur, 'fase': 'cambiando', 'ok': ok, 'deja': deja, 'motivo': motivo,
                                     'equipo': equipo, 'responde': modo != 'no_responder'}
         else:                                             # se rechaza de inmediato; la estación no cambia de estado
             self._pend[estacion] = {'t_fin': t + self.cfg.t_rechazo_s, 'fase': 'rechazando', 'ok': False, 'deja': None, 'motivo': motivo,
@@ -160,24 +161,27 @@ class EntornoFalso:
         return m
 
     def _decidir(self, modo, estacion, equipo, dx, dy, dth, pieza):
-        """Mismo orden que el supervisor: estado, turno, pose, bandera (y la pieza, que valida la estrategia)."""
+        """Devuelve (acepta, ok, pieza_que_deja, motivo). Las 4 validaciones del supervisor, en su orden (estado, equipo, pose, bandera),
+        RECHAZAN antes de mover el brazo. La pieza la valida la estrategia: se acepta, el brazo se mueve y recién entonces falla."""
         c = self.cfg
         if modo == 'rechazar':
-            return False, None, 'RECHAZO_FORZADO'
+            return False, False, None, 'RECHAZO_FORZADO'
         if self.estados[estacion] != 'ESPERANDO':
-            return False, None, 'NO_ESPERANDO'
+            return False, False, None, 'NO_ESPERANDO'
         if equipo != (c.turno_equipo if c.turno_equipo is not None else c.equipo):
-            return False, None, 'SIN_TURNO'
+            return False, False, None, 'SIN_TURNO'
         if math.hypot(dx, dy) > c.tol_pos_m + 1e-9 or abs(dth) > c.tol_ang_deg + 1e-9:
-            return False, None, 'FUERA_DE_TOLERANCIA'
+            return False, False, None, 'FUERA_DE_TOLERANCIA'
         if self.bandera_actual == 'roja':
-            return False, None, 'BANDERA_ROJA'
+            return False, False, None, 'BANDERA_ROJA'
         _, trae, deja = next(p for p in c.piezas if p[0] == estacion)
-        if pieza != trae:
-            return False, None, 'PIEZA_INESPERADA'
         if modo == 'no_responder':
-            return True, None, None
-        return True, ('Z' if modo == 'pieza_mala' else deja), None
+            return True, True, None, None
+        if modo == 'falla_manipulacion':
+            return True, False, None, 'FALLA_MANIPULACION'
+        if pieza != trae:
+            return True, False, None, 'PIEZA_INESPERADA'
+        return True, True, ('Z' if modo == 'pieza_mala' else deja), None
 
     def evento(self, msg):
         if isinstance(msg, dict) and msg.get('tipo') in ('pit_ok', 'reintento'):
@@ -216,7 +220,7 @@ class EntornoFalso:
                 continue
             if ex['fase'] == 'cambiando' and t >= ex['t_fin'] and ex['responde']:
                 resultado = ('resultado', {**self._base(), 'estacion': n, 'equipo': ex['equipo'], 'ok': ex['ok'], 'pieza_dejo': ex['deja'],
-                                           't_cambio': self.cfg.t_cambio_s, 'motivo': ex['motivo']})
+                                           't_cambio': ex['dur'], 'motivo': ex['motivo']})
                 self.estados[n] = 'LISTA'
                 self._ult.pop(f'estado{n}', None)
                 nuevo = self._estado_msg(n)

@@ -16,6 +16,7 @@ carrito/granprix_carrito/
 ├── registro_experimental.py                evidencias de las pruebas de laboratorio
 └── tablero_extension/metricas.py           indicadores para el tablero
 carrito/nodos/                              nodo_reset_pose, camara_apriltag_node, tag_emulado, estacion_falsa (rclpy)
+carrito/arranque.py                         arranque repetible (python3 -m carrito.arranque pc|robot): cámara o tag emulado, reset y misión
 carrito/config/                             movimiento, calibracion, marcos, marcos_sim, acople, mision (.yaml)
 evidencia/                                  verificar_evidencias.py, evidencia.yaml, archivos_falsos.py
 tablero/                                    panel.html/js/css y datos_simulados.py (prototipo)

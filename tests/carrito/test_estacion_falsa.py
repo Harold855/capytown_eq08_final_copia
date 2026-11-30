@@ -290,6 +290,37 @@ class TestModosDeFalla(unittest.TestCase):
         (res,) = de(correr(e, r, 1.0), 'resultado')
         self.assertEqual((res['ok'], res['pieza_dejo']), (True, 'Z'))
 
+    def test_falla_manipulacion_acepta_se_mueve_y_falla_a_mitad_del_cambio(self):
+        e, r = listo(modo='falla_manipulacion', estacion_modo=2, t_cambio_s=4.0)
+        e.solicitud(2, sol(2))
+        self.assertEqual(e.estados[2], 'CAMBIANDO')                            # aceptó: el brazo ya puede moverse
+        s = correr(e, r, 1.5)
+        self.assertEqual(de(s, 'resultado'), [])
+        s = correr(e, r, 1.0)
+        (res,) = de(s, 'resultado')
+        self.assertEqual((res['ok'], res['pieza_dejo'], res['motivo'], res['t_cambio']), (False, None, 'FALLA_MANIPULACION', 2.0))
+        self.assertEqual(e.estados[2], 'LISTA')
+        correr(e, r, 2.0)
+        self.assertEqual(e.estados[2], 'ESPERANDO')                            # y vuelve a recibir: el carro no debe aprovecharlo
+        self.assertEqual(e.n['rechazos'], 0)                                   # no fue un rechazo
+
+    def test_la_pieza_equivocada_la_descubre_la_estrategia_despues_de_aceptar(self):
+        e, r = listo(t_cambio_s=2.0)
+        e.solicitud(2, sol(2, pieza='C'))
+        self.assertEqual(e.estados[2], 'CAMBIANDO')
+        (res,) = de(correr(e, r, 1.5), 'resultado')
+        self.assertEqual((res['ok'], res['motivo'], res['t_cambio']), (False, 'PIEZA_INESPERADA', 1.0))
+
+    def test_las_cuatro_validaciones_rechazan_antes_de_mover_el_brazo(self):
+        for kw, bandera in ((dict(equipo=7), 'verde'), (dict(dx=0.1), 'verde'), (dict(dth=9.0), 'verde'), (dict(), 'roja')):
+            e, r = listo(t_cambio_s=2.0)
+            e.bandera(bandera)
+            e.solicitud(1, sol(1, **kw))
+            s = correr(e, r, 0.5)
+            (res,) = de(s, 'resultado')
+            self.assertEqual((res['ok'], res['t_cambio']), (False, None), msg=kw)
+            self.assertNotIn('CAMBIANDO', {m['estado'] for m in de(s, 'estacion_estado')}, msg=kw)
+
     def test_offline_publica_offline_e_ignora_solicitudes(self):
         e, r = entorno(modo='offline', estacion_modo=3)
         s = correr(e, r, 2.0)
@@ -352,7 +383,7 @@ class Puente:
             elif canal == 'estacion_estado':
                 f.recibir_estacion(c['estacion'], c['estado'])
             elif canal == 'resultado' and c['equipo'] == self.m.cfg_mision.equipo:
-                f.recibir_resultado(c['estacion'], c['ok'], c['pieza_dejo'], c.get('motivo'))
+                f.recibir_resultado(c['estacion'], c['ok'], c['pieza_dejo'], c.get('motivo'), c.get('t_cambio'))
 
 
 def mundo(iniciar=True, **kw):
@@ -415,6 +446,7 @@ class TestConLaMaquinaDeLaMision(unittest.TestCase):
 
     def test_modos_de_falla_y_la_respuesta_segura_del_carro(self):
         casos = {'rechazar': ('RESULTADO_NO_OK', dict(modo='rechazar', estacion_modo=2)),
+                 'falla_manipulacion': ('FALLA_EN_MANIPULACION', dict(modo='falla_manipulacion', estacion_modo=2)),
                  'no_responder': ('TIMEOUT_ESPERANDO_RESULTADO', dict(modo='no_responder', estacion_modo=2)),
                  'offline': ('ESTACION_OFFLINE', dict(modo='offline', estacion_modo=3)),
                  'otro_equipo': ('RESULTADO_NO_OK', dict(turno_equipo=5))}
@@ -437,11 +469,27 @@ class TestConLaMaquinaDeLaMision(unittest.TestCase):
         self.assertEqual(correr_mision(m), E.FALLA)
         self.assertEqual((m.fsm.motivo, e.instantanea()['rechazos'], e.ultimo_motivo), ('RESULTADO_NO_OK', 3, 'FUERA_DE_TOLERANCIA'))
 
+    def test_un_rechazo_previo_no_marca_la_entrega_como_falla_de_manipulacion(self):
+        m, e = mundo()
+        e.fallar_proximo('rechazar')
+        self.assertEqual(correr_mision(m), E.FIN)
+        self.assertEqual(m.mision.pits[0].intercambio, 'ok')
+
     def test_una_estacion_que_tarda_en_esperar_no_provoca_rechazos(self):
         m, e = mundo(esperando_retardo_s=2.5)
         self.assertEqual(correr_mision(m), E.FIN)
         i = e.instantanea()
         self.assertEqual((i['rechazos'], i['solicitudes'], i['reintento']), (0, 16, 0))
+
+    def test_falla_en_la_manipulacion_de_e2_detiene_al_carro_y_no_vuelve_a_solicitar(self):
+        m, e = mundo(modo='falla_manipulacion', estacion_modo=2)
+        self.assertEqual(correr_mision(m), E.FALLA)
+        self.assertEqual(m.fsm.motivo, 'FALLA_EN_MANIPULACION')
+        for _ in range(1200):                                                   # un minuto con la estación otra vez en ESPERANDO
+            m.paso(lambda mm: None)
+        i = e.instantanea()
+        self.assertEqual((m.fsm.estado, i['solicitudes'], e.estados[2]), (E.FALLA, 2, 'ESPERANDO'))
+        self.assertEqual((m.planta._v, m.planta._w), (0.0, 0.0))
 
     def test_pieza_mala_marca_los_pits_invalidos_y_sigue(self):
         m, e = mundo(modo='pieza_mala', estacion_modo=2)
@@ -595,7 +643,7 @@ class TestCompatibleConElAdaptador(unittest.TestCase):
     """El adaptador real (con rclpy sustituto) y la estación falsa conversando por los tópicos: primer pit completo."""
 
     def test_primer_pit_de_punta_a_punta(self):
-        Node.sobrescribe = {'marcos_yaml': SIM}
+        Node.sobrescribe = {'marcos_yaml': SIM, 'perfil': 'simulado'}
         self.addCleanup(lambda: setattr(Node, 'sobrescribe', {}))
         t = [1000.0]
         for nombre in ('monotonic', 'time'):

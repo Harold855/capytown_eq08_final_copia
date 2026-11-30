@@ -1,8 +1,10 @@
 """Pruebas de estados, transiciones, temporización y seguridad de la máquina del pit, con la misión simulada
 (`simulacion/mision_simulada.py`): planta continua con escalas reales ocultas y una estación que valida con la pose VERDADERA."""
 import bisect
+import csv
 import dataclasses
 import itertools
+import math
 import sys
 import tempfile
 import unittest
@@ -14,7 +16,9 @@ sys.path.insert(0, str(RAIZ))
 from carrito.granprix_carrito import maquina_pit as mp
 from carrito.granprix_carrito.maquina_pit import Estado, SalidaSegura, TRANSICIONES
 from carrito.granprix_carrito.eventos_mision import RegistroEventos
+from carrito.granprix_carrito.docks import DOCKS_HTML, mapa_a_dock
 from carrito.granprix_carrito.mision import ConfigMision, Tiempos
+from carrito.granprix_carrito.planificador import acople_valido
 from simulacion.mision_simulada import Mundo
 
 E = Estado
@@ -416,7 +420,7 @@ class TestResultado(unittest.TestCase):
         self.rechazar(m, 1)
         m.correr()
         res = [e for e in reg.eventos if e.tipo == 'resultado' and e.datos.get('ok') is False]
-        self.assertEqual([(e.estacion, e.motivo) for e in res], [(2, 'RECHAZADA')])
+        self.assertEqual([(e.estacion, e.motivo) for e in res], [(2, 'FUERA_DE_TOLERANCIA')])
         (rech,) = [e for e in reg.eventos if e.tipo == 'rechazo']
         self.assertEqual((rech.estacion, rech.datos['restantes']), (2, 1))
 
@@ -493,14 +497,14 @@ class TestReset(unittest.TestCase):
         m.correr()
         self.assertEqual(m.fsm.estado, E.FIN)
         self.assertEqual(m.puerto.resets, 16)                                     # los dos rechazos se reintentaron
-        self.assertFalse(any('rechazado' in t for _, _, t in m.puerto.avisos))
+        self.assertFalse(any('reset de pose rechazado' in t for _, _, t in m.puerto.avisos))
 
     def test_un_reset_rechazado_no_detiene_la_mision(self):
         m = Mundo(**CALIBRADO, reset_tras_intentos=999)
         m.correr()
         self.assertEqual(m.fsm.estado, E.FIN)
         self.assertEqual(m.puerto.resets, 0)
-        self.assertEqual(sum('rechazado' in t for _, _, t in m.puerto.avisos), 16)
+        self.assertEqual(sum('reset de pose rechazado' in t for _, _, t in m.puerto.avisos), 16)
 
     def test_sin_servicio_de_reset_se_sigue(self):
         m = Mundo(**CALIBRADO)
@@ -508,6 +512,331 @@ class TestReset(unittest.TestCase):
         m.correr()
         self.assertEqual(m.fsm.estado, E.FIN)
         self.assertTrue(any('no disponible' in t for _, _, t in m.puerto.avisos))
+
+
+class TestFallaEnLaManipulacion(unittest.TestCase):
+    """E2 retiró A y falló antes de colocar B: el carro NO puede volver a solicitar; un rechazo previo confirmado sí se reintenta."""
+
+    def e2_falla(self, **kw):
+        m = Mundo(**CALIBRADO, **kw)
+        m.estacion.falla_manipulacion = lambda est: est == 2
+        return m
+
+    def test_el_carro_queda_detenido_y_no_vuelve_a_solicitar(self):
+        m = self.e2_falla()
+        m.correr()
+        self.assertEqual((m.fsm.estado, m.fsm.motivo, m.mision.estacion), (E.FALLA, 'FALLA_EN_MANIPULACION', 2))
+        self.assertEqual([e for e, _ in m.estacion.solicitudes], [1, 2])
+        pit = m.mision.pits[-1]
+        self.assertEqual((pit.estacion, pit.valido, pit.motivo, pit.intercambio, pit.rechazos, pit.reintentos),
+                         (2, False, 'FALLA_EN_MANIPULACION', 'falla_manipulacion', 0, 0))
+        t0 = m.t
+        for _ in range(1200):                                                  # un minuto: la estación vuelve a ESPERANDO y no cambia nada
+            m.paso(None)
+        self.assertEqual(m.fsm.entorno.estaciones[2], 'ESPERANDO')
+        self.assertEqual((m.fsm.estado, len(m.estacion.solicitudes)), (E.FALLA, 2))
+        self.assertTrue(solo_ceros(m, t0 - 1.0))
+
+    def test_falla_igual_con_los_reintentos_sin_gastar(self):
+        m = self.e2_falla()
+        m.correr()
+        self.assertEqual(m.fsm._restantes, 2)                                  # no se intentó "reparar" con otra solicitud
+
+    def test_un_rechazo_previo_confirmado_se_reintenta_pero_la_falla_posterior_no(self):
+        m = self.e2_falla()
+        intentos = []
+
+        def respuesta(est, ok, deja):
+            intentos.append(est)
+            return (False, None, 'SIN_TURNO') if est == 2 and intentos.count(2) == 1 else (ok, deja)
+        m.estacion.respuesta = respuesta
+        m.correr()
+        self.assertEqual([e for e, _ in m.estacion.solicitudes], [1, 2, 2])      # rechazada, reintentada y ya sí aceptada... y falló
+        self.assertEqual((m.fsm.estado, m.fsm.motivo), (E.FALLA, 'FALLA_EN_MANIPULACION'))
+        self.assertEqual(m.mision.pits[-1].rechazos, 1)
+
+    def test_todos_los_motivos_previos_confirmados_se_reintentan(self):
+        for motivo in ConfigMision().seguridad.rechazos_previos:
+            m = Mundo(**CALIBRADO)
+            hechos = []
+            m.estacion.respuesta = lambda est, ok, deja: (hechos.append(1) or False, None, motivo) if est == 1 and not hechos else (ok, deja)
+            m.correr()
+            self.assertEqual((m.fsm.estado, len(m.estacion.solicitudes)), (E.FIN, 17), msg=motivo)
+
+    def test_un_rechazo_sin_motivo_conocido_no_se_reintenta(self):
+        for motivo in (None, 'MOTIVO_NUEVO', ''):
+            m = Mundo(**CALIBRADO)
+            m.estacion.respuesta = lambda est, ok, deja, motivo=motivo: (False, None, motivo) if est == 2 else (ok, deja)
+            m.correr()
+            self.assertEqual((m.fsm.estado, m.fsm.motivo), (E.FALLA, 'RECHAZO_NO_CONFIRMADO'), msg=motivo)
+            self.assertEqual([e for e, _ in m.estacion.solicitudes], [1, 2], msg=motivo)
+            self.assertEqual(m.mision.pits[-1].intercambio, 'rechazo_sin_confirmar')
+
+    def test_si_la_estacion_llego_a_cambiando_un_motivo_previo_ya_no_basta(self):
+        m = Mundo(**CALIBRADO, t_cambio=99.0)
+        hasta(m, E.ESPERANDO_RESULTADO)
+        self.assertEqual(m.fsm.entorno.estaciones[1], 'CAMBIANDO')
+        self.assertTrue(m.fsm.recibir_resultado(1, False, None, 'BANDERA_ROJA'))
+        avanzar(m, 0.1)
+        self.assertEqual((m.fsm.estado, m.fsm.motivo), (E.FALLA, 'FALLA_EN_MANIPULACION'))
+
+    def test_un_t_cambio_positivo_tambien_prueba_que_el_brazo_trabajo(self):
+        m = Mundo(**CALIBRADO, t_cambio=99.0)
+        hasta(m, E.ESPERANDO_RESULTADO)
+        m.fsm._manipulando = False                                              # aunque el estado CAMBIANDO se hubiera perdido
+        self.assertTrue(m.fsm.recibir_resultado(1, False, None, 'SIN_TURNO', 3.2))
+        avanzar(m, 0.1)
+        self.assertEqual((m.fsm.estado, m.fsm.motivo), (E.FALLA, 'FALLA_EN_MANIPULACION'))
+
+    def test_sin_t_cambio_ni_cambiando_un_motivo_previo_si_se_reintenta(self):
+        m = Mundo(**CALIBRADO, t_cambio=99.0)
+        hasta(m, E.ESPERANDO_RESULTADO)
+        m.fsm._manipulando = False
+        self.assertTrue(m.fsm.recibir_resultado(1, False, None, 'SIN_TURNO', None))
+        avanzar(m, 0.1)
+        self.assertEqual(m.fsm.estado, E.MIDIENDO)
+
+    def test_los_motivos_previos_se_cargan_de_la_configuracion(self):
+        cfg = dataclasses.replace(ConfigMision(), seguridad=dataclasses.replace(ConfigMision().seguridad, rechazos_previos=('RARO',)))
+        m = Mundo(cfg_mision=cfg, **CALIBRADO)
+        m.estacion.respuesta = lambda est, ok, deja: (False, None, 'RARO') if est == 1 and not m.estacion.solicitudes[1:] else (ok, deja)
+        m.correr()
+        self.assertEqual(m.fsm.estado, E.FIN)
+
+
+class TestSecuenciaDelPit(unittest.TestCase):
+    """El resultado del intercambio y el del reset se registran por separado."""
+
+    def corrida(self, reset):
+        m = Mundo(**CALIBRADO, reset=reset)
+        self.assertEqual(m.correr(), E.FIN)
+        return m
+
+    def test_reset_aplicado_la_secuencia_esta_completa(self):
+        m = self.corrida('aplicado')
+        self.assertTrue(all((p.intercambio, p.reset, p.reset_motivo, p.secuencia_completa) == ('ok', 'aplicado', None, True) for p in m.mision.pits))
+        self.assertEqual((m.mision.pits_incompletos, m.fsm.instantanea()['pits_incompletos']), (0, 0))
+        self.assertEqual(m.puerto.resets, 16)
+
+    def test_reset_rechazado_la_entrega_vale_pero_la_secuencia_queda_incompleta(self):
+        m = self.corrida('rechazado')
+        self.assertTrue(all((p.valido, p.intercambio, p.reset, p.reset_motivo, p.secuencia_completa) == (True, 'ok', 'rechazado', 'SALTO_EXCESIVO', False)
+                            for p in m.mision.pits))
+        self.assertEqual(m.fsm.instantanea()['pits_incompletos'], 16)
+        self.assertEqual(sum('secuencia incompleta' in t for _, _, t in m.puerto.avisos), 16)
+
+    def test_reset_no_disponible_la_entrega_vale_pero_la_secuencia_queda_incompleta(self):
+        m = self.corrida('no_disponible')
+        self.assertTrue(all((p.valido, p.intercambio, p.reset, p.reset_motivo, p.secuencia_completa) == (True, 'ok', 'no_disponible', None, False)
+                            for p in m.mision.pits))
+        self.assertEqual(m.mision.pits_incompletos, 16)
+
+    def test_los_tres_casos_son_distinguibles_en_el_csv_y_en_los_eventos(self):
+        for reset, motivo in (('aplicado', None), ('rechazado', 'SALTO_EXCESIVO'), ('no_disponible', None)):
+            reg = RegistroEventos(lambda: 1.7e9)
+            m = Mundo(eventos=reg, **CALIBRADO, reset=reset)
+            m.correr()
+            with tempfile.TemporaryDirectory() as d:
+                ruta = f'{d}/pits.csv'
+                m.mision.exportar_pits(ruta)
+                with open(ruta, newline='') as f:
+                    filas = list(csv.DictReader(f))
+            self.assertEqual(len(filas), 16)
+            self.assertEqual({(r['intercambio'], r['reset'], r['reset_motivo'], r['secuencia_completa']) for r in filas},
+                             {('ok', reset, motivo or '', str(reset == 'aplicado'))}, msg=reset)
+            cerrados = [e.datos for e in reg.eventos if e.tipo == 'pit_cerrado']
+            self.assertEqual({(c['intercambio'], c['reset'], c['secuencia_completa']) for c in cerrados}, {('ok', reset, reset == 'aplicado')})
+
+    def test_un_intercambio_fallido_no_llega_al_reset(self):
+        m = Mundo(**CALIBRADO)
+        m.estacion.falla_manipulacion = lambda est: est == 3
+        m.correr()
+        pit = m.mision.pits[-1]
+        self.assertEqual((pit.intercambio, pit.reset, pit.secuencia_completa), ('falla_manipulacion', None, False))
+        self.assertEqual(m.puerto.resets, 2)                                    # solo E1 y E2 alcanzaron a pedirlo
+
+    def test_pieza_inesperada_tampoco_cuenta_como_secuencia_completa(self):
+        m = Mundo(**CALIBRADO)
+        m.estacion.respuesta = lambda est, ok, deja: (True, 'Z') if est == 2 and len(m.estacion.solicitudes) == 2 else (ok, deja)
+        m.correr()
+        p = m.mision.pits[1]
+        self.assertEqual((p.valido, p.intercambio, p.reset, p.secuencia_completa), (False, 'pieza_inesperada', 'aplicado', False))
+
+    def test_el_reset_que_nunca_responde_aborta_sin_inventar_un_resultado(self):
+        m = Mundo(**CALIBRADO)
+        m.puerto.resultado_reset = lambda: None
+        m.correr()
+        self.assertEqual((m.fsm.estado, m.fsm.motivo), (E.FALLA, 'TIMEOUT_RECALIBRANDO'))
+        p = m.mision.pits[0]
+        self.assertEqual((p.intercambio, p.reset, p.secuencia_completa), ('ok', None, False))
+
+    def test_el_mundo_rechaza_un_modo_de_reset_desconocido(self):
+        with self.assertRaises(ValueError):
+            Mundo(**CALIBRADO, reset='a_medias')
+
+
+class TestTiempoDePit(unittest.TestCase):
+    """Pits que terminan a los 9, 10 y 11 s con el reloj simulado, y uno que vence con el brazo todavía ocupado."""
+
+    @staticmethod
+    def primer_pit(t_cambio):
+        reg = RegistroEventos(lambda: 1.7e9)
+        m = Mundo(eventos=reg, t_cambio=t_cambio, **CALIBRADO)
+        reg._reloj = lambda: 1.7e9 + m.t                                      # los eventos llevan el tiempo del reloj simulado
+        while not (m.mision.pits and m.mision.pits[0].t_pit_s is not None) and m.fsm.estado is not E.FALLA:
+            m.paso(None)
+        return m, reg
+
+    @classmethod
+    def t_cambio_para(cls, objetivo):
+        """El pit dura ~(base + t_cambio) y crece en escalones de 0.05 s: el menor t_cambio con un pit en (objetivo - 0.06, objetivo]."""
+        lo, hi = 0.0, objetivo
+        for _ in range(14):
+            medio = (lo + hi) / 2
+            if cls.primer_pit(medio)[0].mision.pits[0].t_pit_s > objetivo - 0.06:
+                hi = medio
+            else:
+                lo = medio
+        return hi
+
+    def vencidos(self, reg):
+        return [e for e in reg.eventos if e.tipo == 'pit_vencido']
+
+    def test_pits_de_9_y_10_s_cumplen_y_el_de_11_s_registra_su_exceso(self):
+        for objetivo, lento in ((9.0, False), (10.0, False), (11.0, True)):
+            m, reg = self.primer_pit(self.t_cambio_para(objetivo))
+            pit = m.mision.pits[0]
+            self.assertAlmostEqual(pit.t_pit_s, objetivo, delta=0.06, msg=objetivo)
+            self.assertEqual(m.fsm.pits_lentos, int(lento), msg=objetivo)
+            self.assertEqual(len(self.vencidos(reg)), int(lento), msg=objetivo)
+            if lento:
+                self.assertAlmostEqual(pit.exceso_s, pit.t_pit_s - 10.0, places=6)
+                self.assertGreater(pit.exceso_s, 0.9)
+            else:
+                self.assertEqual(pit.exceso_s, 0.0, msg=objetivo)
+            fila = next(e.datos for e in reg.eventos if e.tipo == 'pit')
+            self.assertEqual(fila['exceso_s'], pit.exceso_s)
+            self.assertEqual(m.fsm.estado, E.NAVEGANDO, msg='un pit lento no aborta')
+
+    def test_la_frontera_de_10_s_cae_entre_dos_pasos_consecutivos(self):
+        previo = None
+        for k in range(0, 400):
+            tc = 7.4 + k * 0.01
+            m, _ = self.primer_pit(tc)
+            pit = m.mision.pits[0]
+            self.assertEqual(pit.exceso_s > 0, pit.t_pit_s > 10.0 + 1e-9, msg=tc)
+            self.assertEqual(m.fsm.pits_lentos, int(pit.exceso_s > 0), msg=tc)
+            if pit.exceso_s > 0:
+                self.assertIsNotNone(previo)
+                self.assertLessEqual(previo, 10.0 + 1e-9)
+                return
+            previo = pit.t_pit_s
+        self.fail('nunca pasó de 10 s')
+
+    def test_exactamente_10_s_cumple_con_el_reloj_simulado_y_un_pelo_mas_no(self):
+        m = Mundo(**CALIBRADO)
+        f = m.fsm
+        for t_pit, lento in ((9.0, False), (10.0, False), (10.0 + 1e-12, False), (10.01, True), (11.0, True)):
+            f.mision.reiniciar()
+            f._reg = f.mision.abrir_pit(0.0)
+            f._t_freno, f.pits_lentos, f._pit_vencido = 500.0, 0, False
+            f.estado = E.SALIENDO
+            f._cerrar_tiempo(500.0 + t_pit)
+            self.assertEqual((f._reg.exceso_s > 0, f.pits_lentos), (lento, int(lento)), msg=t_pit)
+            self.assertAlmostEqual(f._reg.exceso_s, max(0.0, t_pit - 10.0) if lento else 0.0, places=9)
+
+    def test_un_pit_lento_se_cuenta_una_sola_vez(self):
+        m, reg = self.primer_pit(11.0)
+        self.assertEqual((m.fsm.pits_lentos, len(self.vencidos(reg))), (1, 1))
+        self.assertAlmostEqual(self.vencidos(reg)[0].datos['limite_s'], 10.0)
+
+    def test_pit_que_vence_con_el_brazo_ocupado_registra_el_exceso_y_espera_quieto(self):
+        m, reg = self.primer_pit(13.0)
+        (v,) = self.vencidos(reg)
+        self.assertTrue(v.datos['brazo_ocupado'])
+        self.assertEqual(v.datos['en'], 'ESPERANDO_RESULTADO')
+        self.assertAlmostEqual(v.datos['t_pit_s'], 10.0, delta=0.06)
+        pit = m.mision.pits[0]
+        self.assertGreater(pit.exceso_s, 3.0)
+        self.assertEqual((pit.valido, pit.intercambio, pit.secuencia_completa), (True, 'ok', True))
+        sol = next(e.ts for e in reg.eventos if e.tipo == 'solicitud')
+        res = next(e.ts for e in reg.eventos if e.tipo == 'resultado')
+        self.assertGreater(res - sol, 12.0)
+        self.assertTrue(solo_ceros(m, 1000.0 + (sol - 1.7e9)))                  # desde la solicitud, durante la espera, no salió velocidad
+
+    def test_pit_que_nunca_termina_se_aborta_y_deja_su_duracion_y_su_exceso(self):
+        m, reg = self.primer_pit(60.0)
+        self.assertEqual((m.fsm.estado, m.fsm.motivo), (E.FALLA, 'TIMEOUT_ESPERANDO_RESULTADO'))
+        pit = m.mision.pits[0]
+        self.assertEqual((pit.valido, pit.motivo, pit.intercambio, pit.reset, pit.secuencia_completa),
+                         (False, 'TIMEOUT_ESPERANDO_RESULTADO', None, None, False))
+        self.assertGreater(pit.t_pit_s, 15.0)
+        self.assertAlmostEqual(pit.exceso_s, pit.t_pit_s - 10.0, places=6)
+        (v,) = self.vencidos(reg)
+        self.assertTrue(v.datos['brazo_ocupado'])
+        tipos = [e.tipo for e in reg.eventos]
+        self.assertLess(tipos.index('pit_vencido'), tipos.index('falla'))
+        self.assertEqual((m.fsm.pits_lentos, len(m.estacion.solicitudes)), (1, 1))
+        self.assertTrue(solo_ceros(m, m.t - 5.0))
+        with tempfile.TemporaryDirectory() as d:
+            m.mision.exportar_pits(f'{d}/pits.csv')
+            with open(f'{d}/pits.csv', newline='') as f:
+                (fila,) = list(csv.DictReader(f))
+        self.assertEqual((fila['valido'], fila['motivo'], fila['secuencia_completa']), ('False', 'TIMEOUT_ESPERANDO_RESULTADO', 'False'))
+        self.assertGreater(float(fila['exceso_s']), 5.0)
+
+    def test_un_pit_abortado_antes_de_los_10_s_no_cuenta_como_lento(self):
+        m = Mundo(**CALIBRADO)
+        hasta(m, E.ACOPLANDO)
+        m.fsm.parar()
+        pit = m.mision.pits[0]
+        self.assertEqual((m.fsm.estado, pit.valido, pit.exceso_s, m.fsm.pits_lentos), (E.FALLA, False, 0.0, 0))
+        self.assertLess(pit.t_pit_s, 10.0)
+
+    def test_el_reinicio_pone_a_cero_los_pits_lentos(self):
+        m, _ = self.primer_pit(60.0)
+        self.assertEqual(m.fsm.pits_lentos, 1)
+        self.assertTrue(m.fsm.reiniciar())
+        self.assertEqual(m.fsm.pits_lentos, 0)
+
+
+class TestRetornos(unittest.TestCase):
+    """Deja fijado el comportamiento ACTUAL: tres retornos E4 -> E1 (entre vueltas) y la misión termina en E4 tras el servicio 16.
+    Si el docente confirma un cuarto retorno, esta prueba es la que debe cambiar (llegar a E1 con 16 servicios y sin una 17.ª carga)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.reg = RegistroEventos(lambda: 1.7e9)
+        cls.m = Mundo(**CALIBRADO, eventos=cls.reg)
+        cls.reg._reloj = lambda: 1.7e9 + cls.m.t
+        cls.estado = cls.m.correr()
+
+    def test_la_mision_termina_con_los_16_servicios(self):
+        self.assertEqual(self.estado, E.FIN)
+        self.assertEqual([e for e, _ in self.m.estacion.solicitudes], [1, 2, 3, 4] * 4)
+        self.assertEqual(len(self.m.mision.vueltas), 4)
+        self.assertTrue(all(v.estaciones == (1, 2, 3, 4) for v in self.m.mision.vueltas))
+
+    def test_hay_quince_tramos_y_solo_tres_son_retornos_a_e1(self):
+        destinos = [e.estacion for e in self.reg.eventos if e.tipo == 'estado' and e.estado == 'NAVEGANDO']
+        self.assertEqual(destinos, [2, 3, 4, 1] * 3 + [2, 3, 4])
+        self.assertEqual(destinos.count(1), 3)
+        retornos = [(e.vuelta, e.estacion) for e in self.reg.eventos if e.tipo == 'estado' and e.estado == 'NAVEGANDO' and e.estacion == 1]
+        self.assertEqual(retornos, [(2, 1), (3, 1), (4, 1)])              # a las vueltas 2, 3 y 4; ninguno tras la vuelta 4
+
+    def test_el_carro_se_queda_en_e4_y_no_hay_una_carga_17(self):
+        x, y, th = mapa_a_dock(DOCKS_HTML[4], self.m.planta.pose)
+        self.assertTrue(acople_valido(x, y, th))                           # sigue acoplado en E4 (el último pit)
+        self.assertGreater(math.hypot(self.m.planta.pose.x - DOCKS_HTML[1].x, self.m.planta.pose.y - DOCKS_HTML[1].y), 1.5)
+        t0, n = self.m.t, len(self.m.estacion.solicitudes)
+        for _ in range(1200):
+            self.m.paso(None)
+        self.assertEqual((self.m.fsm.estado, len(self.m.estacion.solicitudes)), (E.FIN, n))
+        self.assertTrue(solo_ceros(self.m, t0 - 1.0))
+
+    def test_el_ultimo_pit_es_el_de_e4_de_la_vuelta_4(self):
+        ultimo = self.m.mision.pits[-1]
+        self.assertEqual((ultimo.vuelta, ultimo.estacion, len(self.m.mision.pits)), (4, 4, 16))
 
 
 class TestTemporizacion(unittest.TestCase):

@@ -8,7 +8,7 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(RAIZ))
 from carrito.granprix_carrito import mision as ms
-from carrito.granprix_carrito.mision import ConfigMision, Mision, Tiempos, cargar_mision
+from carrito.granprix_carrito.mision import ConfigMision, Mision, Seguridad, Tiempos, cargar_mision
 from comun.yaml_estricto import ErrorYaml
 
 SEMILLA = RAIZ / 'carrito' / 'config' / 'mision.yaml'
@@ -72,6 +72,20 @@ class TestConfig(unittest.TestCase):
                 cargar_texto(yaml_con(cambios))
         with self.assertRaises(ValueError):
             ConfigMision(tiempos=Tiempos(reintentos_por_parada=3))
+
+    def test_rechazos_previos_se_cargan_y_se_validan(self):
+        self.assertEqual(ConfigMision().seguridad.rechazos_previos[:4], ('NO_ESPERANDO', 'SIN_TURNO', 'FUERA_DE_TOLERANCIA', 'BANDERA_ROJA'))
+        c = cargar_texto(yaml_con({'rechazos_previos: [NO_ESPERANDO, SIN_TURNO, FUERA_DE_TOLERANCIA, BANDERA_ROJA, RECHAZO_FORZADO]':
+                                   'rechazos_previos: [ESTADO_INVALIDO]'}))
+        self.assertEqual(c.seguridad.rechazos_previos, ('ESTADO_INVALIDO',))
+        viejo = 'rechazos_previos: [NO_ESPERANDO, SIN_TURNO, FUERA_DE_TOLERANCIA, BANDERA_ROJA, RECHAZO_FORZADO]'
+        for nuevo in ('rechazos_previos: []', 'rechazos_previos: A', 'rechazos_previos: [A, A]', 'rechazos_previos: [1, 2]', "rechazos_previos: ['']"):
+            with self.assertRaises(ErrorYaml, msg=nuevo):
+                cargar_texto(yaml_con({viejo: nuevo}))
+        with self.assertRaises(ErrorYaml):
+            cargar_texto(yaml_con({viejo: ''}))                                  # falta la clave
+        with self.assertRaises(ValueError):
+            ConfigMision(seguridad=Seguridad(rechazos_previos=()))
 
     def test_el_yaml_del_repositorio_es_la_configuracion_por_defecto(self):
         self.assertEqual(cargar_mision(), ConfigMision())

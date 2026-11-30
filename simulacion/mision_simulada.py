@@ -29,11 +29,13 @@ DT = 0.05
 
 class EstacionSimulada:
     """Recibe la solicitud y responde. Valida con la pose VERDADERA. Si acepta: CAMBIANDO durante `t_cambio`, resultado, LISTA y de
-    vuelta a ESPERANDO. Si rechaza: resultado ok=false a los 0.2 s y la estación sigue en ESPERANDO (como el supervisor del docente)."""
+    vuelta a ESPERANDO. Si rechaza: resultado ok=false a los 0.2 s y la estación sigue en ESPERANDO (como el supervisor del docente).
+    `respuesta(est, ok, deja)` fuerza un rechazo previo: devuelve (ok, deja) o (ok, deja, motivo). `falla_manipulacion(est)` -> True hace que
+    la estación ACEPTE, pase a CAMBIANDO y falle a mitad del cambio (ok=false con t_cambio): el brazo ya se movió."""
 
     def __init__(self, mundo: 'Mundo', t_cambio: float = 5.8, t_rechazo: float = 0.2, t_liberar: float = 0.5) -> None:
         self.mundo, self.t_cambio, self.t_rechazo, self.t_liberar = mundo, t_cambio, t_rechazo, t_liberar
-        self.pendiente, self.libera, self.respuesta = None, None, None   # respuesta(est, ok, deja) -> (ok, deja)
+        self.pendiente, self.libera, self.respuesta, self.falla_manipulacion = None, None, None, None
         self.solicitudes: List[Tuple[int, dict]] = []
 
     def solicitud(self, estacion: int, pose, pieza_trae) -> None:
@@ -41,30 +43,41 @@ class EstacionSimulada:
         self.solicitudes.append((estacion, {'medida': pose.a_contrato(), 'verdadera': verdadera, 'pieza_trae': pieza_trae}))
         ok = acople_valido(*verdadera)
         deja = next(d for e, _, d in self.mundo.cfg_mision.piezas if e == estacion)
-        ok, deja = self.respuesta(estacion, ok, deja) if self.respuesta else (ok, deja)
-        t = self.mundo.t
-        self.pendiente = (t + (self.t_cambio if ok else self.t_rechazo), estacion, ok, deja)
+        motivo = None if ok else 'FUERA_DE_TOLERANCIA'
+        if self.respuesta:
+            ok, deja, *m = self.respuesta(estacion, ok, deja)
+            motivo = None if ok else (m[0] if m else 'FUERA_DE_TOLERANCIA')
+        falla = ok and self.falla_manipulacion is not None and bool(self.falla_manipulacion(estacion))
+        dur = self.t_cambio * (0.5 if falla else 1.0) if ok else self.t_rechazo
+        self.pendiente = (self.mundo.t + dur, estacion, ok and not falla, deja, 'FALLA_MANIPULACION' if falla else motivo, ok, dur)
         if ok:
             self.mundo.fsm.recibir_estacion(estacion, 'CAMBIANDO')
 
     def avanzar(self) -> None:
         f, t = self.mundo.fsm, self.mundo.t
         if self.pendiente and t >= self.pendiente[0]:
-            _, estacion, ok, deja = self.pendiente
+            _, estacion, ok, deja, motivo, acepta, dur = self.pendiente
             self.pendiente = None
-            if ok:
+            if acepta:
                 f.recibir_estacion(estacion, 'LISTA')
                 self.libera = (t + self.t_liberar, estacion)
-            f.recibir_resultado(estacion, ok, deja if ok else None, None if ok else 'RECHAZADA')
+            f.recibir_resultado(estacion, ok, deja if ok else None, motivo, dur if acepta else None)
         if self.libera and t >= self.libera[0]:
             f.recibir_estacion(self.libera[1], 'ESPERANDO')
             self.libera = None
 
 
+RESETS = ('aplicado', 'rechazado', 'no_disponible')
+
+
 class PuertoSimulado:
-    def __init__(self, mundo: 'Mundo', reset_tras_intentos: int = 0) -> None:
+    """`reset`: aplicado (lo normal), rechazado (el servicio responde ok=false SALTO_EXCESIVO) o no_disponible (el servicio no existe)."""
+
+    def __init__(self, mundo: 'Mundo', reset_tras_intentos: int = 0, reset: str = 'aplicado') -> None:
+        if reset not in RESETS:
+            raise ValueError(f'reset debe ser uno de {RESETS}')
         self.mundo, self.eventos, self.vueltas, self.avisos, self.resets = mundo, [], [], [], 0
-        self._falta = reset_tras_intentos
+        self._falta, self._reset = reset_tras_intentos, reset
         self._pedido = False
 
     def solicitud(self, estacion, pose, pieza_trae):
@@ -77,6 +90,8 @@ class PuertoSimulado:
         self.vueltas.append((numero, t_inicio, t_fin, tuple(estaciones)))
 
     def pedir_reset(self):
+        if self._reset == 'no_disponible':
+            return False
         self._pedido = True
         return True
 
@@ -87,6 +102,8 @@ class PuertoSimulado:
         if self._falta > 0:
             self._falta -= 1
             return False, 'ODOM_INSUFICIENTE'
+        if self._reset == 'rechazado':
+            return False, 'SALTO_EXCESIVO'
         self.resets += 1
         return True, None
 
@@ -98,7 +115,7 @@ class Mundo:
     def __init__(self, cfg_mision: Optional[ConfigMision] = None, cd: float = 1.01, ca: float = 1.09, t_cambio: float = 5.8,
                  escalas_ini: Tuple[float, float] = (1.0, 1.0), ruido_mov: float = 0.01, ruido_tag_m: float = 0.002,
                  ruido_tag_deg: float = 0.25, semilla: int = 0, cfg_acople: Optional[ConfigAcople] = None,
-                 reset_tras_intentos: int = 0, odom_ok: Optional[Callable[[], bool]] = None, eventos=None) -> None:
+                 reset_tras_intentos: int = 0, odom_ok: Optional[Callable[[], bool]] = None, eventos=None, reset: str = 'aplicado') -> None:
         mov, est = cargar_carrito()
         self.cfg_mision = cfg_mision or cargar_mision()
         self.cfg_acople = cfg_acople or cargar_acople(None, mov)
@@ -107,7 +124,7 @@ class Mundo:
         self.planta.colocar_en_dock(0.0, 0.0, 0.0, 1)
         estimador = EstimadorEscalas(Escalas(*escalas_ini), robot='simulado', v_ref=mov.v_ref, w_ref=mov.w_ref)
         self.estacion = EstacionSimulada(self, t_cambio)
-        self.puerto = PuertoSimulado(self, reset_tras_intentos)
+        self.puerto = PuertoSimulado(self, reset_tras_intentos, reset)
         self.mision = Mision(self.cfg_mision)
         medidor = MedidorTag(lambda: self.t, lambda s: None)
         self.fsm = MaquinaPit(self.mision, mov, self.cfg_acople, CalibradorTramo(estimador), medidor, self.planta, self.puerto,

@@ -106,6 +106,8 @@ def calcular(eventos: Sequence[Evento], cfg: ConfigMision = ConfigMision(), inte
                  'lentos': sum(1 for t in t_pit if t > cfg.tiempos.pit_max_s), 'limite_s': cfg.tiempos.pit_max_s,
                  'con_correccion': sum(1 for p in pits if (p.get('correcciones') or 0) > 0),
                  'reintentos': sum(p.get('reintentos') or 0 for p in pits),
+                 'incompletos': sum(1 for p in pits if p.get('secuencia_completa') is False),
+                 'exceso_total_s': sum(p['exceso_s'] for p in pits if _num(p.get('exceso_s'))),
                  'err_pos_pre_cm': _stats([p['err_pos_pre_m'] for p in pits if _num(p.get('err_pos_pre_m'))], 100),
                  'err_pos_post_cm': _stats([p['err_pos_post_m'] for p in pits if _num(p.get('err_pos_post_m'))], 100),
                  'err_ang_pre_deg': _stats([p['err_ang_pre_deg'] for p in pits if _num(p.get('err_ang_pre_deg'))]),

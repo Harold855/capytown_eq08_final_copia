@@ -1,6 +1,6 @@
 # Requisitos y su cobertura
 
-Cada requisito indica su fuente, qué parte del código lo cubre, qué prueba lo comprueba y en qué estado está. Las fuentes son el HTML del reto, el repositorio del docente (`vendor/granprix`, que **manda**), la referencia del reto (**Ref.** = [`referencia_del_reto.md`](referencia_del_reto.md), el detalle que estaba en el README inicial; secciones 6, 7, 8, 13 y 15) y la división del equipo v1.3. Una prueba que pasa en simulación **no** demuestra que el requisito se cumpla en el robot: por eso hay una columna de estado separada.
+Cada requisito indica su fuente, qué parte del código lo cubre, qué prueba lo comprueba y en qué estado está. Las fuentes son el HTML del reto, el repositorio (`vendor/granprix`), la referencia del reto (**Ref.** = [`referencia_del_reto.md`](referencia_del_reto.md), el detalle que estaba en el README inicial; secciones 6, 7, 8, 13 y 15) y la división del equipo v1.3. Una prueba que pasa en simulación **no** demuestra que el requisito se cumpla en el robot: por eso hay una columna de estado separada.
 
 **Estados:** *Verificado* = lógica con pruebas automáticas que pasan · *Simulado* = solo contra un modelo, una cámara o un brazo sintéticos · *Configurado* = existe como dato pero ningún programa lo usa todavía · *Pendiente* = no existe · *Abierto* = falta definición del docente.
 

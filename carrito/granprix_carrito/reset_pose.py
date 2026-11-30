@@ -1,3 +1,5 @@
+# Reset de pose: calcula la transformación map -> odom a partir de la pose medida en el dock.
+
 from __future__ import annotations
 
 import math
@@ -7,15 +9,18 @@ from typing import Optional
 from geometria_dock.transformaciones import Pose2D, componer, invertir
 
 
+# Resultado de un reset de pose
 @dataclass(frozen=True)
 class ResultadoReset:
-    aceptado: bool
-    motivo: Optional[str]
-    salto_m: Optional[float] = None
-    salto_deg: Optional[float] = None
+    aceptado: bool  # si se aplicó
+    motivo: Optional[str]  # motivo si se rechazó
+    salto_m: Optional[float] = None  # salto de posición (m)
+    salto_deg: Optional[float] = None  # salto angular (°)
 
 
+# Calcula la transformación map -> odom
 class ResetPose:
+    # Fija los límites de salto y de reposo
     def __init__(self, salto_max_m: float = 0.15, salto_max_deg: float = 20.0, quieto_max_m: float = 0.005,
                  quieto_max_deg: float = 0.5) -> None:
         for v in (salto_max_m, salto_max_deg, quieto_max_m, quieto_max_deg):
@@ -26,29 +31,35 @@ class ResetPose:
         self._map_odom: Optional[Pose2D] = None
         self.n_resets = 0
 
+    # True si ya hay una transformación
     @property
     def inicializado(self) -> bool:
         return self._map_odom is not None
 
+    # Transformación map -> odom actual
     @property
     def map_odom(self) -> Pose2D:
         if self._map_odom is None:
             raise RuntimeError('sin referencia: falta inicializar con una pose medida')
         return self._map_odom
 
+    # Pose en el mapa a partir de la odometría
     def pose_mapa(self, odom: Pose2D) -> Pose2D:
         return componer(self.map_odom, odom)
 
+    # Primera transformación (sin límite de salto)
     def inicializar(self, medida: Pose2D, odom_ini: Pose2D, odom_fin: Optional[Pose2D] = None, *,
                     cerca: bool) -> ResultadoReset:
         return self._reset(medida, odom_ini, odom_fin, cerca, False)
 
+    # Actualiza la transformación con límite de salto
     def actualizar(self, medida: Pose2D, odom_ini: Pose2D, odom_fin: Optional[Pose2D] = None, *,
                    cerca: bool) -> ResultadoReset:
         if self._map_odom is None:
             return ResultadoReset(False, 'SIN_REFERENCIA')
         return self._reset(medida, odom_ini, odom_fin, cerca, True)
 
+    # Valida y calcula la transformación
     def _reset(self, medida: Pose2D, odom_ini: Pose2D, odom_fin: Optional[Pose2D], cerca: bool,
                comprobar_salto: bool) -> ResultadoReset:
         if not cerca:
@@ -67,3 +78,4 @@ class ResetPose:
         self._map_odom = componer(medida, invertir(odom))
         self.n_resets += 1
         return ResultadoReset(True, None, salto_m, salto_deg)
+

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Ensayo supervisado de UN movimiento en una zona despejada. No es controlador de carrera."""
+# Ensayo supervisado de UN movimiento en una zona despejada.
+
 import argparse
 import csv
 from datetime import datetime, timezone
@@ -10,8 +11,9 @@ import time
 import sys
 
 
+# Opciones de la línea de comandos
 def argumentos():
-    p=argparse.ArgumentParser(description=__doc__)
+    p=argparse.ArgumentParser(description='Ensayo supervisado de UN movimiento en una zona despejada')
     p.add_argument('modo',choices=['recta','giro'])
     p.add_argument('--distancia',type=float,default=.25,help='metros, 0 < d <= 2')
     p.add_argument('--grados',type=float,default=15.,help='ángulo con signo, magnitud <= 90')
@@ -32,6 +34,7 @@ def argumentos():
     return a,q,v,dur
 
 
+# Ensayo supervisado de un movimiento
 def main():
     a,q,v,dur=argumentos()
     print(f'Ensayo {a.modo}: orden={q:.5f} SI, velocidad={v:.3f}, duración={dur:.3f}s')
@@ -51,11 +54,13 @@ def main():
     interrupted=False
     last=None
     received_at=0.
+    # Marca la interrupción (Ctrl+C)
     def stop_signal(*_):
         nonlocal interrupted
         interrupted=True
     signal.signal(signal.SIGINT,stop_signal)
     signal.signal(signal.SIGTERM,stop_signal)
+    # Guarda la última odometría
     def odom(msg):
         nonlocal last,received_at
         p=msg.pose.pose.position; o=msg.pose.pose.orientation
@@ -63,11 +68,14 @@ def main():
         last=(p.x,p.y,yaw)
         received_at=time.monotonic()
     sub=node.create_subscription(Odometry,a.topic_odom,odom,qos_profile_sensor_data)
+    # Atiende ROS un instante
     def tick(s=.05):
         rclpy.spin_once(node,timeout_sec=s)
+    # Espera atendiendo ROS
     def wait(sec):
         end=time.monotonic()+sec
         while time.monotonic()<end and not interrupted: tick()
+    # Otros publicadores en el tópico de mando
     def other_publishers():
         return [i for i in node.get_publishers_info_by_topic(a.topic_cmd) if not (i.node_name==node.get_name() and i.node_namespace==node.get_namespace())]
     before=after=None
@@ -106,8 +114,7 @@ def main():
     finally:
         if started:
             elapsed=time.monotonic()-t0
-            # Publicar ceros repetidamente incluso si se recibió Ctrl+C.
-            end=time.monotonic()+1.5
+            end=time.monotonic()+1.5  # Publicar ceros repetidamente incluso si se recibió Ctrl+C.
             while time.monotonic()<end and rclpy.ok():
                 pub.publish(Twist())
                 tick(.05)
@@ -128,3 +135,4 @@ def main():
     return 0 if status=='COMPLETO' else 1
 
 if __name__=='__main__': raise SystemExit(main())
+

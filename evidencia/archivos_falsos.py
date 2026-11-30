@@ -1,6 +1,5 @@
-"""Archivos de evidencia SINTÉTICOS para probar el verificador y la interfaz, incluidos los fallos conocidos (bag sin mensajes
-como en RC-1, video sin cerrar, CSV vacío). Un MP4 sintético tiene la estructura de cajas correcta pero no imágenes: no es
-un video reproducible."""
+# Archivos de evidencia sintéticos para probar el verificador.
+
 from __future__ import annotations
 
 import csv
@@ -12,17 +11,22 @@ from typing import Dict, Iterable, Optional, Sequence
 from carrito.granprix_carrito.mision import CAMPOS_PITS
 from comun import yaml_estricto as ye
 
+# tópicos y Hz de un bag completo
 TOPICS_DEFECTO = {'/odom': 20.0, '/imu': 25.0, '/tag/pose': 10.0, '/pit/calibracion': 0.05, '/cmd_vel': 20.0}
+# tipos de mensaje por tópico
 TIPOS = {'/odom': 'nav_msgs/msg/Odometry', '/imu': 'sensor_msgs/msg/Imu', '/tag/pose': 'geometry_msgs/msg/PoseStamped',
          '/pit/calibracion': 'std_msgs/msg/String', '/cmd_vel': 'geometry_msgs/msg/Twist'}
+# defectos que se pueden inyectar
 DEFECTOS = ('bag_vacio', 'bag_sin_metadata', 'bag_metadata_miente', 'bag_corto', 'imu_ausente', 'video_truncado', 'video_sin_moov',
             'video_pequeno', 'sin_video_vuelta3', 'csv_sin_filas', 'sin_csv_vuelta2', 'sin_bag_vuelta4', 'pit_sin_reset')
 
 
+# Caja MP4: tamaño, tipo y carga
 def _caja(tipo: bytes, carga: bytes) -> bytes:
     return struct.pack('>I4s', 8 + len(carga), tipo) + carga
 
 
+# MP4 sintético con la estructura correcta (sin imágenes)
 def mp4_minimo(ruta: str, ancho: int = 640, alto: int = 480, fps: float = 15.0, duracion_s: float = 30.0, mdat_bytes: int = 4096,
                sin_moov: bool = False, truncar_bytes: int = 0) -> None:
     escala = 90000
@@ -42,10 +46,9 @@ def mp4_minimo(ruta: str, ancho: int = 640, alto: int = 480, fps: float = 15.0, 
         f.write(datos[:len(datos) - truncar_bytes] if truncar_bytes else datos)
 
 
+# Crea un rosbag2 sqlite3 (`topics` nombre -> Hz)
 def bag_falso(carpeta: str, topics: Dict[str, float], inicio_s: float, duracion_s: float, metadata: bool = True,
               vacios: Iterable[str] = (), metadata_cuentas: Optional[Dict[str, int]] = None) -> Dict[str, int]:
-    """Crea un rosbag2 sqlite3 (`topics` nombre -> Hz). `vacios`: temas declarados sin ningún mensaje. `metadata_cuentas`: lo que
-    `metadata.yaml` dice (por defecto lo real). Devuelve los mensajes reales por tema."""
     os.makedirs(carpeta, exist_ok=True)
     ruta_db = os.path.join(carpeta, 'bag_0.db3')
     if os.path.exists(ruta_db):
@@ -79,8 +82,8 @@ def bag_falso(carpeta: str, topics: Dict[str, float], inicio_s: float, duracion_
     return reales
 
 
+# Escribe un CSV de pits sintético
 def csv_pits(ruta: str, vuelta: int, filas: int = 4, t0: float = 1.7e9, sin_reset_en: Optional[int] = None) -> None:
-    """`sin_reset_en`: estación cuya entrega fue correcta pero cuyo reset no estuvo disponible (secuencia de pit incompleta)."""
     os.makedirs(os.path.dirname(os.path.abspath(ruta)), exist_ok=True)
     with open(ruta, 'w', newline='', encoding='utf-8') as f:
         w = csv.DictWriter(f, fieldnames=CAMPOS_PITS)
@@ -92,9 +95,9 @@ def csv_pits(ruta: str, vuelta: int, filas: int = 4, t0: float = 1.7e9, sin_rese
                         'reset': 'no_disponible' if sin else 'aplicado', 'secuencia_completa': not sin, 'exceso_s': 0.0})
 
 
+# Layout: videos/lapNN.mp4, bags/lapNN/
 def carpeta_simulada(raiz: str, vueltas: int = 4, inicio_s: float = 1.7e9, duracion_vuelta_s: float = 100.0,
                      defectos: Sequence[str] = (), topics: Optional[Dict[str, float]] = None, bag_unico: bool = False) -> Dict[int, float]:
-    """Layout: videos/lapNN.mp4, bags/lapNN/ (o bags/tanda/), csv/lapNN_pits.csv. Devuelve el inicio (s) de cada vuelta."""
     malos = set(defectos)
     if malos - set(DEFECTOS):
         raise ValueError(f'defectos desconocidos: {sorted(malos - set(DEFECTOS))}')
@@ -128,3 +131,4 @@ def carpeta_simulada(raiz: str, vueltas: int = 4, inicio_s: float = 1.7e9, durac
     if bag_unico:
         bag_falso(os.path.join(raiz, 'bags', 'tanda'), dict(base), inicio_s, duracion_vuelta_s * vueltas)
     return inicios
+

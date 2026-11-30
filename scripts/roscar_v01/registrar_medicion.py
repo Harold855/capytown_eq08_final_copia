@@ -1,29 +1,26 @@
 #!/usr/bin/env python3
-"""Añade UNA fila validada a experimentos/dia01_roscar/mediciones_fisicas.csv.
+# Añade UNA fila validada a experimentos/dia01_roscar/mediciones_fisicas.csv.
 
-Con --auto toma lo comandado y lo medido por odometría de la última fila de
-movimientos_odom.csv (la que escribe prueba_movimiento.py); tú aportas solo lo medido con cinta
-y transportador. Valida unidades (metros, no centímetros) para evitar errores de captura.
-"""
 import argparse
 import csv
 from datetime import datetime
 from pathlib import Path
 
-CABECERA = ['fecha', 'robot', 'superficie', 'corrida', 'modo', 'distancia_comandada_m', 'giro_comandado_deg',
+CABECERA = ['fecha', 'robot', 'superficie', 'corrida', 'modo', 'distancia_comandada_m', 'giro_comandado_deg',  # columnas del CSV
             'velocidad_m_s', 'velocidad_rad_s', 'distancia_fisica_m', 'giro_fisico_deg', 'desvio_lateral_cm',
             'distancia_odom_m', 'giro_odom_deg', 'estado', 'observaciones']
-CSV_MEDICIONES = Path('experimentos/dia01_roscar/mediciones_fisicas.csv')
-CSV_ODOM = Path('experimentos/dia01_roscar/movimientos_odom.csv')
+CSV_MEDICIONES = Path('experimentos/dia01_roscar/mediciones_fisicas.csv')  # CSV de mediciones físicas
+CSV_ODOM = Path('experimentos/dia01_roscar/movimientos_odom.csv')  # CSV de movimientos por odometría
 
 
+# Valida que un valor esté en rango
 def _rango(nombre, valor, minimo, maximo, pista):
     if valor is not None and not minimo <= valor <= maximo:
         raise ValueError(f'{nombre}={valor} fuera de [{minimo}, {maximo}]. {pista}')
 
 
+# Devuelve la fila (lista) o lanza ValueError con un mensaje claro
 def construir_fila(a, ultimo_odom=None):
-    """Devuelve la fila (lista) o lanza ValueError con un mensaje claro."""
     if a.modo not in ('recta', 'giro'):
         raise ValueError("modo debe ser 'recta' o 'giro'")
     _rango('distancia_fisica_m', a.distancia_fisica, 0.0, 5.0, '¿está en metros? 98 cm = 0.98')
@@ -56,6 +53,7 @@ def construir_fila(a, ultimo_odom=None):
     return ['' if v is None else v for v in fila]
 
 
+# Última fila del CSV de odometría
 def ultima_fila_odom(ruta=CSV_ODOM):
     with Path(ruta).open(newline='') as f:
         filas = list(csv.DictReader(f))
@@ -64,6 +62,7 @@ def ultima_fila_odom(ruta=CSV_ODOM):
     return filas[-1]
 
 
+# Añade la fila al CSV
 def anexar(fila, ruta=CSV_MEDICIONES):
     ruta = Path(ruta)
     ruta.parent.mkdir(parents=True, exist_ok=True)
@@ -80,8 +79,9 @@ def anexar(fila, ruta=CSV_MEDICIONES):
         w.writerow(fila)
 
 
+# Línea de comandos
 def main(argv=None):
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = argparse.ArgumentParser(description='Añade UNA fila validada a experimentos/dia01_roscar/mediciones_fisicas.csv', formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('modo', choices=['recta', 'giro'])
     p.add_argument('--robot', required=True, help='identificador del ROSCar asignado')
     p.add_argument('--superficie', required=True, help='p. ej. carton_elevado, ceramica')
@@ -110,3 +110,4 @@ def main(argv=None):
 
 if __name__ == '__main__':
     raise SystemExit(main())
+

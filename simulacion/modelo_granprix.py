@@ -1,15 +1,5 @@
-"""Port a Python del modelo `simulate()` de la pestaña Simulador del HTML oficial, usando NUESTRO planificador.
+# Port a Python del simulate() del HTML oficial, con nuestro planificador.
 
-Sirve para la predicción firmada: permite barrer parámetros medidos en el robot y ver cómo se
-comportaría el planificador y el estimador del equipo, no solo el código del HTML. Se verifica contra
-salidas del `simulate()` original (tests/carrito/referencia_html.json): mismas semillas, mismos
-resultados.
-
-Reproduce el generador del HTML: mulberry32 y Box-Muller, con el mismo orden de sorteos. Las
-protecciones provisionales del estimador se desactivan (`proteger=False`) para igualar al oficial.
-Limitaciones del modelo (ver el HTML): el reacople es idealizado y la llegada válida se decide con la
-pose verdadera, que el robot real no conoce.
-"""
 from __future__ import annotations
 
 import math
@@ -20,20 +10,24 @@ from carrito.granprix_carrito.planificador import (Escalas, actualizar_escalas, 
                                                    planificar_tramo)
 from geometria_dock.transformaciones import Pose2D, wrap
 
-DEG = math.pi / 180.0
-V, W, HTOL, RETRY_T = 0.10, 0.5, 6.0, 4.0
-SIDE = DOCKS_HTML[2].x - DOCKS_HTML[1].x
-_M = 0xFFFFFFFF
+DEG = math.pi / 180.0  # grados -> radianes
+V, W, HTOL, RETRY_T = 0.10, 0.5, 6.0, 4.0  # v (m/s), w (rad/s), tolerancia angular (°), tiempo de reintento (s)
+SIDE = DOCKS_HTML[2].x - DOCKS_HTML[1].x  # lado del cuadrado (m)
+_M = 0xFFFFFFFF  # máscara de 32 bits
+# parámetros por defecto del simulador
 PARAMS_DEFECTO = dict(sd=1.0, sa=-1.2, sdd=0.5, sth=0.4, tag=0.5, alpha=0.35, tol=4.0, tswap=6.0)
 
 
+# Producto de enteros de 32 bits
 def _imul(a: int, b: int) -> int:
     return (a * b) & _M
 
 
+# Generador pseudoaleatorio del HTML (mulberry32)
 def mulberry32(semilla: int) -> Callable[[], float]:
     a = semilla & _M
 
+    # Siguiente número en [0, 1)
     def siguiente() -> float:
         nonlocal a
         a = (a + 0x6D2B79F5) & _M
@@ -44,10 +38,13 @@ def mulberry32(semilla: int) -> Callable[[], float]:
     return siguiente
 
 
+# Generador con distribución normal
 class Rng:
+    # Fija la semilla
     def __init__(self, semilla: int) -> None:
         self.u = mulberry32(semilla)
 
+    # Número normal estándar
     def n(self) -> float:
         x = 0.0
         while not x:
@@ -55,8 +52,8 @@ class Rng:
         return math.sqrt(-2.0 * math.log(x)) * math.cos(2.0 * math.pi * self.u())
 
 
+# modo: 'open' (sin pit)
 def simular(p: Dict[str, float], modo: str, vueltas: int, semilla: int) -> List[dict]:
-    """modo: 'open' (sin pit), 'reset' (reset de pose) o 'recal' (reset y recalibración)."""
     if modo not in ('open', 'reset', 'recal'):
         raise ValueError('modo debe ser open, reset o recal')
     R = Rng(semilla)
@@ -64,7 +61,8 @@ def simular(p: Dict[str, float], modo: str, vueltas: int, semilla: int) -> List[
     tag, tag_a = p['tag'] / 100, 0.4 * DEG
     docks = [DOCKS_HTML[i] for i in (1, 2, 3, 4)]
 
-    def medir(t: Pose2D) -> Pose2D:  # orden de sorteos: x, y, th
+    # Pose medida con ruido del tag
+    def medir(t: Pose2D) -> Pose2D:
         x = t.x + R.n() * tag
         y = t.y + R.n() * tag
         return Pose2D(x, y, t.th + R.n() * tag_a)
@@ -111,6 +109,8 @@ def simular(p: Dict[str, float], modo: str, vueltas: int, semilla: int) -> List[
     return regs
 
 
+# Tramo del planificador
 def _tramo(phi: float, L: float):
     from carrito.granprix_carrito.planificador import Tramo
     return Tramo(phi, L)
+

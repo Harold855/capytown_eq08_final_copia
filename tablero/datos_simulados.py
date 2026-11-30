@@ -1,13 +1,6 @@
 #!/usr/bin/env python3
-"""Datos SIMULADOS para probar el panel sin robot: corre la misión simulada y escribe lo que el panel lee.
+# Datos SIMULADOS para probar el panel sin robot.
 
-    python3 tablero/datos_simulados.py [--escenario normal|aprendiendo|falla] [--hasta-s 200] [--salida tablero/datos]
-                                       [--evidencia bag_vacio,video_truncado] [--vivo --velocidad 20]
-
-Escribe eventos.jsonl, pits.csv, datos.json y datos.js (este último para abrir el panel con doble clic, sin servidor). Todo lleva
-`fuente: "simulado"`: el panel lo avisa en pantalla. La telemetría (batería, latencia) no se simula: queda en None.
-Con --vivo avanza la simulación en tiempo real (acelerada) y reescribe datos.json cada 0.5 s, para probar la actualización a ≥ 2 Hz.
-"""
 from __future__ import annotations
 
 import argparse
@@ -19,18 +12,20 @@ import time
 from typing import Optional, Sequence
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from carrito.granprix_carrito.eventos_mision import RegistroEventos  # noqa: E402
-from carrito.granprix_carrito.maquina_pit import Estado  # noqa: E402
-from carrito.granprix_carrito.tablero_extension.metricas import calcular, escribir_json  # noqa: E402
-from evidencia import archivos_falsos as af  # noqa: E402
-from evidencia import verificar_evidencias as ve  # noqa: E402
-from simulacion.mision_simulada import Mundo  # noqa: E402
+from carrito.granprix_carrito.eventos_mision import RegistroEventos
+from carrito.granprix_carrito.maquina_pit import Estado
+from carrito.granprix_carrito.tablero_extension.metricas import calcular, escribir_json
+from evidencia import archivos_falsos as af
+from evidencia import verificar_evidencias as ve
+from simulacion.mision_simulada import Mundo
 
+# escenarios simulados
 ESCENARIOS = {'normal': dict(escalas_ini=(1.01, 1.09)), 'aprendiendo': dict(cd=1.0, ca=1.04, escalas_ini=(1.0, 1.0)),
               'falla': dict(escalas_ini=(1.01, 1.09))}
-TERMINALES = (Estado.FIN, Estado.FALLA)
+TERMINALES = (Estado.FIN, Estado.FALLA)  # estados que terminan la misión
 
 
+# Crea la misión simulada de un escenario
 def crear_mundo(escenario: str, semilla: int, ruta_eventos: Optional[str] = None) -> Mundo:
     if escenario not in ESCENARIOS:
         raise ValueError(f'escenario debe ser uno de {sorted(ESCENARIOS)}')
@@ -42,8 +37,8 @@ def crear_mundo(escenario: str, semilla: int, ruta_eventos: Optional[str] = None
     return m
 
 
+# Lo que lee el panel: métricas + los bloques que no salen de los eventos
 def paquete(m: Mundo, evidencia: Optional[dict] = None) -> dict:
-    """Lo que lee el panel: métricas + los bloques que no salen de los eventos."""
     e = m.fsm.entorno
     v, w = (m.vel[-1][1], m.vel[-1][2]) if m.vel else (None, None)
     return {'fuente': 'simulado', 'generado': time.time(), 'metricas': calcular(m.fsm.eventos.eventos, m.cfg_mision, intervenciones=0),
@@ -52,12 +47,14 @@ def paquete(m: Mundo, evidencia: Optional[dict] = None) -> dict:
             'intervenciones': {'contador': 0, 'bitacora': []}, 'evidencia': evidencia}
 
 
+# Informe del verificador con defectos sintéticos
 def informe_evidencia(defectos: Sequence[str]) -> dict:
     with tempfile.TemporaryDirectory() as d:
         af.carpeta_simulada(d, defectos=tuple(defectos))
         return ve.verificar(d, ve.cargar_spec()).a_dict()
 
 
+# Escribe los datos del panel
 def escribir(destino: str, datos: dict) -> None:
     escribir_json(datos, os.path.join(destino, 'datos.json'))
     tmp = os.path.join(destino, 'datos.js.tmp')
@@ -66,6 +63,7 @@ def escribir(destino: str, datos: dict) -> None:
     os.replace(tmp, os.path.join(destino, 'datos.js'))
 
 
+# Corre la misión simulada y escribe los datos del panel
 def generar(destino: str, escenario: str = 'normal', hasta_s: Optional[float] = None, semilla: int = 0,
             defectos_evidencia: Optional[Sequence[str]] = None) -> dict:
     os.makedirs(destino, exist_ok=True)
@@ -83,6 +81,7 @@ def generar(destino: str, escenario: str = 'normal', hasta_s: Optional[float] = 
     return datos
 
 
+# Reescribe los datos mientras corre la simulación
 def vivo(destino: str, escenario: str, velocidad: float, semilla: int, cada: float = 0.5) -> None:
     os.makedirs(destino, exist_ok=True)
     ruta = os.path.join(destino, 'eventos.jsonl')
@@ -104,8 +103,9 @@ def vivo(destino: str, escenario: str, velocidad: float, semilla: int, cada: flo
         m.fsm.eventos.cerrar()
 
 
+# Línea de comandos
 def main(argv: Optional[Sequence[str]] = None) -> int:
-    p = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    p = argparse.ArgumentParser(description='Datos SIMULADOS para probar el panel sin robot')
     p.add_argument('--escenario', default='normal', choices=sorted(ESCENARIOS))
     p.add_argument('--hasta-s', type=float, help='detiene la misión a estos segundos (para ver el panel "en curso")')
     p.add_argument('--salida', default=os.path.join(os.path.dirname(os.path.abspath(__file__)), 'datos'))
@@ -133,3 +133,4 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
 if __name__ == '__main__':
     raise SystemExit(main())
+

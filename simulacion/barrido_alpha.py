@@ -1,10 +1,5 @@
-"""Barrido de alpha del estimador de escalas con el modelo del simulador oficial (simulacion/modelo_granprix.py).
+# Barrido de alpha del estimador de escalas con el modelo del simulador oficial.
 
-Es SIMULACIÓN: el robot ideal del modelo gira `1+sa/100` y avanza `1+sd/100` veces lo comandado, con el ruido
-del HTML (tag 0.5 cm por coordenada y 0.4° de rumbo, 0.5 % de ruido de distancia, 0.4° de ruido de giro).
-Los valores por defecto (giro +9 %, distancia +1 %) son un ejemplo en el rango que midió RC-1, no una
-medición del carrito de este reto. Uso:  python3 simulacion/barrido_alpha.py [semillas] [vueltas]
-"""
 from __future__ import annotations
 
 import math
@@ -13,19 +8,20 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from simulacion.modelo_granprix import PARAMS_DEFECTO, simular  # noqa: E402
+from simulacion.modelo_granprix import PARAMS_DEFECTO, simular
 
-ALPHAS = (0.10, 0.20, 0.35, 0.50, 0.70)
+ALPHAS = (0.10, 0.20, 0.35, 0.50, 0.70)  # valores de alpha probados
 
 
+# Índice (1-based) del primer pit a partir del cual la serie queda dentro
 def pits_hasta(serie, real, tol):
-    """Índice (1-based) del primer pit a partir del cual la serie queda dentro de `tol` del valor real."""
     for i in range(len(serie)):
         if all(abs(x - real) <= tol for x in serie[i:]):
             return i + 1
     return len(serie) + 1
 
 
+# Corre el barrido para un robot con errores sd y sa (%)
 def correr(sd=1.0, sa=9.0, semillas=200, vueltas=4, tol=0.015):
     cd_real, ca_real = 1 + sd / 100, 1 + sa / 100
     filas = []
@@ -46,6 +42,7 @@ def correr(sd=1.0, sa=9.0, semillas=200, vueltas=4, tol=0.015):
     return cd_real, ca_real, filas
 
 
+# Imprime la tabla del barrido
 def main() -> None:
     semillas = int(sys.argv[1]) if len(sys.argv) > 1 else 200
     vueltas = int(sys.argv[2]) if len(sys.argv) > 2 else 4
@@ -60,3 +57,4 @@ def main() -> None:
 
 if __name__ == '__main__':
     main()
+

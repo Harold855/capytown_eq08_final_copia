@@ -1,8 +1,5 @@
-"""Imágenes sintéticas de un damero con pose, cámara y distorsión conocidas, para probar la calibración sin cámara.
+# Imágenes sintéticas de un damero con pose y distorsión conocidas.
 
-Cámara pin-hole con la matriz K y la distorsión `dist` (modelo de OpenCV), desenfoque y ruido gaussiano. Es una
-cota optimista: no modela iluminación real, enfoque variable ni damero combado.
-"""
 from __future__ import annotations
 
 import sys
@@ -13,23 +10,23 @@ import cv2
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from simulacion.lente import distorsionar  # noqa: E402
-from vision.calibracion_damero import Patron, imagen_damero  # noqa: E402
+from simulacion.lente import distorsionar
+from vision.calibracion_damero import Patron, imagen_damero
 
-PX_CUADRO = 60
+PX_CUADRO = 60  # píxeles por cuadro del damero base
 
 
+# Imagen sintética del damero con pose y distorsión
 def renderizar(patron: Patron, rvec: Sequence[float], tvec: Sequence[float], K: np.ndarray, dist: Sequence[float],
                ancho: int, alto: int, *, desenfoque_px: float = 0.6, ruido: float = 2.0, semilla: int = 0,
                supermuestreo: int = 3, fondo: int = 120) -> np.ndarray:
     tab = imagen_damero(patron, PX_CUADRO)
     h, w = tab.shape
-    # el origen del tablero físico es la primera esquina interior: (2 cuadros desde el borde de la imagen)
+    # el origen del tablero físico es la primera esquina interior
     fis = np.array([[(u - 2 * PX_CUADRO) / PX_CUADRO * patron.cuadro_m, (v - 2 * PX_CUADRO) / PX_CUADRO * patron.cuadro_m, 0.0]
                     for u, v in ((0, 0), (w, 0), (w, h), (0, h))])
     px, _ = cv2.projectPoints(fis, np.asarray(rvec, float), np.asarray(tvec, float), K, None)
-    # Convención de píxel: projectPoints da coordenadas de CENTRO de píxel (el píxel 0 está en 0.0), y los bordes
-    # del tablero están a medio píxel del centro de sus píxeles extremos; la imagen supermuestreada también.
+    # del tablero están a medio píxel del centro de sus píxeles extremos
     origen = np.array([[-0.5, -0.5], [w - 0.5, -0.5], [w - 0.5, h - 0.5], [-0.5, h - 0.5]], np.float32)
     destino = ((px.reshape(-1, 2) + 0.5) * supermuestreo - 0.5).astype(np.float32)
     H = cv2.getPerspectiveTransform(origen, destino)
@@ -44,8 +41,8 @@ def renderizar(patron: Patron, rvec: Sequence[float], tvec: Sequence[float], K: 
     return np.clip(img, 0, 255).astype(np.uint8)
 
 
+# True si quedan todas las esquinas dentro de la imagen
 def esquinas_visibles(patron: Patron, rvec, tvec, K, ancho: int, alto: int, margen: float = 25.0) -> bool:
-    """¿Quedan todas las esquinas interiores (y algo de margen del tablero) dentro de la imagen?"""
     obj = patron.puntos_objeto()
     pts, _ = cv2.projectPoints(obj, np.asarray(rvec, float), np.asarray(tvec, float), K, None)
     p = pts.reshape(-1, 2)
@@ -53,9 +50,9 @@ def esquinas_visibles(patron: Patron, rvec, tvec, K, ancho: int, alto: int, marg
                 and p[:, 1].max() < alto - margen)
 
 
+# n poses (rvec, tvec) variadas
 def poses_aleatorias(n: int, patron: Patron, K: np.ndarray, ancho: int, alto: int, semilla: int = 0,
                      inclinacion_max_deg: float = 40.0) -> List[Tuple[np.ndarray, np.ndarray]]:
-    """n poses (rvec, tvec) variadas: distintas distancias, desplazamientos hasta cerca de los bordes e inclinaciones."""
     rng = np.random.default_rng(semilla)
     ancho_tab = (patron.cols - 1) * patron.cuadro_m
     alto_tab = (patron.filas - 1) * patron.cuadro_m
@@ -63,11 +60,11 @@ def poses_aleatorias(n: int, patron: Patron, K: np.ndarray, ancho: int, alto: in
     while len(poses) < n:
         ang = np.radians(rng.uniform(0, inclinacion_max_deg))
         eje = rng.normal(size=3)
-        eje[2] = abs(eje[2]) * 0.2                # inclinar sobre todo alrededor de ejes del plano
+        eje[2] = abs(eje[2]) * 0.2  # inclinar sobre todo alrededor de ejes del plano
         eje /= np.linalg.norm(eje)
         rvec = eje * ang
         z = rng.uniform(0.30, 0.55)
-        # centro del tablero (no de la primera esquina) distribuido por toda la imagen
+        # centro del tablero (no de la primera esquina) distribuido por toda la
         cx_m = rng.uniform(-0.5, 0.5) * (ancho / 2 / K[0, 0] * z)
         cy_m = rng.uniform(-0.5, 0.5) * (alto / 2 / K[0, 0] * z)
         R, _ = cv2.Rodrigues(rvec)
@@ -76,3 +73,4 @@ def poses_aleatorias(n: int, patron: Patron, K: np.ndarray, ancho: int, alto: in
         if esquinas_visibles(patron, rvec, tvec, K, ancho, alto):
             poses.append((rvec, tvec))
     return poses
+

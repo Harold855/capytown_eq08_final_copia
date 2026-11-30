@@ -1,23 +1,5 @@
-"""Estimadores de las escalas de distancia `cd` y de giro `ca` (sección 1.4.4 a 1.4.7 de la división).
+# Estimadores de las escalas de distancia `cd` y de giro `ca` (sección 1.4.4 a 1.4.7 de la división).
 
-Qué es cada escala: `cd` = distancia real recorrida / distancia comandada; `ca` = giro real / giro
-comandado. Con ellas el planificador compensa (`L_cmd = L/cd`, `phi_cmd = phi/ca`).
-
-La fórmula es la del HTML (filtro exponencial, alpha = 0.35 de referencia) y vive en
-`planificador.actualizar_escalas`; este módulo añade lo que hace falta para usarla en la carrera:
-- estado y registro de cada observación (qué se midió, qué se usó y por qué se rechazó lo demás);
-- una observación = pose medida al salir del dock anterior + pose medida al llegar (ANTES de cualquier
-  acople) + el comando realmente enviado (`EjecutorMovimiento.comando_efectivo`);
-- las escalas de distancia y de giro dependen de la velocidad (RC-1 midió un giro de 7 a 11 % de más
-  según ω): una observación hecha con otra v u otra ω que la de referencia NO se mezcla;
-- congelar las escalas (3.5.4: fijar parámetros antes de la tanda) sin perder el registro;
-- guardar y cargar un archivo YAML (`carrito/config/calibracion.yaml` es la semilla) que lleva el
-  identificador del robot y NO se aplica a otro robot (1.1.4); la carga falla cerrada ante cualquier
-  valor dudoso, clave desconocida o clave duplicada;
-- criterio de convergencia y evaluación de la reducción del error antes/después (≥ 70 % de paradas).
-
-Python puro, sin ROS. Todo umbral que no viene del HTML o del reto es nuestro y provisional.
-"""
 from __future__ import annotations
 
 import csv
@@ -33,44 +15,47 @@ from geometria_dock.transformaciones import Pose2D
 
 from .planificador import LIMITES_ESCALA, Comando, Escalas, actualizar_escalas, medir_tramo
 
-ALPHA_REF = 0.35          # referencia del HTML, no ajuste definitivo
-VERSION_ARCHIVO = 1
-TOL_VELOCIDAD = 1e-6      # misma v / misma ω si difieren menos que esto (m/s, rad/s)
+ALPHA_REF = 0.35  # referencia del HTML, no ajuste definitivo
+VERSION_ARCHIVO = 1  # versión del archivo de estado
+TOL_VELOCIDAD = 1e-6  # misma v / misma ω si difieren menos que esto (m/s, rad/s)
 
 
+# True si todos son números finitos
 def _finitos(*v: float) -> bool:
     return all(isinstance(x, (int, float)) and math.isfinite(x) for x in v)
 
 
+# True si la pose existe y es finita
 def _pose_ok(p: Optional[Pose2D]) -> bool:
-    """None = el tag no se vio. (Pose2D ya rechaza valores no finitos al crearse.)"""
     return p is not None and _finitos(p.x, p.y, p.th)
 
 
+# Una observación del estimador
 @dataclass(frozen=True)
 class Registro:
-    """Una observación del estimador. `razon_*` es medido/comandado (la escala que sugiere esa medición)."""
-    k: int
-    t: Optional[float]
-    v: float
-    w: float                   # con signo, el del comando
-    L_cmd: float
-    phi_cmd: float
-    dist_medida: float
-    giro_medido: float
-    razon_cd: Optional[float]
-    razon_ca: Optional[float]
-    cd_antes: float
-    ca_antes: float
-    cd_despues: float
-    ca_despues: float
-    uso_cd: bool
-    uso_ca: bool
-    motivo_cd: Optional[str]
-    motivo_ca: Optional[str]
+    k: int  # número de observación
+    t: Optional[float]  # instante (s)
+    v: float  # velocidad lineal comandada (m/s)
+    w: float  # con signo, el del comando
+    L_cmd: float  # distancia comandada (m)
+    phi_cmd: float  # giro comandado (rad)
+    dist_medida: float  # distancia medida (m)
+    giro_medido: float  # giro medido (rad)
+    razon_cd: Optional[float]  # medido / comandado en distancia
+    razon_ca: Optional[float]  # medido / comandado en giro
+    cd_antes: float  # cd antes de actualizar
+    ca_antes: float  # ca antes de actualizar
+    cd_despues: float  # cd después
+    ca_despues: float  # ca después
+    uso_cd: bool  # si la observación actualizó cd
+    uso_ca: bool  # si la observación actualizó ca
+    motivo_cd: Optional[str]  # por qué no se usó cd (None si se usó)
+    motivo_ca: Optional[str]  # por qué no se usó ca (None si se usó)
 
 
+# Estima cd y ca con cada tramo ejecutado
 class EstimadorEscalas:
+    # Fija escalas iniciales, alpha y criterio de convergencia
     def __init__(self, escalas: Escalas = Escalas(), alpha: float = ALPHA_REF, *, proteger: bool = True,
                  robot: Optional[str] = None, v_ref: Optional[float] = None, w_ref: Optional[float] = None,
                  ventana: int = 4, tol_convergencia: float = 0.01) -> None:
@@ -87,44 +72,46 @@ class EstimadorEscalas:
         self._reg: List[Registro] = []
         self._congelado: Optional[str] = None
 
-    # ------------------------------------------------------------------ consulta
+    # Escalas actuales
     @property
     def escalas(self) -> Escalas:
         return self._esc
 
+    # Paso de actualización
     @property
     def alpha(self) -> float:
         return self._alpha
 
+    # Robot al que pertenecen las escalas
     @property
     def robot(self) -> Optional[str]:
         return self._robot
 
+    # (v_ref, w_ref) con las que valen las escalas
     @property
     def perfil(self) -> Tuple[Optional[float], Optional[float]]:
-        """(v_ref, w_ref) con las que valen las escalas. None = aún sin fijar (se fijan con la 1.ª observación usada)."""
         return self._v_ref, self._w_ref
 
+    # Observaciones hechas
     @property
     def registros(self) -> Tuple[Registro, ...]:
         return tuple(self._reg)
 
+    # True si las escalas están congeladas
     @property
     def congelado(self) -> bool:
         return self._congelado is not None
 
-    # ------------------------------------------------------------------ control
+    # Las escalas dejan de cambiar
     def congelar(self, motivo: str = 'manual') -> None:
-        """Las escalas dejan de cambiar. Las observaciones se siguen registrando (como 'congelado')."""
         self._congelado = motivo or 'manual'
 
+    # Permite actualizar otra vez
     def descongelar(self) -> None:
         self._congelado = None
 
-    # ------------------------------------------------------------------ observar
+    # Incorpora el tramo ejecutado
     def observar(self, inicio: Optional[Pose2D], fin: Optional[Pose2D], cmd: Comando, t: Optional[float] = None) -> Registro:
-        """Incorpora el tramo ejecutado. `inicio` y `fin` son poses MEDIDAS (tag; None si no se vio), `fin` antes del acople.
-        `cmd` debe ser lo realmente enviado (compensado), no el tramo nominal."""
         if not _finitos(cmd.phi_cmd, cmd.L_cmd, cmd.v, cmd.w):
             raise ValueError('comando no finito')
         antes = self._esc
@@ -167,20 +154,19 @@ class EstimadorEscalas:
         self._reg.append(reg)
         return reg
 
-    # ------------------------------------------------------------------ convergencia
+    # Por escala: ¿convergió? (ventana de actualizaciones)
     def convergencia(self) -> Dict[str, bool]:
-        """Una escala 'convergió' si hay al menos `ventana` actualizaciones usadas y las últimas `ventana`
-        estimaciones difieren entre sí menos de `tol_convergencia`. Umbrales provisionales."""
         out = {}
         for nombre, uso, valor in (('cd', 'uso_cd', 'cd_despues'), ('ca', 'uso_ca', 'ca_despues')):
             ult = [getattr(r, valor) for r in self._reg if getattr(r, uso)][-self._ventana:]
             out[nombre] = len(ult) >= self._ventana and (max(ult) - min(ult)) < self._tol
         return out
 
+    # True si ambas escalas convergieron
     def convergio(self) -> bool:
         return all(self.convergencia().values())
 
-    # ------------------------------------------------------------------ persistencia
+    # Estado del estimador como diccionario
     def a_dict(self) -> dict:
         return {'version': VERSION_ARCHIVO, 'robot': self._robot,
                 'escalas': {'cd': self._esc.cd, 'ca': self._esc.ca},
@@ -189,9 +175,8 @@ class EstimadorEscalas:
                               'tol_convergencia': self._tol},
                 'observaciones': len(self._reg)}
 
+    # Escritura atómica: un corte a medias no deja un archivo corrupto
     def guardar(self, ruta: str) -> None:
-        """Escritura atómica: un corte a medias no deja un archivo corrupto. No usar la ruta de la semilla
-        (`carrito/config/calibracion.yaml`): se guardaría encima de ella perdiendo los comentarios."""
         datos = ye.volcar(self.a_dict(), 'Estado del estimador de escalas, generado por EstimadorEscalas.guardar.\n'
                                          'No editar a mano: la semilla editable es carrito/config/calibracion.yaml.')
         carpeta = os.path.dirname(os.path.abspath(ruta))
@@ -205,11 +190,9 @@ class EstimadorEscalas:
                 os.unlink(tmp)
             raise
 
+    # Falla (ValueError) ante archivo ilegible
     @classmethod
     def cargar(cls, ruta: str, robot_esperado: Optional[str] = None) -> 'EstimadorEscalas':
-        """Falla (ValueError) ante archivo ilegible, YAML inválido, claves desconocidas o duplicadas, versión
-        desconocida, valores no finitos o fuera de límites, o si `robot_esperado` no coincide con el robot
-        del archivo."""
         d = ye.cargar_mapeo(ruta)
         ye.exigir_claves(d, 'calibracion', ('version', 'robot', 'escalas', 'perfil', 'estimador'),
                          ('observaciones',))
@@ -236,8 +219,8 @@ class EstimadorEscalas:
         return cls(Escalas(cd, ca), alpha, proteger=proteger, robot=robot, v_ref=v_ref, w_ref=w_ref,
                    ventana=ventana, tol_convergencia=tol)
 
+    # Un renglón por observación, para las gráficas y la evidencia del informe
     def exportar_csv(self, ruta: str) -> None:
-        """Un renglón por observación, para las gráficas y la evidencia del informe."""
         campos = [f.name for f in dataclasses.fields(Registro)]
         with open(ruta, 'w', newline='', encoding='utf-8') as f:
             w = csv.DictWriter(f, fieldnames=campos)
@@ -246,22 +229,19 @@ class EstimadorEscalas:
                 w.writerow(dataclasses.asdict(r))
 
 
-# ------------------------------------------------------------------ reducción del error (1.4.7)
+# Resultado de evaluar la reducción del error
 @dataclass(frozen=True)
 class EvaluacionParadas:
-    n: int
-    n_mejoran: int
-    fraccion: float
-    cumple: bool
-    n_ya_dentro: int   # paradas cuyo error previo ya estaba dentro de la tolerancia dada
+    n: int  # paradas evaluadas
+    n_mejoran: int  # paradas con menos error tras el pit
+    fraccion: float  # n_mejoran / n
+    cumple: bool  # cumple el mínimo (70 %)
+    n_ya_dentro: int  # paradas cuyo error previo ya estaba dentro de la tolerancia dada
 
 
+# Fracción de paradas con error posterior menor que el previo
 def evaluar_reduccion(pre_post: Sequence[Tuple[float, float]], umbral: float = 0.70,
                       tolerancia: Optional[float] = None, excluir_dentro: bool = False) -> EvaluacionParadas:
-    """Fracción de paradas con error posterior menor que el previo (la evaluación oficial pide >= 70 %).
-    `pre_post` = [(error_previo, error_posterior)] medidos con el MISMO criterio. Cómo cuenta la rúbrica
-    las paradas que ya estaban dentro de tolerancia está sin confirmar: con `tolerancia` se informa cuántas
-    son (`n_ya_dentro`) y con `excluir_dentro=True` se calcula sin ellas."""
     if not 0 < umbral <= 1:
         raise ValueError('umbral en (0, 1]')
     datos = []
@@ -277,3 +257,4 @@ def evaluar_reduccion(pre_post: Sequence[Tuple[float, float]], umbral: float = 0
     mejoran = sum(1 for pre, post in datos if post < pre)
     frac = mejoran / len(datos) if datos else 0.0
     return EvaluacionParadas(len(datos), mejoran, frac, bool(datos) and frac >= umbral, dentro)
+

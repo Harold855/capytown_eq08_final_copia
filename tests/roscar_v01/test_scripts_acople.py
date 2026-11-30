@@ -1,8 +1,5 @@
-"""Pruebas de prueba_acople.py, prueba_calibracion_adaptativa.py y analizar_acople.py.
+# Pruebas de prueba_acople.py, prueba_calibracion_adaptativa.py y analizar_acople.py.
 
-El modo `ensayo` de prueba_acople.py se prueba contra un rclpy SUSTITUTO y un mundo simulado (escena 3D independiente del tag):
-demuestra que el cableado hace lo que el autor cree, no que la API real de ROS 2 esté bien usada.
-"""
 import contextlib
 import csv
 import importlib.util
@@ -16,7 +13,7 @@ import xml.dom.minidom as minidom
 from pathlib import Path
 from unittest import mock
 
-RAIZ = Path(__file__).resolve().parents[2]
+RAIZ = Path(__file__).resolve().parents[2]  # raíz del repositorio
 sys.path.insert(0, str(RAIZ))
 sys.path.insert(0, str(RAIZ / 'scripts' / 'roscar_v01'))
 sys.path.insert(0, str(RAIZ / 'tests' / 'carrito'))
@@ -29,9 +26,10 @@ from carrito.granprix_carrito.gestor_reset import cuaternion_de_dth
 from escena_dock import tag_visto
 from geometria_dock.transformaciones import Pose2D
 
-MARCOS_SIM = str(RAIZ / 'carrito' / 'config' / 'marcos_sim.yaml')
+MARCOS_SIM = str(RAIZ / 'carrito' / 'config' / 'marcos_sim.yaml')  # marcos de simulación
 
 
+# Corre un script y captura su salida
 def correr(modulo, *args):
     out, err = io.StringIO(), io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
@@ -39,12 +37,15 @@ def correr(modulo, *args):
     return rc, out.getvalue(), err.getvalue()
 
 
+# Lee un CSV como lista de dicts
 def leer_csv(ruta):
     with open(ruta, newline='') as f:
         return list(csv.DictReader(f))
 
 
+# Pruebas de prueba acople simulada
 class TestPruebaAcopleSimulada(unittest.TestCase):
+    # Verifica: simula y anexa paradas al csv
     def test_simula_y_anexa_paradas_al_csv(self):
         with tempfile.TemporaryDirectory() as d:
             ruta = str(Path(d) / 'sub' / 'p.csv')
@@ -57,6 +58,7 @@ class TestPruebaAcopleSimulada(unittest.TestCase):
             self.assertEqual(list(filas[0]), list(CAMPOS_PARADAS))
             self.assertEqual(filas[0]['exito'], 'True')
 
+    # Verifica: las opciones comunes valen antes y despues del subcomando
     def test_las_opciones_comunes_valen_antes_y_despues_del_subcomando(self):
         with tempfile.TemporaryDirectory() as d:
             for i, orden in enumerate((('--csv', 'A', 'simular'), ('simular', '--csv', 'A'))):
@@ -64,27 +66,31 @@ class TestPruebaAcopleSimulada(unittest.TestCase):
                 rc, out, _ = correr(pa, *[ruta if x == 'A' else x for x in orden], '--dx', '-0.06')
                 self.assertEqual(rc, 0, msg=orden)
                 self.assertEqual(len(leer_csv(ruta)), 1)
-            rc, out, _ = correr(pa, 'simular', '--sin-reversa', '--dx', '0.07')                   # sobrepaso: sin reversa no se puede
+            rc, out, _ = correr(pa, 'simular', '--sin-reversa', '--dx', '0.07')  # sobrepaso: sin reversa no se puede
             self.assertEqual(rc, 1)
             self.assertIn('GIRO_EXCESIVO', out)
 
+    # Verifica: ensayo acepta las opciones comunes despues del subcomando
     def test_ensayo_acepta_las_opciones_comunes_despues_del_subcomando(self):
         with self.assertRaises(SystemExit) as c, contextlib.redirect_stderr(io.StringIO()) as err:
-            pa.main(['ensayo', '--estacion', '2', '--ejecutar', '--csv', 'x.csv'])            # falta --zona-segura, pero ya no "unrecognized"
+            pa.main(['ensayo', '--estacion', '2', '--ejecutar', '--csv', 'x.csv'])  # falta --zona-segura, pero ya no "unrecognized"
         self.assertEqual(c.exception.code, 2)
         self.assertNotIn('unrecognized', err.getvalue())
         self.assertIn('zona-segura', err.getvalue())
 
+    # Verifica: un robot que no responde da codigo 1
     def test_un_robot_que_no_responde_da_codigo_1(self):
-        rc, out, _ = correr(pa, 'simular', '--dx', '-0.10', '--cd', '0.01')    # casi no avanza
+        rc, out, _ = correr(pa, 'simular', '--dx', '-0.10', '--cd', '0.01')  # casi no avanza
         self.assertEqual(rc, 1)
         self.assertIn('NO VÁLIDO', out)
 
+    # Verifica: ensayo fisico exige zona segura
     def test_ensayo_fisico_exige_zona_segura(self):
         with self.assertRaises(SystemExit) as c, contextlib.redirect_stderr(io.StringIO()):
             pa.main(['ensayo', '--estacion', '2', '--ejecutar'])
         self.assertEqual(c.exception.code, 2)
 
+    # Verifica: acople yaml invalido da error claro
     def test_acople_yaml_invalido_da_error_claro(self):
         with tempfile.TemporaryDirectory() as d:
             ruta = Path(d) / 'a.yaml'
@@ -93,6 +99,7 @@ class TestPruebaAcopleSimulada(unittest.TestCase):
             self.assertEqual(rc, 1)
             self.assertIn('ERROR', err)
 
+    # Verifica: sin ros el ensayo lo dice
     @unittest.skipIf(importlib.util.find_spec('rclpy') is not None, 'hay ROS 2 real: la prueba espera su ausencia')
     def test_sin_ros_el_ensayo_lo_dice(self):
         rc, _, err = correr(pa, 'ensayo', '--estacion', '2', '--marcos', MARCOS_SIM)
@@ -100,17 +107,20 @@ class TestPruebaAcopleSimulada(unittest.TestCase):
         self.assertIn('falta ROS 2', err)
 
 
+# Mundo simulado: robot en el marco del dock 2
 class Mundo:
-    """Robot en el marco del dock 2; Twist con las escalas reales; tag emulado con la escena 3D independiente."""
 
+    # Fija pose, escalas y visibilidad del tag
     def __init__(self, dx, dy, deg, cd=1.01, ca=1.09, ve_tag=True, odom_hasta=float('inf')):
         self.pose, self.cd, self.ca, self.t = Pose2D(dx, dy, math.radians(deg)), cd, ca, 5000.0
         self.ve_tag, self.odom_hasta, self.nodo, self._tag_t = ve_tag, odom_hasta, None, -1.0
         self.twists = []
 
+    # Tiempo simulado
     def reloj(self):
         return self.t
 
+    # Último Twist publicado
     def twist(self):
         pub = next((p for _, t, p in self.nodo.pubs if t == '/cmd_vel'), None)
         if pub is None or not pub.enviados:
@@ -118,6 +128,7 @@ class Mundo:
         m = pub.enviados[-1]
         return m.linear.x, m.angular.z
 
+    # Avanza el mundo un paso
     def spin_once(self, nodo, timeout_sec=0):
         dt = max(timeout_sec, 1e-3)
         v, w = self.twist()
@@ -134,23 +145,29 @@ class Mundo:
             (m.pose.orientation.x, m.pose.orientation.y, m.pose.orientation.z, m.pose.orientation.w) = cuaternion_de_dth(dth)
             nodo.callback('/tag/pose')(m)
 
+    # Pose en el dock (x, y, °)
     def dock(self):
         return self.pose.x, self.pose.y, math.degrees(self.pose.th)
 
 
+# Pruebas de ensayo ros
 class TestEnsayoRos(unittest.TestCase):
+    # Instala rclpy falso
     def setUp(self):
         rf.instalar()
         self.senales = {s: signal.getsignal(s) for s in (signal.SIGINT, signal.SIGTERM)}
 
+    # Lo desinstala
     def tearDown(self):
         rf.desinstalar()
         for s, h in self.senales.items():
             signal.signal(s, h)
 
+    # Ejecuta el ensayo contra el mundo
     def ejecutar(self, mundo, *args):
         crear = rf.Node.__init__
 
+        # Crea el nodo con el mundo
         def init(nodo, nombre):
             crear(nodo, nombre)
             mundo.nodo = nodo
@@ -159,6 +176,7 @@ class TestEnsayoRos(unittest.TestCase):
                 mock.patch.object(rclpy, 'spin_once', mundo.spin_once):
             return correr(pa, *args)
 
+    # Verifica: acopla con el ejecutor real y el tag emulado
     def test_acopla_con_el_ejecutor_real_y_el_tag_emulado(self):
         mundo = Mundo(-0.06, 0.02, 8.0)
         with tempfile.TemporaryDirectory() as d:
@@ -176,6 +194,7 @@ class TestEnsayoRos(unittest.TestCase):
             self.assertLessEqual(abs(m.angular.z), 0.80)
         self.assertEqual((pub.enviados[-1].linear.x, pub.enviados[-1].angular.z), (0.0, 0.0))
 
+    # Verifica: sin ejecutar solo calcula y no crea publicador
     def test_sin_ejecutar_solo_calcula_y_no_crea_publicador(self):
         mundo = Mundo(-0.06, 0.02, 8.0)
         rc, out, _ = self.ejecutar(mundo, 'ensayo', '--estacion', '2', '--marcos', MARCOS_SIM)
@@ -184,14 +203,16 @@ class TestEnsayoRos(unittest.TestCase):
         self.assertEqual([t for _, t, _ in mundo.nodo.pubs if t == '/cmd_vel'], [])
         self.assertEqual(mundo.dock(), (-0.06, 0.02, 8.0))
 
+    # Verifica: sin tag no se mueve y no publica
     def test_sin_tag_no_se_mueve_y_no_publica(self):
         mundo = Mundo(-0.06, 0.02, 8.0, ve_tag=False)
         rc, out, err = self.ejecutar(mundo, 'ensayo', '--estacion', '2', '--marcos', MARCOS_SIM, '--ejecutar', '--zona-segura')
         self.assertEqual(rc, 1)
         self.assertIn('SIN_TAG', out)
         pub = next(p for _, t, p in mundo.nodo.pubs if t == '/cmd_vel')
-        self.assertEqual(pub.enviados, [])                      # ni siquiera ceros: no movió ni pisó a nadie
+        self.assertEqual(pub.enviados, [])  # ni siquiera ceros: no movió ni pisó a nadie
 
+    # Verifica: otro publicador de velocidades aborta antes de mover
     def test_otro_publicador_de_velocidades_aborta_antes_de_mover(self):
         mundo = Mundo(-0.06, 0.02, 8.0)
         otro = rf.Ns(node_name='otro', node_namespace='/')
@@ -201,15 +222,17 @@ class TestEnsayoRos(unittest.TestCase):
         self.assertIn('publicadores', err)
         self.assertEqual(mundo.dock(), (-0.06, 0.02, 8.0))
 
+    # Verifica: odometria perdida durante el movimiento detiene con ceros
     def test_odometria_perdida_durante_el_movimiento_detiene_con_ceros(self):
         mundo = Mundo(-0.10, 0.0, 0.0)
-        mundo.odom_hasta = mundo.t + 3.3                     # la odometría se corta en pleno avance (empieza hacia t+3.0)
+        mundo.odom_hasta = mundo.t + 3.3  # la odometría se corta en pleno avance (empieza hacia t+3.0)
         rc, out, _ = self.ejecutar(mundo, 'ensayo', '--estacion', '2', '--marcos', MARCOS_SIM, '--ejecutar', '--zona-segura')
         self.assertEqual(rc, 1)
         self.assertIn('ODOM_PERDIDA', out)
         pub = next(p for _, t, p in mundo.nodo.pubs if t == '/cmd_vel')
         self.assertEqual((pub.enviados[-1].linear.x, pub.enviados[-1].angular.z), (0.0, 0.0))
 
+    # Verifica: marcos sin medir da error claro
     def test_marcos_sin_medir_da_error_claro(self):
         mundo = Mundo(-0.06, 0.02, 8.0)
         rc, _, err = self.ejecutar(mundo, 'ensayo', '--estacion', '2', '--marcos', str(RAIZ / 'carrito' / 'config' / 'marcos.yaml'))
@@ -217,6 +240,7 @@ class TestEnsayoRos(unittest.TestCase):
         self.assertIn('falta medir', err)
 
 
+# Fila de paradas de prueba
 def fila(**kw):
     base = dict(k=0, vuelta=1, estacion=1, err_pos_pre_m=0.10, err_ang_pre_deg=3.0, err_pos_post_m=0.01, err_ang_post_deg=0.5,
                 err_norm_pre=2.5, err_norm_post=0.25, correcciones=1, exito=True, motivo='', cd=1.0, ca=1.0, uso_cd=True, uso_ca=True)
@@ -224,6 +248,7 @@ def fila(**kw):
     return base
 
 
+# Escribe un CSV de prueba
 def escribir(ruta, filas):
     with open(ruta, 'w', newline='') as f:
         w = csv.DictWriter(f, fieldnames=CAMPOS_PARADAS)
@@ -231,7 +256,9 @@ def escribir(ruta, filas):
         w.writerows(filas)
 
 
+# Pruebas de analizar
 class TestAnalizar(unittest.TestCase):
+    # Verifica: estadisticas con datos conocidos
     def test_estadisticas_con_datos_conocidos(self):
         filas = [fila(), fila(err_norm_pre=0.5, err_norm_post=0.4, err_pos_pre_m=0.02, err_pos_post_m=0.016),
                  fila(err_norm_pre=2.0, err_norm_post=3.0, exito=False, correcciones=3, motivo='REINTENTOS_AGOTADOS'),
@@ -247,12 +274,14 @@ class TestAnalizar(unittest.TestCase):
         self.assertAlmostEqual(e['pos_pre_cm'][0], (10 + 2 + 10) / 3, places=9)
         self.assertEqual(e['motivos']['SIN_TAG'], 1)
 
+    # Verifica: percentil por rango mas cercano
     def test_percentil_por_rango_mas_cercano(self):
         self.assertEqual(aa.percentil(list(range(1, 21))), 19)
         self.assertEqual(aa.percentil([5.0]), 5.0)
         self.assertEqual(aa.percentil([3, 1, 2], 0.5), 2)
         self.assertIsNone(aa.percentil([]))
 
+    # Verifica: escribe graficos svg validos y resumen
     def test_escribe_graficos_svg_validos_y_resumen(self):
         with tempfile.TemporaryDirectory() as d:
             ruta = Path(d) / 'p.csv'
@@ -264,8 +293,9 @@ class TestAnalizar(unittest.TestCase):
                 dom = minidom.parse(str(Path(d) / 'g' / nombre))
                 self.assertEqual(dom.documentElement.tagName, 'svg')
             barras = (Path(d) / 'g' / 'acople_errores.svg').read_text()
-            self.assertEqual(barras.count('fill="#999"'), 5 + 1)          # 5 barras + 1 muestra de la leyenda
+            self.assertEqual(barras.count('fill="#999"'), 5 + 1)  # 5 barras + 1 muestra de la leyenda
 
+    # Verifica: una sola parada y series constantes no rompen
     def test_una_sola_parada_y_series_constantes_no_rompen(self):
         with tempfile.TemporaryDirectory() as d:
             ruta = Path(d) / 'p.csv'
@@ -273,6 +303,7 @@ class TestAnalizar(unittest.TestCase):
             rc, _, err = correr(aa, str(ruta), '--salida', str(Path(d) / 'g'))
             self.assertEqual(rc, 0, msg=err)
 
+    # Verifica: archivo inexistente vacio o con otro formato
     def test_archivo_inexistente_vacio_o_con_otro_formato(self):
         with tempfile.TemporaryDirectory() as d:
             self.assertEqual(correr(aa, str(Path(d) / 'no.csv'))[0], 1)
@@ -288,6 +319,7 @@ class TestAnalizar(unittest.TestCase):
             escribir(texto, [fila(err_norm_pre='abc')])
             self.assertEqual(correr(aa, str(texto))[0], 1)
 
+    # Verifica: lee lo que escribe prueba calibracion adaptativa
     def test_lee_lo_que_escribe_prueba_calibracion_adaptativa(self):
         with tempfile.TemporaryDirectory() as d:
             ruta = str(Path(d) / 'p.csv')
@@ -297,7 +329,9 @@ class TestAnalizar(unittest.TestCase):
             self.assertIn('Paradas: 16', out)
 
 
+# Pruebas de calibracion adaptativa
 class TestCalibracionAdaptativa(unittest.TestCase):
+    # Verifica: simular resume y guarda csv
     def test_simular_resume_y_guarda_csv(self):
         with tempfile.TemporaryDirectory() as d:
             rc, out, _ = correr(pca, 'simular', '--vueltas', '6', '--csv-paradas', str(Path(d) / 'p.csv'),
@@ -307,6 +341,7 @@ class TestCalibracionAdaptativa(unittest.TestCase):
             self.assertEqual(len(leer_csv(Path(d) / 'p.csv')), 24)
             self.assertEqual(len(leer_csv(Path(d) / 't.csv')), 24)
 
+    # Verifica: repetir reproduce y permite otro alpha
     def test_repetir_reproduce_y_permite_otro_alpha(self):
         with tempfile.TemporaryDirectory() as d:
             t = str(Path(d) / 't.csv')
@@ -318,6 +353,7 @@ class TestCalibracionAdaptativa(unittest.TestCase):
                 cd = float(linea.split('cd=')[1].split()[0])
                 self.assertAlmostEqual(cd, 1.01, delta=0.03)
 
+    # Verifica: argumentos invalidos
     def test_argumentos_invalidos(self):
         for args in (('simular', '--vueltas', '0'), ('simular', '--alpha', '1.5'), ('simular', '--cd', '0')):
             with self.assertRaises(SystemExit) as c, contextlib.redirect_stderr(io.StringIO()):
@@ -328,3 +364,4 @@ class TestCalibracionAdaptativa(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+

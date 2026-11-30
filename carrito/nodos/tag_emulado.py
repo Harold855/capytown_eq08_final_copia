@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Nodo ROS 2 que emula la medición del tag a partir de la pose simulada.
+
 import math
 import random
 import sys
@@ -8,32 +10,36 @@ from typing import Dict, Optional, Tuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from carrito.granprix_carrito.docks import DOCKS_HTML, Dock  # noqa: E402
-from carrito.granprix_carrito.gestor_reset import cuaternion_de_dth, yaw_de_cuaternion  # noqa: E402
-from carrito.granprix_carrito.transformacion_camara_dock import Marcos, cargar_marcos  # noqa: E402
-from geometria_dock.transformaciones import Pose2D, componer, invertir  # noqa: E402
+from carrito.granprix_carrito.docks import DOCKS_HTML, Dock
+from carrito.granprix_carrito.gestor_reset import cuaternion_de_dth, yaw_de_cuaternion
+from carrito.granprix_carrito.transformacion_camara_dock import Marcos, cargar_marcos
+from geometria_dock.transformaciones import Pose2D, componer, invertir
 
 
+# Campo de visión y rango de la cámara emulada
 @dataclass(frozen=True)
 class ModeloCamara:
-    hfov_deg: float = 68.8
-    vfov_deg: float = 54.9
-    z_min_m: float = 0.10
-    z_max_m: float = 0.60
-    angulo_max_deg: float = 60.0
+    hfov_deg: float = 68.8  # campo de visión horizontal (°)
+    vfov_deg: float = 54.9  # campo de visión vertical (°)
+    z_min_m: float = 0.10  # distancia mínima (m)
+    z_max_m: float = 0.60  # distancia máxima (m)
+    angulo_max_deg: float = 60.0  # ángulo máximo del tag respecto a la cámara (°)
 
 
+# Ruido y pérdidas de la medición emulada
 @dataclass(frozen=True)
 class RuidoTag:
-    sigma_pos_m: float = 0.001
-    sigma_dth_deg: float = 0.5
-    prob_perdida: float = 0.0
+    sigma_pos_m: float = 0.001  # ruido de posición (m)
+    sigma_dth_deg: float = 0.5  # ruido angular (°)
+    prob_perdida: float = 0.0  # probabilidad de perder el cuadro
 
+    # Valida los ruidos y la probabilidad
     def __post_init__(self) -> None:
         if min(self.sigma_pos_m, self.sigma_dth_deg) < 0 or not 0 <= self.prob_perdida <= 1:
             raise ValueError('sigmas >= 0 y prob_perdida en [0, 1]')
 
 
+# Medición (x, y, z, dth) que vería la cámara del tag de un dock
 def medicion_emulada(marcos: Marcos, estacion: int, pose_mapa: Pose2D, docks: Dict[int, Dock] = DOCKS_HTML,
                      abajo_m: float = 0.0) -> Tuple[float, float, float, float]:
     robot_dock = componer(invertir(docks[estacion].pose), pose_mapa)
@@ -44,12 +50,14 @@ def medicion_emulada(marcos: Marcos, estacion: int, pose_mapa: Pose2D, docks: Di
     return -tag_cam.y, y, z, -math.degrees(tag_cam.th)
 
 
+# True si el tag cae dentro del campo y rango de la cámara
 def es_visible(medicion: Tuple[float, float, float, float], modelo: ModeloCamara = ModeloCamara()) -> bool:
     x, y, z, dth = medicion
     return (modelo.z_min_m <= z <= modelo.z_max_m and abs(math.degrees(math.atan2(x, z))) <= modelo.hfov_deg / 2
             and abs(math.degrees(math.atan2(y, z))) <= modelo.vfov_deg / 2 and abs(dth) <= modelo.angulo_max_deg)
 
 
+# Tag más cercano visible, con ruido; None si no hay
 def ver_tag(marcos: Marcos, pose_mapa: Pose2D, modelo: ModeloCamara = ModeloCamara(), ruido: RuidoTag = RuidoTag(),
             rng: Optional[random.Random] = None, docks: Dict[int, Dock] = DOCKS_HTML,
             abajo_m: float = 0.0) -> Optional[Tuple[int, float, float, float, float]]:
@@ -66,7 +74,7 @@ def ver_tag(marcos: Marcos, pose_mapa: Pose2D, modelo: ModeloCamara = ModeloCama
             z + rng.gauss(0, ruido.sigma_pos_m), dth + rng.gauss(0, ruido.sigma_dth_deg))
 
 
-PARAMETROS = {
+PARAMETROS = {  # parámetros del nodo y valores por defecto
     'marcos_yaml': '', 'pose_topic': '/sim/pose', 'tag_topic': '/tag/pose', 'dock_topic': '/pit/dock',
     'publicar_dock': False, 'frame_id': 'camera_optical_frame', 'hz': 10.0, 'sigma_pos_m': 0.001, 'sigma_dth_deg': 0.5,
     'prob_perdida': 0.0, 'semilla': 0, 'abajo_m': 0.0, 'hfov_deg': 68.8, 'vfov_deg': 54.9, 'z_min_m': 0.10,
@@ -74,13 +82,16 @@ PARAMETROS = {
 }
 
 
+# Define el nodo del tag emulado (rclpy se importa aquí)
 def _clase_nodo():
     from geometry_msgs.msg import PoseStamped
     from rclpy.node import Node
     from rclpy.qos import qos_profile_sensor_data
     from std_msgs.msg import Int32
 
+    # Nodo que emula /tag/pose desde /sim/pose
     class TagEmulado(Node):
+        # Carga marcos y crea suscripción, publicadores y temporizador
         def __init__(self):
             super().__init__('tag_emulado')
             for nombre, defecto in PARAMETROS.items():
@@ -98,6 +109,7 @@ def _clase_nodo():
             self.create_subscription(PoseStamped, p['pose_topic'], self._pose, qos_profile_sensor_data)
             self.create_timer(1.0 / p['hz'], self._tick)
 
+        # Guarda la pose simulada (solo en el marco map)
         def _pose(self, msg):
             o = msg.pose.orientation
             try:
@@ -110,6 +122,7 @@ def _clase_nodo():
                 return
             self._ultima, self._nueva = (msg.header.stamp, Pose2D(msg.pose.position.x, msg.pose.position.y, yaw)), True
 
+        # Publica la medición emulada si hay una pose nueva
         def _tick(self):
             if self._ultima is None or not self._nueva:
                 return
@@ -131,6 +144,7 @@ def _clase_nodo():
     return TagEmulado
 
 
+# Arranca el nodo
 def main(args=None):
     import rclpy
     rclpy.init(args=args)
@@ -147,3 +161,4 @@ def main(args=None):
 
 if __name__ == '__main__':
     main()
+

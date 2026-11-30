@@ -1,31 +1,23 @@
 #!/usr/bin/env python3
-"""Evalúa cómo evolucionan las escalas cd y ca durante varios pits. No mueve ningún robot.
+# Evalúa cómo evolucionan las escalas cd y ca durante varios pits.
 
-    python3 scripts/roscar_v01/prueba_calibracion_adaptativa.py simular --cd 1.01 --ca 1.09 --vueltas 4
-    python3 scripts/roscar_v01/prueba_calibracion_adaptativa.py repetir --tramos tramos.csv --alpha 0.2 0.35 0.5
-
-simular: circuito completo con un robot simulado cuyas escalas reales el controlador no conoce (tramo, acople,
-         medición del tag y estimador, como en la carrera). repetir: vuelve a calcular las escalas con los tramos
-         medidos de verdad (CalibradorTramo.exportar_tramos), para probar otro alpha sin repetir la tanda.
-Salida 0 siempre que corra; la evaluación se lee en pantalla. Con --csv-* guarda lo que pide la evidencia.
-"""
 import argparse
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from carrito.granprix_carrito.acople import ConfigAcople, acoplar  # noqa: E402
-from carrito.granprix_carrito.calibracion import ALPHA_REF, EstimadorEscalas  # noqa: E402
-from carrito.granprix_carrito.calibracion_tramo import CalibradorTramo, leer_tramos  # noqa: E402
-from carrito.granprix_carrito.docks import DOCKS_HTML, ORDEN, siguiente  # noqa: E402
-from carrito.granprix_carrito.planificador import Escalas, comandar, planificar_tramo  # noqa: E402
-from simulacion.robot_simulado import RobotSimulado  # noqa: E402
-from geometria_dock.transformaciones import Pose2D  # noqa: E402
+from carrito.granprix_carrito.acople import ConfigAcople, acoplar
+from carrito.granprix_carrito.calibracion import ALPHA_REF, EstimadorEscalas
+from carrito.granprix_carrito.calibracion_tramo import CalibradorTramo, leer_tramos
+from carrito.granprix_carrito.docks import DOCKS_HTML, ORDEN, siguiente
+from carrito.granprix_carrito.planificador import Escalas, comandar, planificar_tramo
+from simulacion.robot_simulado import RobotSimulado
+from geometria_dock.transformaciones import Pose2D
 
 
+# Devuelve (CalibradorTramo, RobotSimulado)
 def simular_circuito(cd=1.01, ca=1.09, vueltas=4, alpha=ALPHA_REF, escalas_ini=(1.0, 1.0), ruido_mov=0.01, ruido_tag_m=0.002,
                      ruido_tag_deg=0.25, semilla=0, cfg=ConfigAcople()):
-    """Devuelve (CalibradorTramo, RobotSimulado). El robot sale de E1 sobre su marca; el planificador parte de la pose medida."""
     est = EstimadorEscalas(Escalas(*escalas_ini), alpha, robot='simulado', v_ref=cfg.v, w_ref=cfg.w)
     cal = CalibradorTramo(est)
     r = RobotSimulado(Pose2D(0, 0, 0), 1, cd, ca, ruido_mov, ruido_mov, ruido_tag_m, ruido_tag_deg, 0.0, semilla)
@@ -47,11 +39,12 @@ def simular_circuito(cd=1.01, ca=1.09, vueltas=4, alpha=ALPHA_REF, escalas_ini=(
     return cal, r
 
 
+# Resumen de escalas y errores
 def resumen(cal, cd=None, ca=None):
     est = cal.estimador
     print('vuelta est  pre_cm  pre_deg  corr  post_cm  post_deg    cd     ca')
     for p in cal.paradas:
-        f = lambda x, m: '   -  ' if x is None else f'{x * m:6.2f}'  # noqa: E731
+        f = lambda x, m: '   -  ' if x is None else f'{x * m:6.2f}'
         print(f'{p.vuelta or 0:5d} E{p.estacion}  {f(p.err_pos_pre_m, 100)}  {f(p.err_ang_pre_deg, 1)}   {p.correcciones:4d}  '
               f'{f(p.err_pos_post_m, 100)}  {f(p.err_ang_post_deg, 1)}   {p.cd:.3f}  {p.ca:.3f}')
     e = est.escalas
@@ -63,6 +56,7 @@ def resumen(cal, cd=None, ca=None):
               f'{ev.n_mejoran}/{ev.n} = {ev.fraccion:.0%} -> {"CUMPLE" if ev.cumple else "no cumple"} (umbral 70 %)')
 
 
+# Repite el circuito para varios alpha
 def repetir(tramos, alphas):
     for alpha in alphas:
         est = EstimadorEscalas(Escalas(), alpha)
@@ -75,8 +69,9 @@ def repetir(tramos, alphas):
               f'convergencia {est.convergencia()}')
 
 
+# Línea de comandos
 def main(argv=None):
-    p = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    p = argparse.ArgumentParser(description='Evalúa cómo evolucionan las escalas cd y ca durante varios pits')
     sub = p.add_subparsers(dest='modo', required=True)
     s = sub.add_parser('simular')
     s.add_argument('--cd', type=float, default=1.01, help='escala real de distancia (el controlador no la conoce)')
@@ -111,3 +106,4 @@ def main(argv=None):
 
 if __name__ == '__main__':
     raise SystemExit(main())
+

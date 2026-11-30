@@ -1,9 +1,5 @@
-"""Eventos que genera NUESTRA lógica de misión, con un formato único: una línea JSON por evento (JSONL).
+# Eventos que genera NUESTRA lógica de misión, con un formato único: una línea JSON por evento (JSONL).
 
-Es la fuente de `cronometro.py` y `metricas.py`. Registrar nunca debe detener al robot: si el disco falla se sigue en memoria
-y queda anotado en `error_escritura`. Un corte a mitad de escritura deja a lo sumo la última línea incompleta, que `leer_eventos`
-descarta. No sustituye al `grabador` del curso (video, rosbag2): es el registro de lo que decidió nuestra máquina.
-"""
 from __future__ import annotations
 
 import json
@@ -14,25 +10,29 @@ from collections import deque
 from dataclasses import dataclass, field
 from typing import Any, Callable, Deque, Dict, List, Optional
 
+# tipos de evento válidos
 TIPOS = ('inicio', 'estado', 'entrada', 'acople', 'solicitud', 'resultado', 'rechazo', 'ignorado', 'reset', 'pit_cerrado', 'pit', 'pit_vencido',
          'vuelta', 'aviso', 'falla', 'fin')
-DURABLES = ('falla', 'fin', 'vuelta')      # estos fuerzan fsync
+DURABLES = ('falla', 'fin', 'vuelta')  # estos fuerzan fsync
 
 
+# Un evento de la misión
 @dataclass(frozen=True)
 class Evento:
-    ts: float
-    tipo: str
-    estado: Optional[str] = None
-    vuelta: Optional[int] = None
-    estacion: Optional[int] = None
-    motivo: Optional[str] = None
-    datos: Dict[str, Any] = field(default_factory=dict)
+    ts: float  # hora (s Unix)
+    tipo: str  # tipo de evento
+    estado: Optional[str] = None  # estado de la máquina
+    vuelta: Optional[int] = None  # vuelta
+    estacion: Optional[int] = None  # estación
+    motivo: Optional[str] = None  # motivo (falla, rechazo...)
+    datos: Dict[str, Any] = field(default_factory=dict)  # datos propios del tipo
 
+    # Evento como diccionario
     def a_dict(self) -> dict:
         return {'ts': self.ts, 'tipo': self.tipo, 'estado': self.estado, 'vuelta': self.vuelta, 'estacion': self.estacion,
                 'motivo': self.motivo, 'datos': self.datos}
 
+    # Crea un Evento desde un diccionario; falla si es inválido
     @classmethod
     def desde_dict(cls, d: dict) -> 'Evento':
         if not isinstance(d, dict) or d.get('tipo') not in TIPOS or not isinstance(d.get('ts'), (int, float)) \
@@ -44,6 +44,7 @@ class Evento:
         return cls(float(d['ts']), d['tipo'], d.get('estado'), d.get('vuelta'), d.get('estacion'), d.get('motivo'), datos)
 
 
+# Deja un valor listo para JSON
 def _limpio(x: Any) -> Any:
     if isinstance(x, float):
         return x if math.isfinite(x) else None
@@ -54,7 +55,9 @@ def _limpio(x: Any) -> Any:
     return x if x is None or isinstance(x, (bool, int, str)) else str(x)
 
 
+# Guarda los eventos en memoria y en un JSONL
 class RegistroEventos:
+    # Fija reloj, archivo y tope en memoria
     def __init__(self, reloj_ts: Callable[[], float] = time.time, ruta: Optional[str] = None, maximo: int = 50000) -> None:
         self._reloj, self._ruta, self._f = reloj_ts, ruta, None
         self._mem: Deque[Evento] = deque(maxlen=maximo)
@@ -66,10 +69,12 @@ class RegistroEventos:
             except OSError as e:
                 self.error_escritura = str(e)
 
+    # Eventos en memoria
     @property
     def eventos(self) -> List[Evento]:
         return list(self._mem)
 
+    # Añade un evento (y lo escribe si hay archivo)
     def registrar(self, tipo: str, estado: Optional[str] = None, vuelta: Optional[int] = None, estacion: Optional[int] = None,
                   motivo: Optional[str] = None, datos: Optional[dict] = None) -> Evento:
         if tipo not in TIPOS:
@@ -86,14 +91,15 @@ class RegistroEventos:
                 self.error_escritura, self._f = str(e), None
         return ev
 
+    # Cierra el archivo
     def cerrar(self) -> None:
         if self._f is not None:
             self._f.close()
             self._f = None
 
 
+# Lee un JSONL. La última línea incompleta (corte de energía) se descarta
 def leer_eventos(ruta: str) -> List[Evento]:
-    """Lee un JSONL. La última línea incompleta (corte de energía) se descarta; una línea mala en medio es un error."""
     with open(ruta, encoding='utf-8') as f:
         lineas = f.read().split('\n')
     if lineas and lineas[-1] == '':
@@ -107,3 +113,4 @@ def leer_eventos(ruta: str) -> List[Evento]:
                 break
             raise ValueError(f'{ruta}, línea {i + 1}: {e}') from e
     return out
+

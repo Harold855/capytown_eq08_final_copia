@@ -1,19 +1,5 @@
-"""Estrategia de cambio de pieza: un solo programa, el rol es un parámetro.
+# Estrategia de cambio de pieza: un solo programa, el rol es un parámetro.
 
-PLANTILLA PROVISIONAL. Cumple `EstrategiaDeCambio.cambiar(pose, pieza_trae)` de
-docs/arquitectura/02 del repositorio del docente. Sirve para probar la lógica y los tiempos con un
-brazo simulado; no mueve nada real hasta que exista el puerto oficial y se enseñen las poses.
-
-Principios:
-- Falla cerrada: sin poses configuradas devuelve NO_CONFIGURADO y no llama al brazo.
-- Valida antes de mover: pieza esperada, tolerancia de la pose, alcance de la cuna y bandeja.
-- Si un paso falla no intenta maniobras de recuperación: el estado del brazo es incierto y lo
-  gestiona el supervisor del curso (congela el brazo). Nunca devuelve ok sin haber terminado.
-- Un límite de tiempo propio (`tiempo_max_s`); el límite real del pit (10 s) incluye al carrito.
-- Solo usa el objeto `brazo`; no habla con el broker ni con el hardware.
-
-Supuesto: `pieza_dejo` es la pieza que queda en la cuna (None en E4).
-"""
 from __future__ import annotations
 
 import math
@@ -25,10 +11,12 @@ from .posiciones import PosesRol
 from .puerto import BrazoJetCobot, Pieza, Pose6, PoseDock, ResultadoCambio
 from .roles import PIEZAS_POR_BANDEJA, ROLES
 
-Paso = Tuple[str, Callable[[], Optional[str]]]
+Paso = Tuple[str, Callable[[], Optional[str]]]  # un paso: nombre y acción
 
 
+# Estrategia de cambio de pieza de un rol (un solo programa)
 class EstrategiaCambio:
+    # Fija rol, brazo, poses y tolerancias
     def __init__(self, rol: int, brazo: BrazoJetCobot, poses: Optional[PosesRol],
                  geo: GeometriaEstacion = GeometriaEstacion(), *, tol_pos_m: float = 0.04,
                  tol_ang_deg: float = 6.0, tiempo_max_s: float = 8.0,
@@ -39,17 +27,18 @@ class EstrategiaCambio:
         self._tol_pos, self._tol_ang, self._tmax, self._reloj = tol_pos_m, tol_ang_deg, tiempo_max_s, reloj
         self._indice = 0  # siguiente ranura de bandeja (0 a 3)
 
+    # Ranura de bandeja en uso
     @property
     def indice(self) -> int:
         return self._indice
 
+    # Fija la ranura de bandeja al reanudar
     def fijar_indice(self, indice: int) -> None:
-        """Para reanudar tras un reinicio: el contrato no informa qué ranura toca."""
         if not 0 <= indice <= PIEZAS_POR_BANDEJA:
             raise ValueError('índice fuera de la bandeja')
         self._indice = indice
 
-    # ------------------------------------------------------------------ validación
+    # Motivo de rechazo si la pose o la pieza no sirven; None si sirven
     def _validar(self, pose: PoseDock, pieza_trae: Optional[Pieza]) -> Optional[str]:
         if self._poses is None or self._poses.rol != self._rol.estacion:
             return 'NO_CONFIGURADO'
@@ -65,23 +54,27 @@ class EstrategiaCambio:
             return 'FUERA_DE_ALCANCE'
         return None
 
-    # ------------------------------------------------------------------ pasos
+    # Mueve el brazo; devuelve un error o None
     def _mover(self, pose: Pose6) -> Optional[str]:
         return None if self._brazo.mover_coords(pose) else 'MOVIMIENTO_FALLIDO'
 
+    # Abre la pinza; devuelve un error o None
     def _abrir(self) -> Optional[str]:
         return None if self._brazo.abrir_pinza() else 'PINZA_NO_ABRIO'
 
+    # Cierra la pinza y valida que tomó la pieza
     def _cerrar(self) -> Optional[str]:
         r = self._brazo.cerrar_pinza()
         return None if r == 'agarrado' else ('AGARRE_EN_VACIO' if r == 'vacia' else 'PINZA_ERROR')
 
+    # Pasos del rol con la pose medida
     def _plan(self, pose: PoseDock) -> List[Paso]:
         p, i = self._poses, self._indice
         assert p is not None
         dx_mm, dy_mm = (v * 1000.0 for v in compensar(pose, self._geo).delta_en_brazo)
 
-        def cuna(base: Pose6) -> Pose6:  # la compensación solo afecta a lo que está sobre el carrito
+        # Compensa una pose de la cuna con el desplazamiento medido
+        def cuna(base: Pose6) -> Pose6:
             return (base[0] + dx_mm, base[1] + dy_mm, base[2], base[3], base[4], base[5])
 
         pasos: List[Paso] = []
@@ -109,14 +102,14 @@ class EstrategiaCambio:
                 ('abrir_pinza_cuna', self._abrir),
                 ('cuna_subir_colocar', lambda: self._mover(cuna(p.cuna_aprox))),
             ]
-        # El carrito no debe salir con el brazo sobre su trayectoria: pose libre al final.
-        pasos.append(('pose_libre', lambda: self._mover(p.pose_libre)))
+        pasos.append(('pose_libre', lambda: self._mover(p.pose_libre)))  # El carrito no debe salir con el brazo sobre su trayectoria
         return pasos
 
-    # ------------------------------------------------------------------ interfaz
+    # Ejecuta el cambio de pieza y devuelve el resultado
     def cambiar(self, pose: PoseDock, pieza_trae: Optional[Pieza]) -> ResultadoCambio:
         t0 = self._reloj()
 
+        # Arma el ResultadoCambio
         def fin(ok: bool, error: Optional[str] = None) -> ResultadoCambio:
             return ResultadoCambio(ok, self._rol.coloca if ok else None, self._reloj() - t0, error)
 
@@ -134,3 +127,4 @@ class EstrategiaCambio:
             return fin(False, f'EXCEPCION {type(e).__name__}: {e}')
         self._indice += 1
         return fin(True)
+

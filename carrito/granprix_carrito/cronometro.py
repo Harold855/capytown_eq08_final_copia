@@ -1,9 +1,5 @@
-"""Tiempos de vueltas, sectores y pits calculados desde los eventos de la misión (por si la base no los ofrece).
+# Tiempos de vueltas, sectores y pits calculados desde los eventos de la misión.
 
-Vuelta = desde la llegada a E1 hasta el fin del pit de E4 (la misma que se publica en `vuelta`). Los cuatro sectores suman
-exactamente la vuelta: S1 llegada E1 -> llegada E2, S2 E2 -> E3, S3 E3 -> E4 y S4 llegada E4 -> fin de su pit (cada sector
-incluye el pit de su estación de salida). Un dato que falta queda en None y nunca se inventa.
-"""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -12,21 +8,24 @@ from typing import Dict, List, Optional, Sequence, Tuple
 from .eventos_mision import Evento
 
 
+# Tiempos de una vuelta
 @dataclass(frozen=True)
 class VueltaTiempo:
-    numero: int
-    t_inicio: float
-    t_fin: float
-    duracion: float
-    sectores: Tuple[Optional[float], ...]       # 4
-    pits: Tuple[Optional[float], ...]           # 4, tiempo de pit por estación
-    valida: bool
+    numero: int  # número de vuelta
+    t_inicio: float  # inicio (s)
+    t_fin: float  # fin (s)
+    duracion: float  # duración (s)
+    sectores: Tuple[Optional[float], ...]  # tiempo de cada sector (s)
+    pits: Tuple[Optional[float], ...]  # tiempo de pit por estación (s)
+    valida: bool  # vuelta con sus 4 paradas válidas
 
 
+# a - b; None si falta alguno
 def _resta(a: Optional[float], b: Optional[float]) -> Optional[float]:
     return None if a is None or b is None else a - b
 
 
+# Calcula los tiempos de cada vuelta desde los eventos
 def vueltas_desde_eventos(eventos: Sequence[Evento]) -> List[VueltaTiempo]:
     llegadas: Dict[Tuple[int, int], float] = {}
     pits: Dict[Tuple[int, int], dict] = {}
@@ -53,16 +52,16 @@ def vueltas_desde_eventos(eventos: Sequence[Evento]) -> List[VueltaTiempo]:
     return out
 
 
+# Última, mejor y delta como en el tablero (delta = última − mejor)
 def resumen_vueltas(vueltas: Sequence[VueltaTiempo]) -> dict:
-    """Última, mejor y delta como en el tablero (delta = última − mejor)."""
     if not vueltas:
         return {'ultima': None, 'mejor': None, 'delta': None, 'media': None}
     d = [v.duracion for v in vueltas]
     return {'ultima': d[-1], 'mejor': min(d), 'delta': d[-1] - min(d), 'media': sum(d) / len(d)}
 
 
+# (vuelta, estación de destino, duración) de cada tramo
 def tramos_desde_eventos(eventos: Sequence[Evento]) -> List[Tuple[int, int, float]]:
-    """(vuelta, estación de destino, duración) de cada tramo: del inicio de NAVEGANDO a la llegada (MIDIENDO)."""
     salida, out = None, []
     for e in eventos:
         if e.tipo == 'estado' and e.estado == 'NAVEGANDO':
@@ -73,3 +72,4 @@ def tramos_desde_eventos(eventos: Sequence[Evento]) -> List[Tuple[int, int, floa
         elif e.tipo == 'estado' and e.estado == 'FALLA':
             salida = None
     return out
+

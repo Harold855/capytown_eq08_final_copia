@@ -1,14 +1,6 @@
 #!/usr/bin/env python3
-"""Convierte la pose del tag (salida de medir_tag.py) en pose del robot en el dock y en el mapa, u obtiene el montaje.
+# Convierte la pose del tag en pose del robot en el dock y en el mapa.
 
-    python3 scripts/camara/medir_tag.py una --camara-yaml cam.yaml --tag-id 2 | \\
-        python3 scripts/roscar_v01/pose_dock.py convertir --marcos carrito/config/marcos.yaml
-
-    python3 scripts/camara/medir_tag.py una --camara-yaml cam.yaml --tag-id 2 | \\
-        python3 scripts/roscar_v01/pose_dock.py montaje --tag-en-dock 0.38,0,0 --robot-en-dock 0,0,0
-
-Códigos de salida: 0 bien; 1 error o datos no válidos; 2 la pose está fuera del dock (convertir). Solo calcula.
-"""
 import argparse
 import json
 import math
@@ -16,11 +8,12 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from carrito.granprix_carrito import transformacion_camara_dock as mc  # noqa: E402
-from comun.yaml_estricto import ErrorYaml  # noqa: E402
-from geometria_dock.transformaciones import desde_grados  # noqa: E402
+from carrito.granprix_carrito import transformacion_camara_dock as mc
+from comun.yaml_estricto import ErrorYaml
+from geometria_dock.transformaciones import desde_grados
 
 
+# Texto "a,b,c" -> tres números
 def _terna(texto):
     try:
         a, b, c = (float(v) for v in texto.split(','))
@@ -29,10 +22,12 @@ def _terna(texto):
     return a, b, c
 
 
+# Opciones de la línea de comandos
 def construir_parser():
-    p = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    p = argparse.ArgumentParser(description='Convierte la pose del tag (salida de medir_tag.py) en pose del robot en el dock y en el mapa')
     sub = p.add_subparsers(dest='comando', required=True)
 
+    # Opciones de la medición del tag
     def medicion(q):
         q.add_argument('--json', help='salida de medir_tag.py (si no se da y no hay --x-m, se lee de la entrada estándar)')
         for k in ('x-m', 'y-m', 'z-m', 'dth-deg'):
@@ -50,6 +45,7 @@ def construir_parser():
     return p
 
 
+# Lee la medición (opciones o JSON)
 def _leer(a):
     if a.x_m is not None:
         d = {'aceptada': True, 'id': a.estacion, 'x_m': a.x_m, 'y_m': a.y_m, 'z_m': a.z_m, 'dth_deg': a.dth_deg}
@@ -67,6 +63,7 @@ def _leer(a):
     return d
 
 
+# Subcomandos: convertir, montaje
 def main(argv=None):
     a = construir_parser().parse_args(argv)
     try:
@@ -92,3 +89,4 @@ def main(argv=None):
 
 if __name__ == '__main__':
     sys.exit(main())
+

@@ -1,18 +1,6 @@
 #!/usr/bin/env python3
-"""Diagnóstico de SOLO LECTURA del ROSCar, con veredicto OK / AVISO / FALLA.
+# Diagnóstico de SOLO LECTURA del ROSCar, con veredicto OK / AVISO / FALLA.
 
-Complementa a preflight.sh (que vuelca información sin juzgarla). No publica en ningún tópico, no
-cambia parámetros y no llama servicios: solo escucha. Revisa lo que pide la sección 1.1 de la
-división: entorno ROS, nodos, /cmd_vel, odometría (publicadores y frecuencia), IMU, LiDAR, batería,
-calibración activa de odom_corrector, cámara, disco y hora.
-
-Uso (en el Pi5, dentro del contenedor con ROS 2 cargado y el bringup en marcha):
-    python3 scripts/roscar_v01/diagnostico_roscar.py
-    python3 scripts/roscar_v01/diagnostico_roscar.py --ventana 8 --r-esperado 0.03145 --b-eff-esperado 0.2138
-    python3 scripts/roscar_v01/diagnostico_roscar.py --simular ok      # sin robot: prueba el script
-    python3 scripts/roscar_v01/diagnostico_roscar.py --simular mal
-Código de salida: 1 si hay alguna FALLA.
-"""
 import argparse
 import glob
 import json
@@ -24,28 +12,26 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-DOMINIO_GRANPRIX = '8'
+DOMINIO_GRANPRIX = '8'  # dominio ROS del GranPrix
 R0, B0 = 0.0325, 0.24  # valores que asume el firmware (r0, b0); no se tocan
-# Conjuntos de parámetros vistos en RC-0 y RC-1, para saber de dónde viene la calibración activa.
-CALIBRACIONES_CONOCIDAS = [
+CALIBRACIONES_CONOCIDAS = [  # Conjuntos de parámetros vistos en RC-0 y RC-1
     (0.03145, 0.2138, 'ROSCar 4 calibrado en RC-1 (solo vale para ese robot)', 'INFO'),
     (0.0311, 0.2259, 'valores iniciales del docente en RC-0', 'AVISO'),
     (0.031256, 0.2450, 'copia instalada de capytown_esan, editada por otro grupo (no usar)', 'AVISO'),
     (0.0316, 0.2332, 'calibración de otro grupo encontrada en el robot en RC-1 (no usar)', 'AVISO'),
     (0.0230, 0.1350, 'prueba de sensibilidad de RC-0 / YAML equivocado: NO es una calibración', 'FALLA'),
 ]
-TOPICOS_ESCUCHA = ['/odom', '/odom_raw', '/imu', '/battery', '/battery_state', '/scan']
+TOPICOS_ESCUCHA = ['/odom', '/odom_raw', '/imu', '/battery', '/battery_state', '/scan']  # tópicos que se escuchan
 
 
-# --------------------------------------------------------------------------- lógica pura
+# Extrae el número de la salida de `ros2 param get`
 def parsear_param(texto):
-    """Extrae el número de la salida de `ros2 param get`. Devuelve None si no hay."""
     m = re.search(r'value is:\s*(-?[0-9.]+(?:e-?\d+)?)', texto or '')
     return float(m.group(1)) if m else None
 
 
+# Frecuencia y periodo máximo a partir de instantes de llegada (s)
 def estadisticas(tiempos, ventana):
-    """Frecuencia y periodo máximo a partir de instantes de llegada (s)."""
     n = len(tiempos)
     if n < 2:
         return {'n': n, 'hz': 0.0 if n == 0 else None, 'periodo_max_s': None}
@@ -54,13 +40,13 @@ def estadisticas(tiempos, ventana):
             'periodo_max_s': max(b - a for a, b in zip(t, t[1:]))}
 
 
+# k_lin y k_ang que aplica odom_corrector (los reporta su log de arranque)
 def factores(r, b_eff):
-    """k_lin y k_ang que aplica odom_corrector (los reporta su log de arranque)."""
     return r / R0, (r / R0) * (B0 / b_eff)
 
 
+# Evalúa las lecturas y devuelve [(nivel, mensaje)]
 def evaluar(d):
-    """Devuelve [(nivel, mensaje)] con nivel INFO, OK, AVISO o FALLA. Función pura."""
     r = []
     add = lambda n, m: r.append((n, m))
     env = d.get('env', {})
@@ -164,9 +150,8 @@ def evaluar(d):
     return r
 
 
-# --------------------------------------------------------------------------- recolección
+# Escucha el grafo ROS 2 sin publicar
 def recolectar(ventana, esperado):
-    """Escucha el grafo ROS 2 sin publicar. Requiere rclpy (Pi5 / contenedor con ROS 2 cargado)."""
     import os
     import rclpy
     from rclpy.qos import qos_profile_sensor_data
@@ -175,7 +160,7 @@ def recolectar(ventana, esperado):
     nodo = rclpy.create_node('diagnostico_roscar')
     propio = nodo.get_name()
     try:
-        fin = time.monotonic() + 2.0  # descubrimiento
+        fin = time.monotonic() + 2.0  # ventana de descubrimiento (s)
         while time.monotonic() < fin:
             rclpy.spin_once(nodo, timeout_sec=0.1)
         nodos = sorted(f'{ns.rstrip("/")}/{n}' for n, ns in nodo.get_node_names_and_namespaces() if n != propio)
@@ -183,6 +168,7 @@ def recolectar(ventana, esperado):
         pubs_cmd = [f'{i.node_namespace.rstrip("/")}/{i.node_name}' for i in nodo.get_publishers_info_by_topic('/cmd_vel')]
         llegadas, ultimo, subs = {}, {}, []
 
+        # Resumen de un mensaje recibido (odometría o genérico)
         def resumen(topico, msg):
             if hasattr(msg, 'twist') and hasattr(msg.twist, 'twist'):
                 return {'vx': msg.twist.twist.linear.x, 'wz': msg.twist.twist.angular.z}
@@ -193,6 +179,7 @@ def recolectar(ventana, esperado):
         for t in TOPICOS_ESCUCHA:
             if t in topicos and topicos[t]:
                 llegadas[t] = []
+                # Guarda la hora de llegada de cada mensaje
                 def cb(msg, t=t):
                     llegadas[t].append(time.monotonic())
                     if t != '/scan' and t != '/imu':
@@ -229,6 +216,7 @@ def recolectar(ventana, esperado):
     return datos
 
 
+# Dispositivos y datos del sistema
 def _sistema():
     return {'dispositivos': {'video': sorted(glob.glob('/dev/video*')),
                              'serial': sorted(glob.glob('/dev/ttyUSB*') + glob.glob('/dev/ttyACM*'))},
@@ -236,6 +224,7 @@ def _sistema():
             'fecha': datetime.now().isoformat(timespec='seconds')}
 
 
+# Lecturas simuladas para --simular
 def simulado(escenario, esperado):
     ok = {
         'env': {'ROS_DOMAIN_ID': '8', 'ROS_LOCALHOST_ONLY': '1', 'ROS_DISTRO': 'humble'},
@@ -263,9 +252,9 @@ def simulado(escenario, esperado):
     return ok
 
 
-# --------------------------------------------------------------------------- salida
+# Línea de comandos del diagnóstico
 def main(argv=None):
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = argparse.ArgumentParser(description='Diagnóstico de SOLO LECTURA del ROSCar, con veredicto OK / AVISO / FALLA', formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--ventana', type=float, default=5.0, help='segundos escuchando los tópicos (2 a 30)')
     p.add_argument('--r-esperado', type=float, dest='r', help='wheel_radius que debería estar activo')
     p.add_argument('--b-eff-esperado', type=float, dest='b', help='wheel_separation que debería estar activo')
@@ -304,3 +293,4 @@ def main(argv=None):
 
 if __name__ == '__main__':
     raise SystemExit(main())
+

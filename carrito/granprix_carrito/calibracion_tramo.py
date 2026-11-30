@@ -1,14 +1,5 @@
-"""Coordina las mediciones de cada parada con el estimador de escalas `EstimadorEscalas`.
+# Coordina las mediciones de cada parada con el estimador de escalas `EstimadorEscalas`.
 
-Garantiza lo que el estimador necesita para no converger sesgado:
-- el tramo se observa con la pose medida al SALIR del pit anterior y la pose medida al LLEGAR, antes de
-  cualquier corrección del acople (se toma de `ResultadoAcople.pose_inicial`, no se puede pasar otra);
-- el comando es el realmente enviado en el tramo; los movimientos del acople no se mezclan;
-- cada parada guarda el error antes y después con el mismo criterio, para evaluar la reducción (>= 70 %).
-
-Python puro, sin ROS. El criterio de error normalizado (peor de posición/tolerancia y ángulo/tolerancia) es nuestro:
-el reto no define cómo se compara el error antes y después.
-"""
 from __future__ import annotations
 
 import csv
@@ -25,54 +16,62 @@ from .planificador import TOL_ANG_DEG, TOL_POS_M, Comando, error_acople
 from .pose_dock import PoseDock
 
 
+# 1.0 = justo en el límite del reto; menor es mejor
 def error_normalizado(pos_m: float, ang_deg: float, tol_pos_m: float = TOL_POS_M, tol_ang_deg: float = TOL_ANG_DEG) -> float:
-    """1.0 = justo en el límite del reto; menor es mejor."""
     return max(pos_m / tol_pos_m, ang_deg / tol_ang_deg)
 
 
+# Un tramo recorrido: poses inicial y final y comando
 @dataclass(frozen=True)
 class TramoObservado:
-    inicio: Optional[Pose2D]
-    fin: Optional[Pose2D]
-    cmd: Comando
-    t: Optional[float] = None
+    inicio: Optional[Pose2D]  # pose al inicio del tramo
+    fin: Optional[Pose2D]  # pose al final del tramo
+    cmd: Comando  # comando enviado
+    t: Optional[float] = None  # instante (s)
 
 
+# Datos de una parada (pit) para la evidencia
 @dataclass(frozen=True)
 class Parada:
-    k: int
-    vuelta: Optional[int]
-    estacion: int
-    err_pos_pre_m: Optional[float]
-    err_ang_pre_deg: Optional[float]
-    err_pos_post_m: Optional[float]
-    err_ang_post_deg: Optional[float]
-    correcciones: int
-    exito: bool
-    motivo: Optional[str]
-    cd: float
-    ca: float
-    registro: Optional[Registro] = None
+    k: int  # número de parada
+    vuelta: Optional[int]  # vuelta
+    estacion: int  # estación
+    err_pos_pre_m: Optional[float]  # error de posición antes del pit (m)
+    err_ang_pre_deg: Optional[float]  # error angular antes del pit (°)
+    err_pos_post_m: Optional[float]  # error de posición después (m)
+    err_ang_post_deg: Optional[float]  # error angular después (°)
+    correcciones: int  # correcciones del acople
+    exito: bool  # acople válido
+    motivo: Optional[str]  # motivo de fallo (None si ok)
+    cd: float  # escala de distancia tras la parada
+    ca: float  # escala de giro tras la parada
+    registro: Optional[Registro] = None  # observación asociada del estimador
 
+    # Error previo normalizado
     @property
     def error_pre(self) -> Optional[float]:
         return None if self.err_pos_pre_m is None else error_normalizado(self.err_pos_pre_m, self.err_ang_pre_deg)
 
+    # Error posterior normalizado
     @property
     def error_post(self) -> Optional[float]:
         return None if self.err_pos_post_m is None else error_normalizado(self.err_pos_post_m, self.err_ang_post_deg)
 
 
+# columnas de paradas.csv
 CAMPOS_PARADAS = ('k', 'vuelta', 'estacion', 'err_pos_pre_m', 'err_ang_pre_deg', 'err_pos_post_m', 'err_ang_post_deg',
                   'err_norm_pre', 'err_norm_post', 'correcciones', 'exito', 'motivo', 'cd', 'ca', 'uso_cd', 'uso_ca')
-CAMPOS_TRAMOS = ('k', 't', 'v', 'w', 'L_cmd', 'phi_cmd', 'x0', 'y0', 'th0', 'x1', 'y1', 'th1')
+CAMPOS_TRAMOS = ('k', 't', 'v', 'w', 'L_cmd', 'phi_cmd', 'x0', 'y0', 'th0', 'x1', 'y1', 'th1')  # columnas de tramos.csv
 
 
+# Error (posición, ángulo) de una pose; (None, None) si falta
 def _error(p: Optional[PoseDock]):
     return (None, None) if p is None else error_acople(p.dx, p.dy, p.dth_deg)
 
 
+# Une las mediciones de cada parada con el estimador
 class CalibradorTramo:
+    # Guarda el estimador
     def __init__(self, estimador: EstimadorEscalas) -> None:
         self.estimador = estimador
         self._salida: Optional[Pose2D] = None
@@ -80,26 +79,27 @@ class CalibradorTramo:
         self._paradas: List[Parada] = []
         self._tramos: List[TramoObservado] = []
 
+    # Paradas cerradas
     @property
     def paradas(self) -> tuple:
         return tuple(self._paradas)
 
+    # Tramos observados
     @property
     def tramos(self) -> tuple:
         return tuple(self._tramos)
 
+    # Pose medida con el tag al salir del pit
     def salida(self, pose_mapa: Optional[Pose2D]) -> None:
-        """Pose medida con el tag al salir del pit (la medición posterior al intercambio). None = no se vio."""
         self._salida = pose_mapa
 
+    # Lo realmente enviado en el tramo
     def comando(self, efectivo: Comando) -> None:
-        """Lo realmente enviado en el tramo (`EjecutorMovimiento.comando_efectivo`), no el nominal."""
         self._cmd = efectivo
 
+    # Al final del pit: observa el tramo recién recorrido
     def cerrar_parada(self, estacion: int, acople: ResultadoAcople, post: Optional[PoseDock] = None,
                       vuelta: Optional[int] = None, t: Optional[float] = None) -> Parada:
-        """Al final del pit: observa el tramo recién recorrido, guarda los errores y deja la salida para el tramo siguiente.
-        `post` es la medición tras el intercambio; si falta se usa la última del acople (el robot no se movió)."""
         fin = None if acople.pose_inicial is None else acople.pose_inicial.mapa
         registro = None
         if self._cmd is not None:
@@ -115,16 +115,13 @@ class CalibradorTramo:
         self._cmd = None
         return parada
 
-    # ------------------------------------------------------------------ evaluación
+    # Fracción de paradas con error posterior menor que el previo
     def evaluacion(self, excluir_dentro: bool = False) -> EvaluacionParadas:
-        """Fracción de paradas con error posterior menor que el previo. `excluir_dentro` omite las que ya
-        llegaron dentro del reto (la rúbrica no aclara cómo cuentan)."""
         pares = [(p.error_pre, p.error_post) for p in self._paradas if p.error_pre is not None and p.error_post is not None]
         return evaluar_reduccion(pares, tolerancia=1.0, excluir_dentro=excluir_dentro)
 
-    # ------------------------------------------------------------------ CSV
+    # `anexar` añade renglones a un archivo existente
     def exportar_paradas(self, ruta: str, anexar: bool = False) -> None:
-        """`anexar` añade renglones a un archivo existente (varios ensayos seguidos) sin repetir el encabezado."""
         nuevo = not (anexar and os.path.exists(ruta) and os.path.getsize(ruta) > 0)
         with open(ruta, 'a' if anexar else 'w', newline='', encoding='utf-8') as f:
             w = csv.DictWriter(f, fieldnames=CAMPOS_PARADAS)
@@ -139,8 +136,8 @@ class CalibradorTramo:
                             'motivo': p.motivo, 'cd': p.cd, 'ca': p.ca, 'uso_cd': None if r is None else r.uso_cd,
                             'uso_ca': None if r is None else r.uso_ca})
 
+    # Lo necesario para repetir la estimación fuera de línea (`leer_tramos`)
     def exportar_tramos(self, ruta: str) -> None:
-        """Lo necesario para repetir la estimación fuera de línea (`leer_tramos`)."""
         with open(ruta, 'w', newline='', encoding='utf-8') as f:
             w = csv.DictWriter(f, fieldnames=CAMPOS_TRAMOS)
             w.writeheader()
@@ -152,11 +149,13 @@ class CalibradorTramo:
                 w.writerow(fila)
 
 
+# Inverso de `exportar_tramos`
 def leer_tramos(ruta: str) -> List[TramoObservado]:
-    """Inverso de `exportar_tramos`. Una pose con algún campo vacío se lee como None (tag no visto)."""
+    # Texto a float; None si está vacío
     def num(x: str) -> Optional[float]:
         return float(x) if x not in ('', None) else None
 
+    # Pose (x, y, th) de una fila; None si falta
     def pose(f: dict, n: str) -> Optional[Pose2D]:
         v = [num(f[f'{c}{n}']) for c in ('x', 'y', 'th')]
         return None if any(x is None for x in v) else Pose2D(*v)
@@ -170,3 +169,4 @@ def leer_tramos(ruta: str) -> List[TramoObservado]:
             cmd = Comando(phi, L, v, w, abs(phi) / abs(w) if w else 0.0, L / v)
             out.append(TramoObservado(pose(fila, '0'), pose(fila, '1'), cmd, num(fila['t'])))
     return out
+

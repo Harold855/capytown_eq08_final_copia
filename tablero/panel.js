@@ -1,25 +1,27 @@
 'use strict';
-// Prototipo de extensión del tablero. Lee datos.json (que escribe metricas.py o datos_simulados.py) y NO decide nada:
-// los botones solo envían una orden si se abre con ?api=URL, y el contrato de esa API es provisional.
-const P = new URLSearchParams(location.search);
-const FUENTE = P.get('fuente') || 'datos/datos.json';
-const API = P.get('api');
-const CADA = Math.max(250, Number(P.get('cada')) || 500);
-const TERMINALES = ['FIN', 'FALLA'];
-const $ = (id) => document.getElementById(id);
-const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt !== undefined) e.textContent = txt; return e; };
-const num = (x) => typeof x === 'number' && Number.isFinite(x);
-const fmt = (x, d = 1, u = '') => (num(x) ? x.toFixed(d) + u : '—');
-const tiempo = (s) => (num(s) ? `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}` : '—');
-const vaciar = (n) => { while (n.firstChild) n.removeChild(n.firstChild); };
+// Panel del tablero: lee datos.json y no decide nada.
+const P = new URLSearchParams(location.search);  // parámetros de la URL
+const FUENTE = P.get('fuente') || 'datos/datos.json';  // archivo de datos (?fuente=)
+const API = P.get('api');  // URL de la API de órdenes (?api=)
+const CADA = Math.max(250, Number(P.get('cada')) || 500);  // periodo de refresco en ms (mínimo 250)
+const TERMINALES = ['FIN', 'FALLA'];  // estados que terminan la misión
+const $ = (id) => document.getElementById(id);  // atajo para getElementById
+const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt !== undefined) e.textContent = txt; return e; };  // crea un elemento con clase y texto
+const num = (x) => typeof x === 'number' && Number.isFinite(x);  // true si es un número finito
+const fmt = (x, d = 1, u = '') => (num(x) ? x.toFixed(d) + u : '—');  // número con decimales y unidad; — si falta
+const tiempo = (s) => (num(s) ? `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}` : '—');  // segundos -> m:ss.s
+const vaciar = (n) => { while (n.firstChild) n.removeChild(n.firstChild); };  // borra los hijos de un nodo
 
+// pinta pares clave-valor en un nodo
 function kv(nodo, filas) {
   vaciar(nodo);
   for (const [k, v, cls] of filas) { nodo.appendChild(el('span', '', k)); nodo.appendChild(el('span', cls || '', v)); }
 }
 
+// clase CSS según el estado
 function claseEstado(e) { return e === 'FALLA' ? 'mal' : e === 'FIN' ? 'ok' : e === 'ESPERA' || e === 'SIN_DATOS' ? '' : 'activo'; }
 
+// chip de fuente, estado y aviso de datos viejos
 function cabecera(d, m) {
   const f = $('fuente');
   f.textContent = d.fuente === 'simulado' ? 'DATOS SIMULADOS' : 'EN VIVO';
@@ -35,6 +37,7 @@ function cabecera(d, m) {
   a.textContent = viejo ? `DATOS DESACTUALIZADOS (${edad.toFixed(0)} s): el estado mostrado puede no ser el real` : '';
 }
 
+// color de un sector: morado (mejor), verde o amarillo
 function colorSector(vueltas, n, i) {
   const v = vueltas[n].sectores[i];
   if (!num(v)) return '';
@@ -45,6 +48,7 @@ function colorSector(vueltas, n, i) {
   return num(prev) && v <= prev ? 'verde' : 'amarillo';
 }
 
+// bloque de cronometraje: resumen y tabla de vueltas
 function cronometraje(m) {
   const c = m.cronometraje;
   kv($('crono-resumen'), [['Vuelta', `${Math.min(m.estado.vuelta || 0, m.mision.vueltas_total)}/${m.mision.vueltas_total}`], ['Última', tiempo(c.ultima)],
@@ -63,6 +67,7 @@ function cronometraje(m) {
   });
 }
 
+// bloque de estaciones
 function estaciones(d, m) {
   const g = $('est-grid');
   vaciar(g);
@@ -78,12 +83,14 @@ function estaciones(d, m) {
   }
 }
 
+// bloque del carrito
 function carrito(d, m) {
   const t = d.telemetria || {};
   kv($('carrito-kv'), [['Pieza', m.estado.pieza || 'vacío'], ['cd', fmt(m.estado.cd, 3)], ['ca', fmt(m.estado.ca, 3)], ['v', fmt(t.v, 2, ' m/s')],
     ['ω', fmt(t.w, 2, ' rad/s')], ['Batería', fmt(t.bateria, 2, ' V')], ['Latencia', fmt(t.latencia_ms, 0, ' ms')], ['Video', t.video || 'lo da el tablero base']]);
 }
 
+// bloque de banderas, turno y enlace
 function banderas(d) {
   const b = d.banderas || {}, i = d.intervenciones || { contador: 0, bitacora: [] };
   kv($('banderas-kv'), [['Bandera', b.bandera || '—', b.bandera === 'roja' ? 'mal' : ''], ['Turno', b.turno === true ? 'autorizado' : b.turno === false ? 'NO autorizado' : '—'],
@@ -94,6 +101,7 @@ function banderas(d) {
   if (!i.bitacora.length) ul.appendChild(el('li', 'tenue', 'sin intervenciones registradas'));
 }
 
+// bloque de pits: tiempos, errores y reducción
 function pits(m) {
   const p = m.pits, r = p.reduccion, e = m.escalas, ru = m.rubrica_estimada;
   kv($('pits-kv'), [['Pits', `${m.mision.pits_validos}/${m.mision.pits} válidos (de ${m.mision.pits_esperados})`], ['Tiempo medio / máx.', `${fmt(p.t_medio_s)} / ${fmt(p.t_max_s)} s`],
@@ -104,6 +112,7 @@ function pits(m) {
     ['Puntos (estimación)', `tanda ${ru.tanda_pts}/4 · pieza ${ru.pieza_pts}/3`]]);
 }
 
+// bloque del verificador de evidencias
 function evidencia(d) {
   const ev = d.evidencia, ul = $('evidencia-lista');
   vaciar(ul);
@@ -116,6 +125,7 @@ function evidencia(d) {
   for (const h of ev.hallazgos.filter((x) => x.nivel !== 'OK').slice(0, 14)) ul.appendChild(el('li', h.nivel, `${h.nivel} ${h.item}: ${h.detalle}`));
 }
 
+// últimos eventos de la misión
 function eventos(m) {
   const ul = $('eventos-lista');
   vaciar(ul);
@@ -126,23 +136,26 @@ function eventos(m) {
   }
 }
 
+// pinta todos los bloques
 function pintar(d) {
   const m = d.metricas;
   cabecera(d, m); cronometraje(m); estaciones(d, m); carrito(d, m); banderas(d); pits(m); evidencia(d); eventos(m);
 }
 
+// lee los datos (fetch, o datos.js con doble clic)
 async function cargar() {
-  if (location.protocol === 'file:' && window.DATOS) return window.DATOS;      // doble clic: no hay fetch posible, se usa datos.js
+  if (location.protocol === 'file:' && window.DATOS) return window.DATOS;
   try {
     const r = await fetch(FUENTE + (FUENTE.includes('?') ? '&' : '?') + 't=' + Date.now(), { cache: 'no-store' });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     return await r.json();
   } catch (e) {
-    if (window.DATOS) return window.DATOS;      // abierto con doble clic (file://): usa datos.js
+    if (window.DATOS) return window.DATOS;
     throw e;
   }
 }
 
+// envía una orden a la API si está configurada
 async function orden(nombre) {
   const a = $('aviso');
   if (!API) { a.hidden = false; a.textContent = 'Sin API: este panel es de solo lectura. Ábrelo con ?api=URL del tablero para enviar órdenes.'; return; }
@@ -153,10 +166,12 @@ async function orden(nombre) {
   } catch (e) { a.hidden = false; a.textContent = `La orden "${nombre}" NO se envió: ${e.message}`; }
 }
 
+// botones de control
 document.querySelectorAll('[data-orden]').forEach((b) => b.addEventListener('click', () => orden(b.dataset.orden)));
 $('estop').addEventListener('click', () => orden('estop'));
 $('api').textContent = API ? `API: ${API}` : 'Sin ?api=: botones de solo demostración';
 
+// refresca el panel cada CADA ms
 async function ciclo() {
   try { pintar(await cargar()); }
   catch (e) { const a = $('aviso'); a.hidden = false; a.textContent = `Sin datos de ${FUENTE}: ${e.message}`; }

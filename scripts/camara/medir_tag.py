@@ -1,43 +1,22 @@
 #!/usr/bin/env python3
-"""Mide la pose de un AprilTag con una cámara calibrada: corrige la distorsión, filtra por calidad y agrega cuadros.
+# Mide la pose de un AprilTag con una cámara calibrada.
 
-    # Una medición agregada de 10 cuadros (la pose solo se entrega si el tag es único, de calidad y estable):
-    python3 scripts/camara/medir_tag.py una --camara 0 --camara-yaml experimentos/dia03_camara/camara_calibrada.yaml --tag-id 3
-
-    # Flujo continuo, un JSON por cuadro, con mediana móvil de 5:
-    python3 scripts/camara/medir_tag.py continuo --camara 0 --camara-yaml ... --ventana 5 --segundos 30
-
-    # Comparar con la verdad medida con regla y transportador y guardar la evidencia (también lo que falle):
-    python3 scripts/camara/medir_tag.py comparar --camara 0 --camara-yaml ... --esperado-z-cm 28 --esperado-x-cm 0 \\
-        --esperado-dth 0 --csv experimentos/dia03_camara_medicion/mediciones.csv
-
-    # Resumen de la evidencia (errores medio, p95 y máximo contra una tolerancia):
-    python3 scripts/camara/medir_tag.py resumen --csv experimentos/dia03_camara_medicion/mediciones.csv
-
-La fuente es `--camara` (índice, ruta o pipeline), `--imagen` o `--video`. La cámara se da con `--camara-yaml` (una
-calibración de `calibrar_focal.py` o `calibrar_damero.py`; con la de damero hay que añadir `--tamano-mm`) o, SIN
-calibrar y solo para pruebas, con `--fov-h` y `--tamano-mm`.
-
-Pose en el sistema de la CÁMARA (x a la derecha, y hacia abajo, z hacia adelante), x, y, z en METROS y dth en GRADOS.
-NO está en el marco del dock: faltan el montaje de la cámara en el carrito y `dock_frames.yaml`.
-
-Códigos de salida: 0 medición aceptada; 1 error o datos no válidos; 2 no aceptada (sin tag, inestable, poca calidad)
-o la evidencia no cumple; 3 faltan dependencias. Solo lee la cámara: no mueve ningún robot.
-"""
 import argparse
 import json
 import sys
 import time
 from pathlib import Path
 
-RAIZ = Path(__file__).resolve().parents[2]
+RAIZ = Path(__file__).resolve().parents[2]  # raíz del repositorio
 sys.path.insert(0, str(RAIZ))
 
 
+# Opciones de la línea de comandos
 def construir_parser():
-    p = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    p = argparse.ArgumentParser(description='Mide la pose de un AprilTag con una cámara calibrada')
     sub = p.add_subparsers(dest='comando', required=True)
 
+    # Opciones de la fuente de imagen (imagen, video o cámara)
     def fuente(q):
         g = q.add_mutually_exclusive_group()
         g.add_argument('--camara', help='índice, ruta (/dev/video0) o pipeline GStreamer (defecto 0)')
@@ -80,10 +59,12 @@ def construir_parser():
     return p
 
 
+# Redondea los números para imprimir
 def _redondeo(d):
     return {k: (round(v, 5) if isinstance(v, float) else _redondeo(v) if isinstance(v, dict) else v) for k, v in d.items()}
 
 
+# Subcomandos: una, continuo, comparar, resumen
 def main(argv=None, abrir_camara=None):
     args = construir_parser().parse_args(argv)
     try:
@@ -150,6 +131,7 @@ def main(argv=None, abrir_camara=None):
         return 1
 
 
+# Elige la fuente de cuadros
 def _fuente(args, md, abrir_camara):
     if args.imagen:
         return md.fotogramas_imagen(args.imagen)
@@ -160,6 +142,7 @@ def _fuente(args, md, abrir_camara):
         origen = args.camara if args.camara is not None else '0'
         origen = int(origen) if str(origen).isdigit() else origen
 
+        # Abre la cámara
         def abrir_camara():
             cap = cv2.VideoCapture(origen)
             if args.ancho:
@@ -170,6 +153,7 @@ def _fuente(args, md, abrir_camara):
     return md.fotogramas_camara(abrir_camara)
 
 
+# Crea la cámara de medición (con o sin calibración)
 def _camara(args, md, primero):
     if args.camara_yaml:
         if args.fov_h is not None:
@@ -181,10 +165,12 @@ def _camara(args, md, primero):
     return md.CamaraTag.desde_fov(ancho, alto, args.fov_h, args.tamano_mm)
 
 
+# Modo continuo: mediana móvil de los cuadros
 def _continuo(args, md, cam, criterios, primero, fotogramas):
     filtro = md.FiltroMediana(args.ventana) if args.ventana else None
     validos, n, t0 = 0, 0, time.monotonic()
 
+    # Cuadros a medir
     def cuadros():
         yield primero
         yield from fotogramas
@@ -206,3 +192,4 @@ def _continuo(args, md, cam, criterios, primero, fotogramas):
 
 if __name__ == '__main__':
     sys.exit(main())
+

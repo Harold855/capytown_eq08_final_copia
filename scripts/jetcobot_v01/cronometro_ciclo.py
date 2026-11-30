@@ -7,16 +7,17 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-PRESUPUESTO_PIT_S = 10.0
-MARCAS = {
+PRESUPUESTO_PIT_S = 10.0  # presupuesto del pit (s)
+MARCAS = {  # marcas de cada fase
     1: ['inicio', 'tomado_de_almacen', 'colocado_en_cuna', 'brazo_libre'],
     2: ['inicio', 'retirado_de_cuna', 'dejado_en_recepcion', 'tomado_de_almacen', 'colocado_en_cuna', 'brazo_libre'],
     3: ['inicio', 'retirado_de_cuna', 'dejado_en_recepcion', 'tomado_de_almacen', 'colocado_en_cuna', 'brazo_libre'],
     4: ['inicio', 'retirado_de_cuna', 'dejado_en_recepcion', 'brazo_libre'],
 }
-CABECERA = ['fecha', 'rol', 'corrida', 'fuente', 'marca', 't_acum_s', 't_fase_s']
+CABECERA = ['fecha', 'rol', 'corrida', 'fuente', 'marca', 't_acum_s', 't_fase_s']  # columnas del CSV
 
 
+# Tiempos por fase a partir de las marcas acumuladas
 def calcular_fases(tiempos):
     out, previo = [], None
     for marca, t in tiempos:
@@ -25,6 +26,7 @@ def calcular_fases(tiempos):
     return out
 
 
+# Pide Enter en cada marca y devuelve los tiempos
 def medir(marcas, entrada=input, reloj=time.monotonic):
     tiempos, t0 = [], None
     for m in marcas:
@@ -35,6 +37,7 @@ def medir(marcas, entrada=input, reloj=time.monotonic):
     return tiempos
 
 
+# Añade las filas al CSV
 def guardar(ruta, filas):
     ruta = Path(ruta)
     ruta.parent.mkdir(parents=True, exist_ok=True)
@@ -46,6 +49,7 @@ def guardar(ruta, filas):
         w.writerows(filas)
 
 
+# Línea de comandos del cronómetro
 def main(argv=None):
     p = argparse.ArgumentParser(description='Cronómetro manual de un cambio de pieza, por fases', formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--rol', type=int, choices=[1, 2, 3, 4], required=True)

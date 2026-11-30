@@ -14,25 +14,31 @@ import time
 from datetime import datetime, timezone
 from typing import Any, Callable, Iterable, List, Optional, Sequence
 
-RUTA_DEFECTO = os.path.join('experimentos', 'registro', 'registro_experimental.jsonl')
+RUTA_DEFECTO = os.path.join('experimentos', 'registro', 'registro_experimental.jsonl')  # archivo por defecto
+# tipos de prueba válidos
 TIPOS = ('recta', 'giro', 'cuadrado', 'acople', 'calibracion_camara', 'medicion_tag', 'pit', 'mision', 'jetcobot', 'evidencia', 'otro')
-ESTADOS = ('ok', 'fallo', 'parcial', 'abortado')
+ESTADOS = ('ok', 'fallo', 'parcial', 'abortado')  # estados válidos
+# campos de cada registro
 CLAVES = ('n', 'id', 'fecha', 'tipo', 'robot', 'operador', 'estado', 'parametros', 'resultados', 'notas', 'archivos', 'corrige', 'prev', 'sha')
-CERO = '0' * 64
+CERO = '0' * 64  # hash previo del primer registro
 
 
+# Registro inválido o corrupto
 class ErrorRegistro(ValueError):
     pass
 
 
+# JSON canónico (para el hash)
 def _canon(d: dict) -> str:
     return json.dumps(d, sort_keys=True, separators=(',', ':'), ensure_ascii=False, allow_nan=False)
 
 
+# SHA-256 de un texto
 def _sha(texto: str) -> str:
     return hashlib.sha256(texto.encode('utf-8')).hexdigest()
 
 
+# SHA-256 de un archivo
 def sha_archivo(ruta: str) -> str:
     h = hashlib.sha256()
     with open(ruta, 'rb') as f:
@@ -41,6 +47,7 @@ def sha_archivo(ruta: str) -> str:
     return h.hexdigest()
 
 
+# Valida un valor (sin NaN ni infinitos)
 def _valor(x: Any, donde: str) -> Any:
     if isinstance(x, float) and not math.isfinite(x):
         raise ErrorRegistro(f'{donde}: valor no finito')
@@ -53,10 +60,13 @@ def _valor(x: Any, donde: str) -> Any:
     raise ErrorRegistro(f'{donde}: tipo no admitido ({type(x).__name__})')
 
 
+# Registro JSONL encadenado por hashes
 class RegistroExperimental:
+    # Fija archivo y reloj
     def __init__(self, ruta: str = RUTA_DEFECTO, reloj: Callable[[], float] = time.time) -> None:
         self.ruta, self._reloj = ruta, reloj
 
+    # Registros en orden
     def leer(self) -> List[dict]:
         if not os.path.exists(self.ruta):
             return []
@@ -82,6 +92,7 @@ class RegistroExperimental:
             prev = r['sha']
         return out
 
+    # Añade una prueba al final del registro
     def agregar(self, tipo: str, robot: str, operador: str, estado: str, parametros: Optional[dict] = None,
                 resultados: Optional[dict] = None, notas: str = '', archivos: Iterable[str] = (), corrige: Optional[str] = None,
                 base: Optional[str] = None) -> dict:
@@ -114,6 +125,7 @@ class RegistroExperimental:
             os.fsync(f.fileno())
         return r
 
+    # Lista de problemas (vacía = íntegro)
     def verificar(self, base: Optional[str] = None) -> List[str]:
         try:
             registros = self.leer()
@@ -133,6 +145,7 @@ class RegistroExperimental:
                     problemas.append(f'{r["id"]}: el archivo {a["ruta"]} cambió después de registrarse')
         return problemas
 
+    # Exporta el registro a CSV; devuelve las filas
     def exportar_csv(self, salida: str) -> int:
         regs = self.leer()
         with open(salida, 'w', newline='', encoding='utf-8') as f:
@@ -144,10 +157,12 @@ class RegistroExperimental:
         return len(regs)
 
 
+# Verifica un archivo de registro
 def verificar_ruta(ruta: str, base: Optional[str] = None) -> List[str]:
     return RegistroExperimental(ruta).verificar(base)
 
 
+# Convierte clave=valor en (clave, valor)
 def _par(texto: str) -> tuple:
     if '=' not in texto:
         raise argparse.ArgumentTypeError(f'se esperaba clave=valor, no {texto!r}')
@@ -161,6 +176,7 @@ def _par(texto: str) -> tuple:
         return k, v
 
 
+# Línea de comandos del registro
 def main(argv: Optional[Sequence[str]] = None) -> int:
     p = argparse.ArgumentParser(description='Registro de las pruebas de laboratorio')
     p.add_argument('--ruta', default=RUTA_DEFECTO)

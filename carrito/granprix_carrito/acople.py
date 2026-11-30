@@ -22,31 +22,33 @@ from .planificador import (TOL_ANG_DEG, TOL_POS_M, V_MAX, W_MAX, Comando, Escala
                            error_acople, planificar_acople)
 from .pose_dock import PoseDock
 
-VERSION = 1
-MAX_REINTENTOS = 2
+VERSION = 1  # versión del formato de acople.yaml
+MAX_REINTENTOS = 2  # límite del reto
 
-Medir = Callable[[], Optional[PoseDock]]
-Mover = Callable[[Comando], Tuple[Comando, Resultado]]
+Medir = Callable[[], Optional[PoseDock]]  # función que entrega la pose medida del tag
+Mover = Callable[[Comando], Tuple[Comando, Resultado]]  # función que ejecuta un comando y devuelve el efectivo
 
 
+# Parámetros del acople fino
 @dataclass(frozen=True)
 class ConfigAcople:
-    tol_pos_m: float = 0.03
-    tol_ang_deg: float = 4.0
-    ganancia_pos: float = 1.0
-    ganancia_ang: float = 1.0
-    reintentos: int = MAX_REINTENTOS
-    v: float = 0.10
-    w: float = 0.50
-    error_max_m: float = 0.30
-    error_max_deg: float = 45.0
-    giro_max_deg: float = 120.0
-    reversa_max_m: float = 0.10
-    lecturas_max: int = 3
-    presupuesto_s: Optional[float] = 4.0
-    min_avance_m: float = 0.01
-    min_giro_deg: float = 1.0
+    tol_pos_m: float = 0.03  # se corrige hasta quedar dentro de esto (margen sobre los 4 cm del reto)
+    tol_ang_deg: float = 4.0  # idem sobre los 6°
+    ganancia_pos: float = 1.0  # fracción de la distancia que se avanza en cada corrección
+    ganancia_ang: float = 1.0  # fracción del giro final que se aplica
+    reintentos: int = MAX_REINTENTOS  # reintentos de acople por parada (máximo del reto)
+    v: float = 0.10  # igual a movimiento.v_ref: las escalas cd/ca valen a esa velocidad
+    w: float = 0.50  # velocidad angular (rad/s)
+    error_max_m: float = 0.30  # más lejos no se intenta acoplar
+    error_max_deg: float = 45.0  # error angular máximo para intentar acoplar (°)
+    giro_max_deg: float = 120.0  # no se hace ningún giro mayor de esto
+    reversa_max_m: float = 0.10  # marcha atrás permitida; 0 la desactiva
+    lecturas_max: int = 3  # intentos seguidos de medir antes de rendirse por tag ausente
+    presupuesto_s: Optional[float] = 4.0  # no se inicia otra corrección pasado este tiempo; None = sin límite
+    min_avance_m: float = 0.01  # avance mínimo que vale la pena corregir (m)
+    min_giro_deg: float = 1.0  # giro mínimo que vale la pena corregir (°)
 
+    # Valida los parámetros
     def __post_init__(self) -> None:
         nums = (self.tol_pos_m, self.tol_ang_deg, self.ganancia_pos, self.ganancia_ang, self.v, self.w,
                 self.error_max_m, self.error_max_deg, self.giro_max_deg, self.min_avance_m, self.min_giro_deg)
@@ -67,40 +69,47 @@ class ConfigAcople:
             raise ValueError('presupuesto_s debe ser positivo o None')
 
 
+# Una corrección: pose antes, comandos y pose después
 @dataclass(frozen=True)
 class Intento:
-    n: int
-    pose_antes: PoseDock
-    comandos: Tuple[Comando, ...]
-    efectivos: Tuple[Comando, ...]
-    pose_despues: Optional[PoseDock]
+    n: int  # número de corrección
+    pose_antes: PoseDock  # pose medida antes de corregir
+    comandos: Tuple[Comando, ...]  # comandos planeados
+    efectivos: Tuple[Comando, ...]  # comandos realmente ejecutados
+    pose_despues: Optional[PoseDock]  # pose medida después (None si no se midió)
 
 
+# Resultado del acople completo
 @dataclass(frozen=True)
 class ResultadoAcople:
-    exito: bool
-    motivo: Optional[str]
-    intentos: Tuple[Intento, ...]
-    pose_inicial: Optional[PoseDock]
-    pose_final: Optional[PoseDock]
-    duracion_s: float
+    exito: bool  # la última pose medida cumple los 4 cm y 6° del reto
+    motivo: Optional[str]  # None: ok; 'EN_BORDE': sin margen; otro: motivo
+    intentos: Tuple[Intento, ...]  # correcciones hechas
+    pose_inicial: Optional[PoseDock]  # primera pose medida
+    pose_final: Optional[PoseDock]  # última pose medida
+    duracion_s: float  # duración total (s)
 
+    # Número de correcciones hechas
     @property
     def correcciones(self) -> int:
         return len(self.intentos)
 
 
+# True si la pose cumple la tolerancia interna
 def _dentro(p: PoseDock, cfg: ConfigAcople) -> bool:
     pos, ang = error_acople(p.dx, p.dy, p.dth_deg)
     return pos <= cfg.tol_pos_m and ang <= cfg.tol_ang_deg
 
 
+# Corrección rechazada por seguridad
 class _Rechazo(Exception):
+    # Guarda el motivo del rechazo
     def __init__(self, motivo: str) -> None:
         super().__init__(motivo)
         self.motivo = motivo
 
 
+# Calcula uno o dos tramos para corregir la pose
 def _tramos(p: PoseDock, cfg: ConfigAcople) -> List[Tramo]:
     pos, ang = error_acople(p.dx, p.dy, p.dth_deg)
     if pos <= cfg.tol_pos_m:
@@ -121,18 +130,21 @@ def _tramos(p: PoseDock, cfg: ConfigAcople) -> List[Tramo]:
     return tramos
 
 
+# Tramo -> comando; marcha atrás si L < 0
 def comando_acople(tramo: Tramo, escalas: Escalas, cfg: ConfigAcople) -> Comando:
     c = comandar(Tramo(tramo.phi, abs(tramo.L)), escalas, cfg.v, cfg.w)
     return c if tramo.L >= 0 else dataclasses.replace(c, L_cmd=-c.L_cmd)
 
 
+# Comandos de una corrección completa
 def planificar_correccion(p: PoseDock, escalas: Escalas, cfg: ConfigAcople) -> List[Comando]:
     return [comando_acople(t, escalas, cfg) for t in _tramos(p, cfg)]
 
 
-Pasos = Generator[None, None, Any]
+Pasos = Generator[None, None, Any]  # generador que cede un paso por llamada
 
 
+# Llama a f; si devuelve un generador, lo recorre
 def _llamar(f: Callable, *args: Any) -> Pasos:
     r = f(*args)
     if inspect.isgenerator(r):
@@ -140,6 +152,7 @@ def _llamar(f: Callable, *args: Any) -> Pasos:
     return r
 
 
+# Corre un generador de pasos de forma bloqueante
 def correr(gen: Pasos, dormir: Callable[[float], None], periodo_s: float = 0.02) -> Any:
     try:
         while True:
@@ -149,6 +162,7 @@ def correr(gen: Pasos, dormir: Callable[[float], None], periodo_s: float = 0.02)
         return fin.value
 
 
+# Intenta medir hasta `intentos` veces
 def _leer(medir: Medir, intentos: int) -> Pasos:
     for _ in range(intentos):
         p = yield from _llamar(medir)
@@ -157,6 +171,7 @@ def _leer(medir: Medir, intentos: int) -> Pasos:
     return None
 
 
+# Motivo por el que no se debe intentar otra corrección (None = se puede)
 def _bloqueo(pose: PoseDock, n: int, cfg: ConfigAcople, transcurrido: float, parar: Optional[Callable[[], bool]]
              ) -> Optional[str]:
     if math.hypot(pose.dx, pose.dy) > cfg.error_max_m or abs(pose.dth_deg) > cfg.error_max_deg:
@@ -170,6 +185,7 @@ def _bloqueo(pose: PoseDock, n: int, cfg: ConfigAcople, transcurrido: float, par
     return None
 
 
+# Ejecuta los comandos; devuelve efectivos y motivo de fallo
 def _ejecutar(cmds: List[Comando], mover: Mover) -> Generator[None, None, Tuple[List[Comando], Optional[str]]]:
     efectivos: List[Comando] = []
     for c in cmds:
@@ -183,6 +199,7 @@ def _ejecutar(cmds: List[Comando], mover: Mover) -> Generator[None, None, Tuple[
     return efectivos, None
 
 
+# Corrige hasta quedar dentro de la tolerancia interna
 def acoplar_pasos(medir: Medir, mover: Mover, cfg: ConfigAcople = ConfigAcople(), escalas: Escalas = Escalas(),
                   reloj: Callable[[], float] = time.monotonic, debe_parar: Optional[Callable[[], bool]] = None,
                   pose_inicial: Optional[PoseDock] = None) -> Generator[None, None, ResultadoAcople]:
@@ -219,14 +236,17 @@ def acoplar_pasos(medir: Medir, mover: Mover, cfg: ConfigAcople = ConfigAcople()
     return ResultadoAcople(exito, motivo, tuple(intentos), inicial, final, reloj() - t0)
 
 
+# Versión bloqueante de `acoplar_pasos` (scripts y pruebas)
 def acoplar(medir: Medir, mover: Mover, cfg: ConfigAcople = ConfigAcople(), escalas: Escalas = Escalas(),
             reloj: Callable[[], float] = time.monotonic, debe_parar: Optional[Callable[[], bool]] = None,
             pose_inicial: Optional[PoseDock] = None, dormir: Callable[[float], None] = time.sleep) -> ResultadoAcople:
     return correr(acoplar_pasos(medir, mover, cfg, escalas, reloj, debe_parar, pose_inicial), dormir)
 
 
+# Entrega una pose estable del tag
 class MedidorTag:
 
+    # Fija reloj, lecturas requeridas y tiempos
     def __init__(self, reloj: Callable[[], float], dormir: Callable[[float], None], lecturas: int = 3,
                  espera_s: float = 0.8, timeout_s: float = 3.0) -> None:
         if lecturas < 1 or espera_s < 0 or timeout_s <= 0:
@@ -235,16 +255,20 @@ class MedidorTag:
         self._lect: Deque[Tuple[float, PoseDock]] = deque(maxlen=50)
         self._desde = float('-inf')
 
+    # Guarda una lectura con su hora
     def agregar(self, pose: PoseDock) -> None:
         self._lect.append((self._reloj(), pose))
 
+    # Solo valen las lecturas posteriores a ahora + `espera_s`
     def en_reposo(self, espera_s: Optional[float] = None) -> None:
         self._desde = self._reloj() + (self._espera if espera_s is None else espera_s)
 
+    # Sin esperar: la pose estable si ya llegaron `lecturas` mediciones
     def intentar(self) -> Optional[PoseDock]:
         nuevas = [p for t, p in self._lect if t >= self._desde]
         return self._mediana(nuevas[-self._n:]) if len(nuevas) >= self._n else None
 
+    # Espera una pose estable o vence el tiempo (por pasos)
     def esperar(self) -> Pasos:
         fin = self._reloj() + self._timeout + max(0.0, self._desde - self._reloj())
         while True:
@@ -253,9 +277,11 @@ class MedidorTag:
                 return p
             yield
 
+    # Versión bloqueante de `esperar`
     def medir(self) -> Optional[PoseDock]:
         return correr(self.esperar(), self._dormir)
 
+    # Mediana de las lecturas por componente
     @staticmethod
     def _mediana(poses: List[PoseDock]) -> PoseDock:
         dx, dy, dth = (statistics.median(getattr(p, c) for p in poses) for c in ('dx', 'dy', 'dth'))
@@ -264,12 +290,14 @@ class MedidorTag:
                                    mapa=dock_a_mapa(DOCKS_HTML[u.estacion], dx, dy, math.degrees(dth)))
 
 
+# Un `Mover` que ejecuta cada Comando con el ejecutor existente
 def mover_con_ejecutor(salida: Salida, reloj: Callable[[], float], dormir: Optional[Callable[[float], None]],
                        config: Config = Config(), cfg: ConfigAcople = ConfigAcople(),
                        odom_ok: Optional[Callable[[], bool]] = None, debe_parar: Optional[Callable[[], bool]] = None,
                        al_parar: Optional[Callable[[], None]] = None) -> Mover:
     config = dataclasses.replace(config, permitir_reversa=cfg.reversa_max_m > 0)
 
+    # Ejecuta un comando con el ejecutor, por pasos
     def pasos(cmd: Comando) -> Generator[None, None, Tuple[Comando, Resultado]]:
         ej = EjecutorMovimiento(salida, reloj, config, odom_ok, debe_parar)
         try:
@@ -277,13 +305,14 @@ def mover_con_ejecutor(salida: Salida, reloj: Callable[[], float], dormir: Optio
             yield from pasos_hasta_el_final(ej)
         finally:
             if ej.estado is not Estado.ESPERA:
-                ej.abortar('CANCELADO')
+                ej.abortar('CANCELADO')  # no hace nada si ya terminó; si se cancela a medias, frena
         if al_parar is not None:
             al_parar()
         return ej.comando_efectivo(cmd), ej.resultado()
     return pasos if dormir is None else (lambda cmd: correr(pasos(cmd), dormir, config.periodo_s))
 
 
+# Carga `acople.yaml`
 def cargar_acople(ruta: Optional[str] = None, mov: Optional[ConfigMovimiento] = None) -> ConfigAcople:
     ruta = ruta or os.path.join(DIRECTORIO_DEFECTO, 'acople.yaml')
     d = ye.cargar_mapeo(ruta)
@@ -292,6 +321,7 @@ def cargar_acople(ruta: Optional[str] = None, mov: Optional[ConfigMovimiento] = 
     if d['version'] != VERSION or isinstance(d['version'], bool):
         raise ye.ErrorYaml('acople: versión desconocida')
 
+    # Lee una sección del YAML con sus claves
     def sec(nombre: str, claves: tuple):
         s = ye.seccion(d, nombre, 'acople')
         ye.exigir_claves(s, f'acople.{nombre}', claves)

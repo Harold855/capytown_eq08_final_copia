@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
-# Parte A: diagnóstico de solo lectura en el host.
+# Parte A — diagnóstico de SOLO LECTURA en el host (Pi 5 del RosCar, por SSH o desde la terminal de TigerVNC).
+# No inicia ni detiene nada, no entra al contenedor, no usa sudo, no publica en /cmd_vel.
+# Uso:  bash scripts/parteA_host.sh [setup_log.txt]
+# Responde: ¿quién soy?, ¿qué contenedores hay?, ¿ya corre un micro-ROS Agent?, ¿existen los scripts del fabricante?
 
 LOG="${1:-setup_log.txt}"
 

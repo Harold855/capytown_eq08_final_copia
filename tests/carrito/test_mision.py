@@ -7,16 +7,17 @@ import unittest
 from dataclasses import replace
 from pathlib import Path
 
-RAIZ = Path(__file__).resolve().parents[2]
+RAIZ = Path(__file__).resolve().parents[2]  # raíz del repositorio
 sys.path.insert(0, str(RAIZ))
 from carrito.granprix_carrito import mision as ms
 from carrito.granprix_carrito.mision import ConfigMision, Mision, Seguridad, Tiempos, cargar_mision
 from comun.yaml_estricto import ErrorYaml
 
-SEMILLA = RAIZ / 'carrito' / 'config' / 'mision.yaml'
-DEJA = {1: 'A', 2: 'B', 3: 'C', 4: None}
+SEMILLA = RAIZ / 'carrito' / 'config' / 'mision.yaml'  # mision.yaml del repositorio
+DEJA = {1: 'A', 2: 'B', 3: 'C', 4: None}  # pieza que deja cada estación
 
 
+# mision.yaml con cambios de texto
 def yaml_con(cambios):
     texto = SEMILLA.read_text(encoding='utf-8')
     for a, b in cambios.items():
@@ -25,6 +26,7 @@ def yaml_con(cambios):
     return texto
 
 
+# Carga una config desde texto
 def cargar_texto(texto):
     with tempfile.TemporaryDirectory() as d:
         ruta = Path(d) / 'm.yaml'
@@ -32,10 +34,13 @@ def cargar_texto(texto):
         return cargar_mision(str(ruta))
 
 
+# Pruebas de config
 class TestConfig(unittest.TestCase):
+    # Verifica: la semilla yaml coincide con los valores por defecto
     def test_la_semilla_yaml_coincide_con_los_valores_por_defecto(self):
         self.assertEqual(cargar_mision(str(SEMILLA)), ConfigMision())
 
+    # Verifica: no se puede aflojar el reto
     def test_no_se_puede_aflojar_el_reto(self):
         with self.assertRaises(ValueError):
             ConfigMision(tiempos=Tiempos(tanda_max_s=721.0))
@@ -44,12 +49,14 @@ class TestConfig(unittest.TestCase):
         with self.assertRaises(ErrorYaml):
             cargar_texto(yaml_con({'tanda_max_s: 720.0': 'tanda_max_s: 900.0'}))
 
+    # Verifica: la cadena de piezas debe cerrar
     def test_la_cadena_de_piezas_debe_cerrar(self):
         with self.assertRaisesRegex(ErrorYaml, 'no cierra'):
             cargar_texto(yaml_con({'E3: {trae: B, deja: C}': 'E3: {trae: B, deja: D}'}))
         with self.assertRaises(ErrorYaml):
             cargar_texto(yaml_con({'E4: {trae: C, deja: null}': 'E4: {trae: C, deja: A}'}))
 
+    # Verifica: yaml estricto
     def test_yaml_estricto(self):
         casos = {'clave desconocida': {'vueltas: 4': 'vueltas: 4\nextra: 1'}, 'clave duplicada': {'vueltas: 4': 'vueltas: 4\nvueltas: 3'},
                  'versión': {'version: 1': 'version: 2'}, 'sin estación': {'  E4: {trae: C, deja: null}': ''},
@@ -59,10 +66,12 @@ class TestConfig(unittest.TestCase):
             with self.assertRaises(ErrorYaml, msg=nombre):
                 cargar_texto(yaml_con(cambios))
 
+    # Verifica: valores cargados
     def test_valores_cargados(self):
         c = cargar_texto(yaml_con({'vueltas: 4': 'vueltas: 2', 'enlace_max_s: 2.0': 'enlace_max_s: 1.5', 'reset_reintentos: 3': 'reset_reintentos: 0'}))
         self.assertEqual((c.vueltas, c.seguridad.enlace_max_s, c.tiempos.reset_reintentos), (2, 1.5, 0))
 
+    # Verifica: reintentos por parada y compuerta de esperando
     def test_reintentos_por_parada_y_compuerta_de_esperando(self):
         c = ConfigMision()
         self.assertEqual((c.tiempos.reintentos_por_parada, c.seguridad.solicitar_solo_si_esperando), (2, True))
@@ -75,6 +84,7 @@ class TestConfig(unittest.TestCase):
         with self.assertRaises(ValueError):
             ConfigMision(tiempos=Tiempos(reintentos_por_parada=3))
 
+    # Verifica: rechazos previos se cargan y se validan
     def test_rechazos_previos_se_cargan_y_se_validan(self):
         self.assertEqual(ConfigMision().seguridad.rechazos_previos[:4], ('NO_ESPERANDO', 'SIN_TURNO', 'FUERA_DE_TOLERANCIA', 'BANDERA_ROJA'))
         c = cargar_texto(yaml_con({'rechazos_previos: [NO_ESPERANDO, SIN_TURNO, FUERA_DE_TOLERANCIA, BANDERA_ROJA, RECHAZO_FORZADO]':
@@ -85,20 +95,24 @@ class TestConfig(unittest.TestCase):
             with self.assertRaises(ErrorYaml, msg=nuevo):
                 cargar_texto(yaml_con({viejo: nuevo}))
         with self.assertRaises(ErrorYaml):
-            cargar_texto(yaml_con({viejo: ''}))
+            cargar_texto(yaml_con({viejo: ''}))  # falta la clave
         with self.assertRaises(ValueError):
             ConfigMision(seguridad=Seguridad(rechazos_previos=()))
 
+    # Verifica: el yaml del repositorio es la configuracion por defecto
     def test_el_yaml_del_repositorio_es_la_configuracion_por_defecto(self):
         self.assertEqual(cargar_mision(), ConfigMision())
 
 
+# Pruebas de mision
 class TestMision(unittest.TestCase):
+    # Abre y cierra un pit de prueba
     def pit(self, m, ok=True, pieza='auto', t=100.0):
         reg = m.abrir_pit(t)
         pieza = m.pieza_deja if pieza == 'auto' else pieza
         return reg, m.cerrar_pit(ok, pieza, t + 8.0)
 
+    # Verifica: recorre las 16 paradas en orden y cierra cuatro vueltas
     def test_recorre_las_16_paradas_en_orden_y_cierra_cuatro_vueltas(self):
         m, orden, cierres = Mision(), [], []
         for k in range(16):
@@ -115,6 +129,7 @@ class TestMision(unittest.TestCase):
         self.assertTrue(m.completa)
         self.assertEqual(len(m.vueltas), 4)
 
+    # Verifica: no esta completa hasta cerrar la ultima vuelta
     def test_no_esta_completa_hasta_cerrar_la_ultima_vuelta(self):
         m = Mision()
         for _ in range(15):
@@ -123,16 +138,18 @@ class TestMision(unittest.TestCase):
         self.pit(m)
         self.assertTrue(m.completa)
 
+    # Verifica: la vuelta lleva sus tiempos y las estaciones validas
     def test_la_vuelta_lleva_sus_tiempos_y_las_estaciones_validas(self):
         m = Mision()
         for k in range(4):
             self.pit(m, ok=k != 1, pieza=None if k == 1 else 'auto', t=100.0 + 10 * k)
         v = m.vueltas[0]
         self.assertEqual((v.numero, v.t_inicio, v.t_fin), (1, 100.0, 138.0))
-        self.assertEqual(v.estaciones, (1, 3, 4))
+        self.assertEqual(v.estaciones, (1, 3, 4))  # E2 no fue válida
         self.pit(m, t=200.0)
-        self.assertEqual(m.t_inicio_vuelta, 200.0)
+        self.assertEqual(m.t_inicio_vuelta, 200.0)  # la siguiente vuelta empieza en su primer pit
 
+    # Verifica: resultado no ok y pieza inesperada se distinguen
     def test_resultado_no_ok_y_pieza_inesperada_se_distinguen(self):
         m = Mision()
         _, (pit, _) = self.pit(m, ok=False, pieza=None)
@@ -142,19 +159,22 @@ class TestMision(unittest.TestCase):
         _, (pit, _) = self.pit(m)
         self.assertTrue(pit.valido)
 
+    # Verifica: la estacion vacia exige pieza nula
     def test_la_estacion_vacia_exige_pieza_nula(self):
         m = Mision()
         for _ in range(3):
             self.pit(m)
-        _, (pit, _) = self.pit(m, pieza='C')
+        _, (pit, _) = self.pit(m, pieza='C')  # E4 debe dejar vacío
         self.assertFalse(pit.valido)
 
+    # Verifica: un pit invalido avanza la mision igual
     def test_un_pit_invalido_avanza_la_mision_igual(self):
         m = Mision()
         self.pit(m, ok=False, pieza=None)
         self.assertEqual(m.estacion, 2)
         self.assertEqual(m.pits_invalidos, 1)
 
+    # Verifica: siguiente estacion y reinicio
     def test_siguiente_estacion_y_reinicio(self):
         m = Mision()
         self.assertEqual(m.siguiente_estacion, 2)
@@ -164,6 +184,7 @@ class TestMision(unittest.TestCase):
         m.reiniciar()
         self.assertEqual((m.estacion, m.vuelta, m.completa, m.pits, m.vueltas), (1, 1, False, [], []))
 
+    # Verifica: una mision de dos vueltas
     def test_una_mision_de_dos_vueltas(self):
         m = Mision(replace(ConfigMision(), vueltas=2))
         for _ in range(7):
@@ -172,6 +193,7 @@ class TestMision(unittest.TestCase):
         self.pit(m)
         self.assertTrue(m.completa)
 
+    # Verifica: exporta pits csv con las columnas de la evidencia
     def test_exporta_pits_csv_con_las_columnas_de_la_evidencia(self):
         m = Mision()
         reg, _ = self.pit(m)

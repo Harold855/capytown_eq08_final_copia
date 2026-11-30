@@ -5,14 +5,16 @@ import argparse
 import sys
 from pathlib import Path
 
-RAIZ = Path(__file__).resolve().parents[2]
+RAIZ = Path(__file__).resolve().parents[2]  # raíz del repositorio
 sys.path.insert(0, str(RAIZ))
 
 
+# Opciones de la línea de comandos
 def construir_parser():
     p = argparse.ArgumentParser(description='Calibra la cámara con un damero: focal, punto principal y DISTORSIÓN del lente')
     sub = p.add_subparsers(dest='comando', required=True)
 
+    # Añade las opciones del damero (columnas, filas, cuadro)
     def patron(q, cuadro=True):
         q.add_argument('--cols', type=int, default=9, help='esquinas interiores por fila (defecto 9)')
         q.add_argument('--filas', type=int, default=6, help='esquinas interiores por columna (defecto 6)')
@@ -48,6 +50,7 @@ def construir_parser():
     return p
 
 
+# Subcomandos: crear, capturar, calcular, validar
 def main(argv=None):
     args = construir_parser().parse_args(argv)
     try:
@@ -77,6 +80,7 @@ def main(argv=None):
         if args.comando == 'capturar':
             import cv2
 
+            # Abre la cámara indicada (índice o ruta)
             def abrir():
                 origen = int(args.camara) if str(args.camara).isdigit() else args.camara
                 cap = cv2.VideoCapture(origen)

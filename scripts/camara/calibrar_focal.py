@@ -5,10 +5,11 @@ import argparse
 import sys
 from pathlib import Path
 
-RAIZ = Path(__file__).resolve().parents[2]
+RAIZ = Path(__file__).resolve().parents[2]  # raíz del repositorio
 sys.path.insert(0, str(RAIZ))
 
 
+# Convierte "10,20,30" en distancias (cm)
 def _distancias(texto):
     try:
         return [float(x) for x in texto.split(',') if x.strip()]
@@ -16,6 +17,7 @@ def _distancias(texto):
         raise argparse.ArgumentTypeError(f'distancias mal escritas: {texto!r} (ejemplo: 15,20,25,30,35,40)')
 
 
+# Opciones de la línea de comandos
 def construir_parser():
     p = argparse.ArgumentParser(description='Calibra la focal de la cámara con un AprilTag y distancias medidas con regla (sin damero)')
     sub = p.add_subparsers(dest='comando', required=True)
@@ -48,6 +50,7 @@ def construir_parser():
     return p
 
 
+# Subcomandos de la calibración con regla
 def main(argv=None):
     args = construir_parser().parse_args(argv)
     try:
@@ -62,6 +65,7 @@ def main(argv=None):
         if args.comando == 'capturar':
             import cv2
 
+            # Abre la cámara indicada
             def abrir():
                 origen = int(args.camara) if str(args.camara).isdigit() else args.camara
                 cap = cv2.VideoCapture(origen)

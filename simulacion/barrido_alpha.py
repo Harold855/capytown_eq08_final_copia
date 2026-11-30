@@ -10,9 +10,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from simulacion.modelo_granprix import PARAMS_DEFECTO, simular
 
-ALPHAS = (0.10, 0.20, 0.35, 0.50, 0.70)
+ALPHAS = (0.10, 0.20, 0.35, 0.50, 0.70)  # valores de alpha probados
 
 
+# Índice (1-based) del primer pit a partir del cual la serie queda dentro
 def pits_hasta(serie, real, tol):
     for i in range(len(serie)):
         if all(abs(x - real) <= tol for x in serie[i:]):
@@ -20,6 +21,7 @@ def pits_hasta(serie, real, tol):
     return len(serie) + 1
 
 
+# Corre el barrido para un robot con errores sd y sa (%)
 def correr(sd=1.0, sa=9.0, semillas=200, vueltas=4, tol=0.015):
     cd_real, ca_real = 1 + sd / 100, 1 + sa / 100
     filas = []
@@ -40,6 +42,7 @@ def correr(sd=1.0, sa=9.0, semillas=200, vueltas=4, tol=0.015):
     return cd_real, ca_real, filas
 
 
+# Imprime la tabla del barrido
 def main() -> None:
     semillas = int(sys.argv[1]) if len(sys.argv) > 1 else 200
     vueltas = int(sys.argv[2]) if len(sys.argv) > 2 else 4

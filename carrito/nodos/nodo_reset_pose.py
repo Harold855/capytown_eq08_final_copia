@@ -23,7 +23,7 @@ from carrito.granprix_carrito.pose_dock import LocalizadorDock
 from carrito.granprix_carrito.reset_pose import ResetPose
 from geometria_dock.transformaciones import Pose2D
 
-PARAMETROS = {
+PARAMETROS = {  # parámetros del nodo y valores por defecto
     'marcos_yaml': '', 'odom_topic': '/odom', 'tag_topic': '/tag/pose', 'dock_topic': '/pit/dock', 'map_frame': 'map',
     'odom_frame': 'odom', 'base_frame': 'base_footprint', 'retardo_odom_s': 0.0, 'ventana_quieto_s': 0.3,
     'edad_max_tag_s': 1.0, 'salto_max_m': 0.15, 'salto_max_deg': 20.0, 'tf_hz': 20.0, 'odom_sello_llegada': False,
@@ -31,11 +31,14 @@ PARAMETROS = {
 }
 
 
+# Sello de tiempo en segundos
 def _seg(stamp):
     return stamp.sec + stamp.nanosec * 1e-9
 
 
+# Nodo del reset de pose (servicio y TF map -> odom)
 class NodoResetPose(Node):
+    # Carga marcos y crea suscripciones, servicio y TF
     def __init__(self):
         super().__init__('reset_pose')
         for nombre, defecto in PARAMETROS.items():
@@ -58,14 +61,17 @@ class NodoResetPose(Node):
         self.create_service(Trigger, '~/aplicar', self._aplicar)
         self.create_timer(1.0 / p['tf_hz'], self._publicar_tf)
 
+    # Hora actual del reloj ROS (s)
     def _ahora(self):
         return self.get_clock().now().nanoseconds * 1e-9
 
+    # Cuenta descartes y avisa de vez en cuando
     def _avisar(self, clave, texto):
         self._ruido[clave] += 1
         if self._ruido[clave] % 100 == 1:
             self.get_logger().warning(f'{texto} (ocurrencia {self._ruido[clave]})')
 
+    # Guarda la odometría con su sello
     def _odom(self, msg):
         if msg.header.frame_id.lstrip('/') != self.p['odom_frame'] or msg.child_frame_id.lstrip('/') != self.p['base_frame']:
             self._avisar('odom', f'/odom con marcos {msg.header.frame_id!r} -> {msg.child_frame_id!r}; se esperaba '
@@ -80,6 +86,7 @@ class NodoResetPose(Node):
         t = self._ahora() if self.p['odom_sello_llegada'] else _seg(msg.header.stamp)
         self.gestor.agregar_odom(t, Pose2D(msg.pose.pose.position.x, msg.pose.pose.position.y, yaw))
 
+    # Guarda la medición del tag con su sello
     def _tag(self, msg):
         o, pos = msg.pose.orientation, msg.pose.position
         try:
@@ -91,9 +98,11 @@ class NodoResetPose(Node):
         if not self.gestor.agregar_tag(t, pos.x, pos.y, pos.z, dth):
             self._avisar('tag', '/tag/pose con valores no finitos: se descarta')
 
+    # Guarda la estación actual
     def _dock(self, msg):
         self.estacion = int(msg.data)
 
+    # Servicio: aplica el reset de pose
     def _aplicar(self, solicitud, respuesta):
         r = self.gestor.aplicar(self._ahora(), self.estacion)
         respuesta.success = bool(r.aceptado)
@@ -106,6 +115,7 @@ class NodoResetPose(Node):
         nivel(f'reset de pose en E{self.estacion}: {"aceptado" if r.aceptado else "rechazado"} {respuesta.message}')
         return respuesta
 
+    # Publica la TF map -> odom
     def _publicar_tf(self):
         mo = self.gestor.map_odom
         if mo is None:
@@ -120,6 +130,7 @@ class NodoResetPose(Node):
         self.tf.sendTransform(t)
 
 
+# Arranca el nodo
 def main(args=None):
     rclpy.init(args=args)
     nodo = NodoResetPose()

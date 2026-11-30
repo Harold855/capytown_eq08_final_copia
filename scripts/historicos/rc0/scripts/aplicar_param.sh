@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
-# Cambia un parámetro de odom_corrector (r o b_eff) con validación y registro.
+# Cambia un parámetro de odom_corrector (r o b_eff) con validación, confirmación y registro.
+# Uso:  bash scripts/aplicar_param.sh <wheel_radius|wheel_separation> <valor_en_metros> ["nota"]
+# El propósito de este script es no calcular el valor nuevo, pues este lo calcula el grupo.
+# Solo evita errores de captura, pide confirmación, comprueba que el cambio se aplicó y lo anota en bitacora_params.csv.
+# El cambio es en memoria: se pierde si se reinicia el contenedor. Al final, anota los valores finales en el YAML.
 
 PARAM="${1:-}"; VALOR="${2:-}"; NOTA="${3:-}"
 uso() { echo "Uso: bash scripts/aplicar_param.sh <wheel_radius|wheel_separation> <valor_en_metros> [\"nota\"]"; }

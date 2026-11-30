@@ -12,19 +12,22 @@ from .calibracion import EstimadorEscalas
 from .ejecutor import Config
 from .planificador import V_MAX, W_MAX
 
-VERSION = 1
+VERSION = 1  # versión del formato YAML
+# carpeta de configuración por defecto
 DIRECTORIO_DEFECTO = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'config')
 
 
+# Velocidades y límites del movimiento
 @dataclass(frozen=True)
 class ConfigMovimiento:
-    v_ref: float
-    w_ref: float
-    v_max: float
-    w_max: float
-    ejecutor: Config
+    v_ref: float  # velocidad lineal de referencia (m/s)
+    w_ref: float  # velocidad angular de referencia (rad/s)
+    v_max: float  # velocidad lineal máxima (m/s)
+    w_max: float  # velocidad angular máxima (rad/s)
+    ejecutor: Config  # parámetros del ejecutor
 
 
+# Lee movimiento.yaml
 def cargar_movimiento(ruta: str) -> ConfigMovimiento:
     d = ye.cargar_mapeo(ruta)
     ye.exigir_claves(d, 'movimiento', ('version', 'velocidades', 'ejecutor'))
@@ -64,6 +67,7 @@ def cargar_movimiento(ruta: str) -> ConfigMovimiento:
     return ConfigMovimiento(v_ref, w_ref, v_max, w_max, config)
 
 
+# Devuelve la config de movimiento y el estimador de escalas
 def cargar_carrito(directorio: str = DIRECTORIO_DEFECTO, robot_esperado: str = None
                    ) -> Tuple[ConfigMovimiento, EstimadorEscalas]:
     mov = cargar_movimiento(os.path.join(directorio, 'movimiento.yaml'))

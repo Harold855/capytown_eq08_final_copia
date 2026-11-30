@@ -9,14 +9,15 @@ from typing import Optional, Tuple
 import cv2
 import numpy as np
 
-RAIZ = Path(__file__).resolve().parents[1]
+RAIZ = Path(__file__).resolve().parents[1]  # raíz del repositorio
 sys.path.insert(0, str(RAIZ / 'vendor' / 'granprix' / 'estacion' / 'herramientas'))
 import herramienta_apriltag as ht
 
-FAMILIA = 'tag36h11'
-_DETECTOR = None
+FAMILIA = 'tag36h11'  # familia de tags
+_DETECTOR = None  # detector (se crea al primer uso)
 
 
+# Detector AprilTag (se crea una sola vez)
 def detector():
     global _DETECTOR
     if _DETECTOR is None:
@@ -24,14 +25,17 @@ def detector():
     return _DETECTOR
 
 
+# Pose del tag respecto de la cámara
 def pose_tag(imagen, params: Tuple[float, float, float, float], tamano_m: float,
              tag_id: Optional[int] = None) -> Optional[dict]:
     dets = [d for d in ht.detectar_en(detector(), imagen, params, tamano_m) if tag_id is None or d['id'] == tag_id]
     return dets[0] if len(dets) == 1 and dets[0]['pose'] else None
 
 
+# Quita la distorsión del lente de las imágenes de una cámara calibrada
 class Corrector:
 
+    # Guarda tamaño y calibración
     def __init__(self, cam) -> None:
         self._tam = (cam.ancho, cam.alto)
         self._mapas = None
@@ -39,6 +43,7 @@ class Corrector:
             K = np.array([[cam.fx, 0, cam.cx], [0, cam.fy, cam.cy], [0, 0, 1.0]])
             self._mapas = cv2.initUndistortRectifyMap(K, np.array(cam.distorsion), None, K, self._tam, cv2.CV_16SC2)
 
+    # Devuelve la imagen sin distorsión
     def __call__(self, imagen: np.ndarray) -> np.ndarray:
         if self._mapas is None:
             return imagen
@@ -48,6 +53,7 @@ class Corrector:
                          borderValue=128)
 
 
+# Pose del tag con una cámara calibrada
 def pose_tag_calibrada(imagen, cam, corrector: Optional[Corrector] = None, tamano_m: Optional[float] = None,
                        tag_id: Optional[int] = None) -> Optional[dict]:
     tamano = tamano_m if tamano_m is not None else cam.tamano_tag_m

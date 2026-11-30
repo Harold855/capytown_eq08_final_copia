@@ -12,23 +12,25 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-DOMINIO_GRANPRIX = '8'
-R0, B0 = 0.0325, 0.24
-CALIBRACIONES_CONOCIDAS = [
+DOMINIO_GRANPRIX = '8'  # dominio ROS del GranPrix
+R0, B0 = 0.0325, 0.24  # valores que asume el firmware (r0, b0); no se tocan
+CALIBRACIONES_CONOCIDAS = [  # Conjuntos de parámetros vistos en RC-0 y RC-1
     (0.03145, 0.2138, 'ROSCar 4 calibrado en RC-1 (solo vale para ese robot)', 'INFO'),
     (0.0311, 0.2259, 'valores iniciales del docente en RC-0', 'AVISO'),
     (0.031256, 0.2450, 'copia instalada de capytown_esan, editada por otro grupo (no usar)', 'AVISO'),
     (0.0316, 0.2332, 'calibración de otro grupo encontrada en el robot en RC-1 (no usar)', 'AVISO'),
     (0.0230, 0.1350, 'prueba de sensibilidad de RC-0 / YAML equivocado: NO es una calibración', 'FALLA'),
 ]
-TOPICOS_ESCUCHA = ['/odom', '/odom_raw', '/imu', '/battery', '/battery_state', '/scan']
+TOPICOS_ESCUCHA = ['/odom', '/odom_raw', '/imu', '/battery', '/battery_state', '/scan']  # tópicos que se escuchan
 
 
+# Extrae el número de la salida de `ros2 param get`
 def parsear_param(texto):
     m = re.search(r'value is:\s*(-?[0-9.]+(?:e-?\d+)?)', texto or '')
     return float(m.group(1)) if m else None
 
 
+# Frecuencia y periodo máximo a partir de instantes de llegada (s)
 def estadisticas(tiempos, ventana):
     n = len(tiempos)
     if n < 2:
@@ -38,10 +40,12 @@ def estadisticas(tiempos, ventana):
             'periodo_max_s': max(b - a for a, b in zip(t, t[1:]))}
 
 
+# k_lin y k_ang que aplica odom_corrector (los reporta su log de arranque)
 def factores(r, b_eff):
     return r / R0, (r / R0) * (B0 / b_eff)
 
 
+# Evalúa las lecturas y devuelve [(nivel, mensaje)]
 def evaluar(d):
     r = []
     add = lambda n, m: r.append((n, m))
@@ -146,6 +150,7 @@ def evaluar(d):
     return r
 
 
+# Escucha el grafo ROS 2 sin publicar
 def recolectar(ventana, esperado):
     import os
     import rclpy
@@ -155,7 +160,7 @@ def recolectar(ventana, esperado):
     nodo = rclpy.create_node('diagnostico_roscar')
     propio = nodo.get_name()
     try:
-        fin = time.monotonic() + 2.0
+        fin = time.monotonic() + 2.0  # ventana de descubrimiento (s)
         while time.monotonic() < fin:
             rclpy.spin_once(nodo, timeout_sec=0.1)
         nodos = sorted(f'{ns.rstrip("/")}/{n}' for n, ns in nodo.get_node_names_and_namespaces() if n != propio)
@@ -163,6 +168,7 @@ def recolectar(ventana, esperado):
         pubs_cmd = [f'{i.node_namespace.rstrip("/")}/{i.node_name}' for i in nodo.get_publishers_info_by_topic('/cmd_vel')]
         llegadas, ultimo, subs = {}, {}, []
 
+        # Resumen de un mensaje recibido (odometría o genérico)
         def resumen(topico, msg):
             if hasattr(msg, 'twist') and hasattr(msg.twist, 'twist'):
                 return {'vx': msg.twist.twist.linear.x, 'wz': msg.twist.twist.angular.z}
@@ -173,6 +179,7 @@ def recolectar(ventana, esperado):
         for t in TOPICOS_ESCUCHA:
             if t in topicos and topicos[t]:
                 llegadas[t] = []
+                # Guarda la hora de llegada de cada mensaje
                 def cb(msg, t=t):
                     llegadas[t].append(time.monotonic())
                     if t != '/scan' and t != '/imu':
@@ -209,6 +216,7 @@ def recolectar(ventana, esperado):
     return datos
 
 
+# Dispositivos y datos del sistema
 def _sistema():
     return {'dispositivos': {'video': sorted(glob.glob('/dev/video*')),
                              'serial': sorted(glob.glob('/dev/ttyUSB*') + glob.glob('/dev/ttyACM*'))},
@@ -216,6 +224,7 @@ def _sistema():
             'fecha': datetime.now().isoformat(timespec='seconds')}
 
 
+# Lecturas simuladas para --simular
 def simulado(escenario, esperado):
     ok = {
         'env': {'ROS_DOMAIN_ID': '8', 'ROS_LOCALHOST_ONLY': '1', 'ROS_DISTRO': 'humble'},
@@ -243,6 +252,7 @@ def simulado(escenario, esperado):
     return ok
 
 
+# Línea de comandos del diagnóstico
 def main(argv=None):
     p = argparse.ArgumentParser(description='Diagnóstico de SOLO LECTURA del ROSCar, con veredicto OK / AVISO / FALLA', formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--ventana', type=float, default=5.0, help='segundos escuchando los tópicos (2 a 30)')

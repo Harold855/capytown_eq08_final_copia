@@ -9,31 +9,34 @@ from typing import Dict, Optional
 
 from comun import yaml_estricto as ye
 
-VERSION = 1
-PUBLICADORES = ('race_control', 'estacion', 'carrito')
-_MARCAS = re.compile(r'\{([a-z]+)\}')
-DIRECTORIO_DEFECTO = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'configuracion')
+VERSION = 1  # versión del formato
+PUBLICADORES = ('race_control', 'estacion', 'carrito')  # quién puede publicar un tópico
+_MARCAS = re.compile(r'\{([a-z]+)\}')  # marcas {eq} y {n} de las plantillas
+DIRECTORIO_DEFECTO = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'configuracion')  # carpeta de configuración por defecto
 
 
+# Un tópico MQTT: plantilla, quién publica, QoS y retenido
 @dataclass(frozen=True)
 class Topico:
-    plantilla: str
-    publica: str
-    qos: int
-    retenido: bool
+    plantilla: str  # plantilla con {eq} y {n}
+    publica: str  # quién publica
+    qos: int  # calidad de servicio
+    retenido: bool  # si el broker lo retiene
 
 
+# Configuración de la conexión MQTT del equipo
 @dataclass(frozen=True)
 class ConfigMqtt:
-    equipo: int
-    host: str
-    puerto: int
-    usuario: str
-    clave_env: str
-    telemetria_max_hz: float
-    offline_tras_s: float
-    topicos: Dict[str, Topico]
+    equipo: int  # número de equipo
+    host: str  # dirección del broker
+    puerto: int  # puerto
+    usuario: str  # usuario
+    clave_env: str  # variable de entorno con la contraseña
+    telemetria_max_hz: float  # tope de telemetría (Hz)
+    offline_tras_s: float  # segundos sin latido para declarar OFFLINE
+    topicos: Dict[str, Topico]  # tópicos por nombre
 
+    # Nombre del tópico con equipo y estación
     def topico(self, nombre: str, estacion: Optional[int] = None) -> str:
         t = self.topicos[nombre]
         usa_n = '{n}' in t.plantilla
@@ -43,10 +46,12 @@ class ConfigMqtt:
             raise ValueError(f'el tópico {nombre} no lleva estación')
         return t.plantilla.format(eq=f'{self.equipo:02d}', n=estacion)
 
+    # Contraseña tomada de la variable de entorno indicada
     def clave(self, entorno: Optional[Dict[str, str]] = None) -> Optional[str]:
         return (os.environ if entorno is None else entorno).get(self.clave_env)
 
 
+# Lee y valida mqtt.yaml
 def cargar_mqtt(ruta: str = os.path.join(DIRECTORIO_DEFECTO, 'mqtt.yaml')) -> ConfigMqtt:
     d = ye.cargar_mapeo(ruta)
     ye.exigir_claves(d, 'mqtt', ('version', 'equipo', 'broker', 'tiempos', 'topicos'))

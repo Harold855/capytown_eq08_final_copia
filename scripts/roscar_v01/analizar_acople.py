@@ -14,6 +14,7 @@ from carrito.granprix_carrito.calibracion_tramo import CAMPOS_PARADAS
 from carrito.granprix_carrito.tablero_extension.metricas import percentil
 
 
+# Texto a float; None si no es número
 def _num(x):
     try:
         return float(x) if x not in ('', None) else None
@@ -21,6 +22,7 @@ def _num(x):
         raise ValueError(f'valor no numérico: {x!r}')
 
 
+# Lee el CSV de paradas
 def leer(ruta):
     with open(ruta, newline='', encoding='utf-8') as f:
         lector = csv.DictReader(f)
@@ -30,6 +32,7 @@ def leer(ruta):
         return list(lector)
 
 
+# Estadísticas del error antes y después
 def estadisticas(filas):
     pre = [(_num(f['err_norm_pre']), _num(f['err_norm_post'])) for f in filas]
     pares = [(a, b) for a, b in pre if a is not None and b is not None]
@@ -46,12 +49,14 @@ def estadisticas(filas):
     return out
 
 
+# Abre un SVG con título
 def _marco(titulo, ancho, alto):
     return [f'<svg xmlns="http://www.w3.org/2000/svg" width="{ancho}" height="{alto}" viewBox="0 0 {ancho} {alto}" '
             'font-family="sans-serif" font-size="12">', f'<rect width="{ancho}" height="{alto}" fill="white"/>',
             f'<text x="{ancho / 2}" y="20" text-anchor="middle" font-size="14">{escape(titulo)}</text>']
 
 
+# Dibuja los ejes con 6 marcas
 def _ejes(partes, x0, y0, x1, y1, lo, hi, formato='{:.2f}'):
     for i in range(6):
         y = y1 - (y1 - y0) * i / 5
@@ -60,6 +65,7 @@ def _ejes(partes, x0, y0, x1, y1, lo, hi, formato='{:.2f}'):
     partes.append(f'<line x1="{x0}" y1="{y1}" x2="{x1}" y2="{y1}" stroke="#333"/><line x1="{x0}" y1="{y0}" x2="{x0}" y2="{y1}" stroke="#333"/>')
 
 
+# Gráfico de barras antes y después
 def svg_barras(titulo, pares, limite=1.0):
     ancho, alto, x0, y0, x1, y1 = 900, 380, 60, 40, 880, 320
     top = max([limite * 1.2] + [max(a, b) for a, b in pares])
@@ -83,6 +89,7 @@ def svg_barras(titulo, pares, limite=1.0):
     return '\n'.join(p)
 
 
+# Gráfico de líneas de las series
 def svg_lineas(titulo, series):
     ancho, alto, x0, y0, x1, y1 = 900, 340, 60, 40, 880, 290
     todos = [v for s in series.values() for v in s]
@@ -99,6 +106,7 @@ def svg_lineas(titulo, series):
     return '\n'.join(p)
 
 
+# Muestra el resumen
 def imprimir(e):
     print(f'Paradas: {e["paradas"]} (con error antes y después: {e["completas"]}); válidas al final: {e["validas"]}; '
           f'correcciones en total: {e["correcciones"]}; motivos: {dict(e["motivos"])}')
@@ -113,6 +121,7 @@ def imprimir(e):
               f'{r.n_mejoran}/{r.n} = {r.fraccion:.0%} -> {"CUMPLE" if r.cumple else "no cumple"} (umbral 70 %)'))
 
 
+# Línea de comandos
 def main(argv=None):
     p = argparse.ArgumentParser(description='Resume y grafica el CSV de paradas del acople')
     p.add_argument('csv', type=Path)

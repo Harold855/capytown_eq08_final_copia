@@ -5,10 +5,12 @@ import math
 from geometria_dock.transformaciones import Pose2D
 
 
+# Producto cruz de dos vectores 3D
 def _prod(a, b):
     return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
 
 
+# Pose del tag que mediría la cámara
 def tag_visto(robot, camara, tag, inclinacion=0.0, h_camara=0.12, h_tag=0.12):
     psi = robot.th + camara.th
     c, s = math.cos(robot.th), math.sin(robot.th)

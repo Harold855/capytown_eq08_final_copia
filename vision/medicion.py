@@ -15,26 +15,29 @@ from typing import Any, Callable, Deque, Dict, Iterator, List, Optional, Sequenc
 from . import herramienta as hv
 from .calibracion_focal import cargar_camara, focal_desde_fov
 
-ht = hv.ht
-MARGEN_MIN_DEFECTO = 30.0
-HAMMING_MAX_DEFECTO = 0
-MIN_FRACCION_VALIDOS = 0.7
-DISPERSION_MAX_POS_M = 0.005
-DISPERSION_MAX_DTH_DEG = 2.0
-INVALIDOS_PARA_OLVIDAR = 5
-MOTIVOS = ('sin_tag', 'otro_id', 'varios_tags', 'sin_pose', 'hamming', 'margen_bajo', 'error_pose')
+ht = hv.ht  # herramienta AprilTag del docente
+MARGEN_MIN_DEFECTO = 30.0  # margen mínimo de decisión
+HAMMING_MAX_DEFECTO = 0  # distancia Hamming máxima
+MIN_FRACCION_VALIDOS = 0.7  # fracción mínima de cuadros válidos
+DISPERSION_MAX_POS_M = 0.005  # dispersión máxima de x, y, z entre cuadros (m)
+DISPERSION_MAX_DTH_DEG = 2.0  # dispersión máxima del ángulo (°)
+INVALIDOS_PARA_OLVIDAR = 5  # cuadros no válidos seguidos tras los que el filtro olvida su historial
+MOTIVOS = ('sin_tag', 'otro_id', 'varios_tags', 'sin_pose', 'hamming', 'margen_bajo', 'error_pose')  # motivos de rechazo
 
 
+# Medición o configuración inválida
 class ErrorMedicion(ValueError):
     pass
 
 
+# Umbrales de calidad de una detección
 @dataclass(frozen=True)
 class Criterios:
-    margen_min: float = MARGEN_MIN_DEFECTO
-    hamming_max: int = HAMMING_MAX_DEFECTO
-    error_pose_max: Optional[float] = None
+    margen_min: float = MARGEN_MIN_DEFECTO  # margen mínimo
+    hamming_max: int = HAMMING_MAX_DEFECTO  # Hamming máximo
+    error_pose_max: Optional[float] = None  # error de pose máximo
 
+    # Valida los umbrales
     def __post_init__(self) -> None:
         if not math.isfinite(self.margen_min) or self.margen_min < 0:
             raise ErrorMedicion('margen_min debe ser >= 0')
@@ -44,23 +47,26 @@ class Criterios:
             raise ErrorMedicion('error_pose_max debe ser positivo')
 
 
+# Resultado de medir un cuadro
 @dataclass(frozen=True)
 class Medicion:
-    ts: float
-    valido: bool
-    motivo: Optional[str]
-    id: Optional[int] = None
-    x_m: Optional[float] = None
-    y_m: Optional[float] = None
-    z_m: Optional[float] = None
-    dth_deg: Optional[float] = None
-    margen: Optional[float] = None
-    hamming: Optional[int] = None
-    error_pose: Optional[float] = None
+    ts: float  # hora (s)
+    valido: bool  # medición válida
+    motivo: Optional[str]  # motivo si no lo es
+    id: Optional[int] = None  # ID del tag
+    x_m: Optional[float] = None  # x (m)
+    y_m: Optional[float] = None  # y (m)
+    z_m: Optional[float] = None  # z (m)
+    dth_deg: Optional[float] = None  # ángulo (°)
+    margen: Optional[float] = None  # margen de decisión
+    hamming: Optional[int] = None  # distancia Hamming
+    error_pose: Optional[float] = None  # error de reproyección de la pose
 
 
+# Una cámara lista para medir
 class CamaraTag:
 
+    # Guarda tamaño de imagen, parámetros y tag
     def __init__(self, ancho: int, alto: int, params: Tuple[float, float, float, float], tamano_m: float,
                  corrector: Optional[Callable[[Any], Any]] = None, calibrada: bool = False,
                  offset_cm: Optional[float] = None, origen: str = '') -> None:
@@ -69,10 +75,12 @@ class CamaraTag:
         self.ancho, self.alto, self.params, self.tamano_m = ancho, alto, params, tamano_m
         self._corrector, self.calibrada, self.offset_cm, self.origen = corrector, calibrada, offset_cm, origen
 
+    # True si corrige la distorsión
     @property
     def con_distorsion_corregida(self) -> bool:
         return self._corrector is not None
 
+    # Con una calibración (`camara_calibrada.yaml`)
     @classmethod
     def desde_yaml(cls, ruta: str, tamano_mm: Optional[float] = None) -> 'CamaraTag':
         cam = cargar_camara(ruta)
@@ -88,11 +96,13 @@ class CamaraTag:
         corrector = hv.Corrector(cam) if cam.distorsion is not None else None
         return cls(cam.ancho, cam.alto, cam.tupla(), tamano, corrector, True, cam.offset_cm, str(ruta))
 
+    # SIN calibrar: campo de visión aproximado y sin distorsión
     @classmethod
     def desde_fov(cls, ancho: int, alto: int, fov_h_deg: float, tamano_mm: float) -> 'CamaraTag':
         f = focal_desde_fov(ancho, fov_h_deg)
         return cls(ancho, alto, (f, f, ancho / 2, alto / 2), tamano_mm / 1000, None, False, None, f'fov {fov_h_deg:g}')
 
+    # Mide el tag de un cuadro y valida su calidad
     def medir(self, imagen: Any, tag_id: Optional[int] = None, criterios: Criterios = Criterios(),
               ts: Optional[float] = None) -> Medicion:
         ts = time.time() if ts is None else ts
@@ -126,24 +136,26 @@ class CamaraTag:
                         dth_deg=float(pose['dth']), **base)
 
 
+# Mediana de los cuadros válidos y su dispersión (rango)
 @dataclass(frozen=True)
 class Agregado:
-    aceptada: bool
-    motivo: Optional[str]
-    n_cuadros: int
-    n_validos: int
-    id: Optional[int] = None
-    x_m: Optional[float] = None
-    y_m: Optional[float] = None
-    z_m: Optional[float] = None
-    dth_deg: Optional[float] = None
-    rango_x_m: Optional[float] = None
-    rango_y_m: Optional[float] = None
-    rango_z_m: Optional[float] = None
-    rango_dth_deg: Optional[float] = None
-    motivos_rechazo: Tuple[Tuple[str, int], ...] = ()
+    aceptada: bool  # medición aceptada
+    motivo: Optional[str]  # motivo si no
+    n_cuadros: int  # cuadros leídos
+    n_validos: int  # cuadros válidos
+    id: Optional[int] = None  # ID del tag
+    x_m: Optional[float] = None  # x (m, mediana)
+    y_m: Optional[float] = None  # y (m, mediana)
+    z_m: Optional[float] = None  # z (m, mediana)
+    dth_deg: Optional[float] = None  # ángulo (°, mediana)
+    rango_x_m: Optional[float] = None  # rango de x (m)
+    rango_y_m: Optional[float] = None  # rango de y (m)
+    rango_z_m: Optional[float] = None  # rango de z (m)
+    rango_dth_deg: Optional[float] = None  # rango del ángulo (°)
+    motivos_rechazo: Tuple[Tuple[str, int], ...] = ()  # rechazos por motivo
 
 
+# Agrega varios cuadros en una medición
 def agregar(meds: Sequence[Medicion], min_fraccion: float = MIN_FRACCION_VALIDOS,
             disp_pos_m: float = DISPERSION_MAX_POS_M, disp_dth_deg: float = DISPERSION_MAX_DTH_DEG) -> Agregado:
     n = len(meds)
@@ -174,8 +186,10 @@ def agregar(meds: Sequence[Medicion], min_fraccion: float = MIN_FRACCION_VALIDOS
     return Agregado(True, None, n, len(validos), **datos)
 
 
+# Mediana móvil de los últimos cuadros válidos, para el modo continuo
 class FiltroMediana:
 
+    # Fija ventana y cuadros inválidos para olvidar
     def __init__(self, ventana: int = 5, invalidos_para_olvidar: int = INVALIDOS_PARA_OLVIDAR) -> None:
         if not 1 <= ventana <= 100:
             raise ErrorMedicion('la ventana debe estar entre 1 y 100')
@@ -183,6 +197,7 @@ class FiltroMediana:
         self._poses: Deque[Medicion] = deque(maxlen=ventana)
         self._inv = 0
 
+    # Añade un cuadro; devuelve la mediana si hay
     def agregar(self, m: Medicion) -> Optional[Dict[str, float]]:
         if m.valido:
             self._inv = 0
@@ -198,6 +213,7 @@ class FiltroMediana:
                 'n': float(len(self._poses))}
 
 
+# Cuadros de una cámara
 def fotogramas_camara(abrir_camara: Callable[[], Any], descartar: int = 3) -> Iterator[Any]:
     cam = abrir_camara()
     if not cam.isOpened():
@@ -215,10 +231,12 @@ def fotogramas_camara(abrir_camara: Callable[[], Any], descartar: int = 3) -> It
         cam.release()
 
 
+# Un cuadro leído de una imagen
 def fotogramas_imagen(ruta: str) -> Iterator[Any]:
     yield ht.leer_imagen(Path(ruta))
 
 
+# Cuadros de un video
 def fotogramas_video(ruta: str) -> Iterator[Any]:
     import cv2
     if not Path(ruta).is_file():
@@ -241,12 +259,14 @@ COLUMNAS = ['fecha', 'tag_id', 'aceptada', 'motivo', 'n_cuadros', 'n_validos', '
             'err_dth_deg', 'camara', 'calibrada', 'observaciones']
 
 
+# Verdad de terreno medida con regla y transportador
 @dataclass(frozen=True)
 class Esperado:
-    z_cm: float
-    x_cm: Optional[float] = None
-    dth_deg: Optional[float] = None
+    z_cm: float  # distancia z con regla (cm)
+    x_cm: Optional[float] = None  # + a la derecha del eje de la cámara
+    dth_deg: Optional[float] = None  # ángulo con transportador (°)
 
+    # Valida distancia y ángulos
     def __post_init__(self) -> None:
         if not math.isfinite(self.z_cm) or not 5 <= self.z_cm <= 100:
             raise ErrorMedicion(f'z esperada {self.z_cm} cm fuera de 5-100 cm (¿metros en vez de centímetros?)')
@@ -256,10 +276,12 @@ class Esperado:
             raise ErrorMedicion(f'ángulo esperado {self.dth_deg}° fuera de ±90°')
 
 
+# Formatea un número o vacío
 def _fmt(v: Optional[float], n: int = 3) -> str:
     return '' if v is None else f'{v:.{n}f}'
 
 
+# Añade una fila a la evidencia
 def registrar_comparacion(ruta_csv: str, ag: Agregado, esperado: Esperado, cam: CamaraTag,
                           offset_cm: Optional[float] = None, observaciones: str = '',
                           fecha: Optional[str] = None) -> Dict[str, Any]:
@@ -291,17 +313,19 @@ def registrar_comparacion(ruta_csv: str, ag: Agregado, esperado: Esperado, cam: 
     return fila
 
 
+# Estadísticas de las comparaciones
 @dataclass(frozen=True)
 class Resumen:
-    n_filas: int
-    n_aceptadas: int
-    errores: Dict[str, Dict[str, float]]
-    cumple: bool
-    tol_cm: float
-    tol_deg: float
-    sin_comparar: int
+    n_filas: int  # filas leídas
+    n_aceptadas: int  # filas aceptadas
+    errores: Dict[str, Dict[str, float]]  # variable -> {n, medio_abs, p95_abs, max_abs}
+    cumple: bool  # cumple las tolerancias
+    tol_cm: float  # tolerancia (cm)
+    tol_deg: float  # tolerancia (°)
+    sin_comparar: int  # aceptadas sin error calculable
 
 
+# Errores de las mediciones aceptadas frente a la regla
 def resumen(ruta_csv: str, tol_cm: float = 1.0, tol_deg: float = 2.0) -> Resumen:
     if not (math.isfinite(tol_cm) and tol_cm > 0 and math.isfinite(tol_deg) and tol_deg > 0):
         raise ErrorMedicion('las tolerancias deben ser positivas')
@@ -333,6 +357,7 @@ def resumen(ruta_csv: str, tol_cm: float = 1.0, tol_deg: float = 2.0) -> Resumen
     return Resumen(len(filas), len(aceptadas), errores, cumple, tol_cm, tol_deg, sin)
 
 
+# Texto del resumen
 def informe_resumen(r: Resumen) -> str:
     lineas = [f'{r.n_filas} mediciones, {r.n_aceptadas} aceptadas ({r.n_filas - r.n_aceptadas} no aceptadas, no cuentan)']
     nombres = {'err_z_cm': ('z', 'cm', r.tol_cm), 'err_x_cm': ('x', 'cm', r.tol_cm), 'err_dth_deg': ('dth', '°', r.tol_deg)}

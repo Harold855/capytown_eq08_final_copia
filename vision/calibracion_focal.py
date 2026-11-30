@@ -11,30 +11,34 @@ from typing import Callable, List, Optional, Sequence, Tuple
 
 from comun import yaml_estricto as ye
 
-VERSION = 1
-MIN_DISTANCIAS = 3
-MIN_RANGO_ERROR_CM = 8.0
-MIN_RANGO_AVISO_CM = 15.0
-RMS_AVISO_CM = 0.3
-RMS_FALLO_CM = 1.0
-OFFSET_AVISO_CM = 5.0
-FOV_PLAUSIBLE_DEG = (40.0, 120.0)
+VERSION = 1  # versión del formato
+MIN_DISTANCIAS = 3  # mínimo de distancias
+MIN_RANGO_ERROR_CM = 8.0  # rango mínimo de distancias; con menos no se puede ajustar
+MIN_RANGO_AVISO_CM = 15.0  # rango mínimo entre distancias (cm)
+RMS_AVISO_CM = 0.3  # error rms que da aviso (cm)
+RMS_FALLO_CM = 1.0  # error rms que impide guardar la calibración (cm)
+OFFSET_AVISO_CM = 5.0  # offset que da aviso (cm)
+FOV_PLAUSIBLE_DEG = (40.0, 120.0)  # campo de visión plausible (°)
 
 
+# Calibración inválida
 class ErrorCalibracion(ValueError):
     pass
 
 
+# Focal (px) desde el campo de visión horizontal
 def focal_desde_fov(ancho: int, fov_h_deg: float) -> float:
     if not 0 < fov_h_deg < 180:
         raise ValueError('fov_h debe estar entre 0 y 180 grados')
     return (ancho / 2) / math.tan(math.radians(fov_h_deg) / 2)
 
 
+# Campo de visión horizontal (°) desde la focal
 def fov_desde_focal(ancho: int, f_px: float) -> float:
     return math.degrees(2 * math.atan((ancho / 2) / f_px))
 
 
+# Mínimos cuadrados y = k*x + b
 def regresion(x: Sequence[float], y: Sequence[float]) -> Tuple[float, float, float]:
     n = len(x)
     mx, my = sum(x) / n, sum(y) / n
@@ -47,16 +51,18 @@ def regresion(x: Sequence[float], y: Sequence[float]) -> Tuple[float, float, flo
     return k, b, rms
 
 
+# Resultado del ajuste de la focal
 @dataclass(frozen=True)
 class Ajuste:
-    f_px: float
-    offset_cm: float
-    rms_cm: float
-    iteraciones: int
-    residuos_cm: Tuple[float, ...]
-    advertencias: Tuple[str, ...]
+    f_px: float  # focal ajustada (px)
+    offset_cm: float  # z_real = z_regla + offset
+    rms_cm: float  # error rms (cm)
+    iteraciones: int  # iteraciones
+    residuos_cm: Tuple[float, ...]  # residuos por distancia (cm)
+    advertencias: Tuple[str, ...]  # avisos
 
 
+# Ajusta la focal para que la z medida coincida con la regla
 def ajustar_focal(distancias_cm: Sequence[float], z_estimada_cm: Callable[[float], Sequence[float]],
                   f_inicial_px: float, ancho_px: int, max_iter: int = 10, tol: float = 1e-3) -> Ajuste:
     d = [float(v) for v in distancias_cm]
@@ -84,7 +90,7 @@ def ajustar_focal(distancias_cm: Sequence[float], z_estimada_cm: Callable[[float
         f = f_nueva
     else:
         raise ErrorCalibracion('el ajuste no convergió: las mediciones no son coherentes con una cámara pin-hole')
-    offset = b / k
+    offset = b / k  # z, k y b son los de la focal final (k ≈ 1): no se vuelve a medir
     res = tuple(zz - (dd + offset) for dd, zz in zip(d, z))
     rms = math.sqrt(sum(r * r for r in res) / len(res))
     adv: List[str] = []
@@ -105,51 +111,57 @@ def ajustar_focal(distancias_cm: Sequence[float], z_estimada_cm: Callable[[float
 
 
 METODOS = ('regla', 'damero')
-CLAVES_DISTORSION = ('k1', 'k2', 'p1', 'p2', 'k3')
-LIMITES_DISTORSION = {'k1': 3.0, 'k2': 10.0, 'p1': 0.1, 'p2': 0.1, 'k3': 50.0}
+CLAVES_DISTORSION = ('k1', 'k2', 'p1', 'p2', 'k3')  # claves de distorsión (OpenCV)
+LIMITES_DISTORSION = {'k1': 3.0, 'k2': 10.0, 'p1': 0.1, 'p2': 0.1, 'k3': 50.0}  # valores absurdos = ajuste roto
 
 
+# Datos de la calibración con damero
 @dataclass(frozen=True)
 class DetalleDamero:
-    cols: int
-    filas: int
-    cuadro_m: float
-    modelo: str
-    rms_px: float
-    rms_validacion_px: Optional[float]
-    n_imagenes: int
+    cols: int  # esquinas interiores por fila
+    filas: int  # esquinas por columna
+    cuadro_m: float  # lado del cuadro (m)
+    modelo: str  # 'simple' (k1, k2) o 'completo' (k1, k2, p1, p2, k3)
+    rms_px: float  # error de reproyección con todas las imágenes
+    rms_validacion_px: Optional[float]  # error en imágenes que no se usaron para ajustar
+    n_imagenes: int  # imágenes usadas
 
 
+# Intrínsecos de la cámara
 @dataclass(frozen=True)
 class ParametrosCamara:
-    ancho: int
-    alto: int
-    fx: float
-    fy: float
-    cx: float
-    cy: float
-    tamano_tag_m: Optional[float]
-    offset_cm: Optional[float]
-    rms_cm: Optional[float]
-    n_distancias: Optional[int]
-    rango_cm: Optional[Tuple[float, float]]
-    fecha: str
-    advertencias: Tuple[str, ...] = ()
-    distorsion: Optional[Tuple[float, float, float, float, float]] = None
-    damero: Optional[DetalleDamero] = None
+    ancho: int  # ancho de imagen (px)
+    alto: int  # alto de imagen (px)
+    fx: float  # focal en x (px)
+    fy: float  # focal en y (px)
+    cx: float  # centro óptico x (px)
+    cy: float  # centro óptico y (px)
+    tamano_tag_m: Optional[float]  # lado del tag (m)
+    offset_cm: Optional[float]  # offset de la regla (cm)
+    rms_cm: Optional[float]  # error rms del ajuste (cm)
+    n_distancias: Optional[int]  # distancias usadas
+    rango_cm: Optional[Tuple[float, float]]  # rango de distancias (cm)
+    fecha: str  # fecha de la calibración
+    advertencias: Tuple[str, ...] = ()  # avisos
+    distorsion: Optional[Tuple[float, float, float, float, float]] = None  # (k1, k2, p1, p2, k3)
+    damero: Optional[DetalleDamero] = None  # detalle si fue con damero
 
+    # 'damero' o 'regla'
     @property
     def metodo(self) -> str:
         return 'damero' if self.damero is not None else 'regla'
 
+    # Campo de visión horizontal (°)
     @property
     def fov_h_deg(self) -> float:
         return fov_desde_focal(self.ancho, self.fx)
 
+    # (fx, fy, cx, cy): lo que espera `herramienta_apriltag.detectar_en`
     def tupla(self) -> Tuple[float, float, float, float]:
         return self.fx, self.fy, self.cx, self.cy
 
 
+# Arma los parámetros de la cámara desde un ajuste
 def parametros_desde_ajuste(a: Ajuste, ancho: int, alto: int, tamano_tag_m: float, distancias_cm: Sequence[float],
                             fecha: Optional[str] = None) -> ParametrosCamara:
     return ParametrosCamara(
@@ -158,6 +170,7 @@ def parametros_desde_ajuste(a: Ajuste, ancho: int, alto: int, tamano_tag_m: floa
         fecha or datetime.datetime.now().isoformat(timespec='seconds'), a.advertencias)
 
 
+# Escribe un archivo de forma atómica
 def _escribir_atomico(ruta: str, texto: str) -> None:
     carpeta = os.path.dirname(os.path.abspath(ruta))
     fd, tmp = tempfile.mkstemp(dir=carpeta, prefix='.camara_', suffix='.tmp')
@@ -171,6 +184,7 @@ def _escribir_atomico(ruta: str, texto: str) -> None:
         raise
 
 
+# Escritura atómica
 def guardar_camara(ruta: str, p: ParametrosCamara) -> None:
     datos = {'version': VERSION, 'imagen': {'ancho': p.ancho, 'alto': p.alto},
              'intrinsecos': {'fx': p.fx, 'fy': p.fy, 'cx': p.cx, 'cy': p.cy}}
@@ -195,6 +209,7 @@ def guardar_camara(ruta: str, p: ParametrosCamara) -> None:
                                                          'cámara, la resolución o el foco.'))
 
 
+# Valida una lista de n números
 def _lista_numeros(v, nombre: str, n: int) -> List[float]:
     if (not isinstance(v, list) or len(v) != n or any(isinstance(x, bool) or not isinstance(x, (int, float))
                                                       or not math.isfinite(x) for x in v)):
@@ -202,6 +217,7 @@ def _lista_numeros(v, nombre: str, n: int) -> List[float]:
     return [float(x) for x in v]
 
 
+# Lee la calibración; falla ante cualquier valor dudoso
 def cargar_camara(ruta: str) -> ParametrosCamara:
     d = ye.cargar_mapeo(ruta)
     ye.exigir_claves(d, 'camara', ('version', 'imagen', 'intrinsecos', 'ajuste'), ('tag', 'distorsion'))

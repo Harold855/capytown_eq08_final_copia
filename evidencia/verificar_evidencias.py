@@ -19,40 +19,45 @@ from typing import Dict, List, Optional, Sequence, Tuple
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from comun import yaml_estricto as ye
 
-ESPEC_DEFECTO = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'evidencia.yaml')
-VERSION = 1
-CONTENEDORES = (b'moov', b'trak', b'mdia', b'minf', b'stbl')
+ESPEC_DEFECTO = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'evidencia.yaml')  # configuración por defecto
+VERSION = 1  # versión del formato del informe
+CONTENEDORES = (b'moov', b'trak', b'mdia', b'minf', b'stbl')  # cajas MP4 que contienen otras cajas
 
 
+# Archivo ilegible o corrupto
 class ErrorArchivo(ValueError):
     pass
 
 
+# Dato que debe traer el bag (tópicos y Hz mínimos)
 @dataclass(frozen=True)
 class Requisito:
-    nombre: str
-    topics: Tuple[str, ...]
-    hz_min: float
+    nombre: str  # nombre del dato
+    topics: Tuple[str, ...]  # tópicos aceptables
+    hz_min: float  # frecuencia mínima (Hz)
 
 
+# Qué debe contener la evidencia de cada vuelta
 @dataclass(frozen=True)
 class Spec:
-    vueltas: int = 4
-    ancho_min: int = 640
-    alto_min: int = 480
-    fps_min: float = 15.0
-    duracion_min_s: float = 10.0
-    cobertura_min: float = 0.9
-    tolerancia_s: float = 5.0
+    vueltas: int = 4  # vueltas esperadas
+    ancho_min: int = 640  # ancho mínimo del video (px)
+    alto_min: int = 480  # alto mínimo del video (px)
+    fps_min: float = 15.0  # fps mínimos
+    duracion_min_s: float = 10.0  # duración mínima del video (s)
+    cobertura_min: float = 0.9  # fracción mínima de la vuelta que cubre
+    tolerancia_s: float = 5.0  # holgura al comparar tiempos (s)
+    # datos que debe traer el bag
     requeridos: Tuple[Requisito, ...] = (Requisito('odometria', ('/odom',), 5.0), Requisito('imu', ('/imu',), 5.0),
                                          Requisito('pose_apriltag', ('/tag/pose', '/pit/medicion'), 0.0),
                                          Requisito('escalas_cd_ca', ('/pit/calibracion',), 0.0))
-    patron_csv: str = 'pit'
-    filas_por_vuelta: int = 4
-    col_vuelta: str = 'vuelta'
-    columnas: Tuple[str, ...] = ()
+    patron_csv: str = 'pit'  # texto que identifica los CSV de pits
+    filas_por_vuelta: int = 4  # filas esperadas por vuelta
+    col_vuelta: str = 'vuelta'  # columna con el número de vuelta
+    columnas: Tuple[str, ...] = ()  # columnas obligatorias
 
 
+# Lee evidencia.yaml
 def cargar_spec(ruta: str = ESPEC_DEFECTO) -> Spec:
     d = ye.cargar_mapeo(ruta)
     ye.exigir_claves(d, 'evidencia', ('version', 'vueltas', 'video', 'bags', 'csv'))
@@ -82,42 +87,52 @@ def cargar_spec(ruta: str = ESPEC_DEFECTO) -> Spec:
                 ye.texto(c, 'columna_vuelta', 'evidencia.csv') or 'vuelta', tuple(cols))
 
 
+# Un hallazgo de la verificación (OK, AVISO o FALLA)
 @dataclass(frozen=True)
 class Hallazgo:
-    nivel: str
-    item: str
-    detalle: str
+    nivel: str  # OK | AVISO | FALLA
+    item: str  # ítem revisado
+    detalle: str  # detalle
 
 
+# Lista de hallazgos
 class Informe:
+    # Empieza sin hallazgos
     def __init__(self) -> None:
         self.hallazgos: List[Hallazgo] = []
 
+    # Añade un hallazgo
     def add(self, nivel: str, item: str, detalle: str) -> None:
         self.hallazgos.append(Hallazgo(nivel, item, detalle))
 
+    # Hallazgos FALLA
     @property
     def fallas(self) -> List[Hallazgo]:
         return [h for h in self.hallazgos if h.nivel == 'FALLA']
 
+    # Hallazgos AVISO
     @property
     def avisos(self) -> List[Hallazgo]:
         return [h for h in self.hallazgos if h.nivel == 'AVISO']
 
+    # True si no hay fallas
     @property
     def ok(self) -> bool:
         return not self.fallas
 
+    # Informe como diccionario
     def a_dict(self) -> dict:
         return {'version': VERSION, 'ok': self.ok, 'fallas': len(self.fallas), 'avisos': len(self.avisos),
                 'hallazgos': [h.__dict__ for h in self.hallazgos]}
 
 
+# Número de vuelta del nombre (lap01, vuelta_2, v3)
 def num_vuelta(nombre: str, estricto: bool = False) -> Optional[int]:
     m = re.search(r'(?i)(?<![a-z])(?:vuelta|lap' + ('' if estricto else '|v') + r')[_\- ]?0*(\d+)', nombre)
     return int(m.group(1)) if m else None
 
 
+# Recorre las cajas hijas de una caja MP4
 def _hijos(buf: bytes, ini: int, fin: int):
     while ini + 8 <= fin:
         tam, tipo = struct.unpack_from('>I4s', buf, ini)
@@ -132,6 +147,7 @@ def _hijos(buf: bytes, ini: int, fin: int):
         ini += tam
 
 
+# Busca una caja anidada por su ruta
 def _buscar(buf: bytes, ini: int, fin: int, *ruta: bytes) -> Optional[Tuple[int, int]]:
     for tipo, a, b in _hijos(buf, ini, fin):
         if tipo == ruta[0]:
@@ -139,6 +155,7 @@ def _buscar(buf: bytes, ini: int, fin: int, *ruta: bytes) -> Optional[Tuple[int,
     return None
 
 
+# Lee ancho, alto, fps y duración de la pista de video
 def _pista_video(buf: bytes, ini: int, fin: int) -> Optional[dict]:
     mdia = _buscar(buf, ini, fin, b'mdia')
     hdlr = mdia and _buscar(buf, *mdia, b'hdlr')
@@ -155,6 +172,7 @@ def _pista_video(buf: bytes, ini: int, fin: int) -> Optional[dict]:
             'muestras': struct.unpack_from('>I', buf, stsz[0] + 8)[0]}
 
 
+# Lee un MP4: ancho, alto, fps y duración; falla si está cortado
 def inspeccionar_mp4(ruta: str) -> dict:
     tam_archivo = os.path.getsize(ruta)
     if tam_archivo == 0:
@@ -198,6 +216,7 @@ def inspeccionar_mp4(ruta: str) -> dict:
     return info
 
 
+# Cuenta los mensajes de verdad
 def inspeccionar_bag(carpeta: str) -> dict:
     info: dict = {'formato': None, 'metadata': False, 'topics': {}, 'inicio_s': None, 'fin_s': None, 'problemas': []}
     meta_ruta, archivos, cuentas = os.path.join(carpeta, 'metadata.yaml'), [], {}
@@ -249,6 +268,7 @@ def inspeccionar_bag(carpeta: str) -> dict:
     return info
 
 
+# Clasifica los archivos en MP4, bags y CSV
 def _recorrer(raiz: str):
     mp4, bags, csvs = [], [], []
     for d, dirs, files in os.walk(raiz):
@@ -261,6 +281,7 @@ def _recorrer(raiz: str):
     return sorted(mp4), sorted(bags), sorted(csvs)
 
 
+# Agrupa archivos por número de vuelta
 def _por_vuelta(rutas: Sequence[str], vueltas: int) -> Tuple[Dict[int, List[str]], List[str]]:
     con, sin = {}, []
     for r in rutas:
@@ -271,6 +292,7 @@ def _por_vuelta(rutas: Sequence[str], vueltas: int) -> Tuple[Dict[int, List[str]
     return con, sin
 
 
+# Verifica los videos de cada vuelta
 def _videos(inf: Informe, mp4: Sequence[str], spec: Spec, ventanas: dict) -> None:
     por, sin = _por_vuelta(mp4, spec.vueltas)
     for r in sin:
@@ -300,6 +322,7 @@ def _videos(inf: Informe, mp4: Sequence[str], spec: Spec, ventanas: dict) -> Non
         inf.add('FALLA' if mal else 'OK', item, '; '.join(mal) if mal else f'{i["ancho"]}x{i["alto"]}, {i["fps"]:.1f} fps, {i["duracion_s"]:.1f} s')
 
 
+# Verifica un bag: mensajes, frecuencias y cobertura
 def _revisar_bag(inf: Informe, ruta: str, raiz: str, spec: Spec, ventana: Optional[Tuple[float, float]]) -> dict:
     nombre = f'bag {os.path.relpath(ruta, raiz)}'
     i = inspeccionar_bag(ruta)
@@ -341,6 +364,7 @@ def _revisar_bag(inf: Informe, ruta: str, raiz: str, spec: Spec, ventana: Option
     return i
 
 
+# Verifica todos los bags
 def _bags(inf: Informe, bags: Sequence[str], raiz: str, spec: Spec, ventanas: dict) -> None:
     if not bags:
         inf.add('FALLA', 'rosbag2', 'no se encontró ningún bag (carpeta con metadata.yaml o .db3)')
@@ -359,16 +383,19 @@ def _bags(inf: Informe, bags: Sequence[str], raiz: str, spec: Spec, ventanas: di
         _revisar_bag(inf, r, raiz, spec, ventana_tanda)
 
 
+# Lee un CSV: encabezado y filas no vacías
 def _leer_csv(ruta: str) -> Tuple[List[str], List[dict]]:
     with open(ruta, newline='', encoding='utf-8-sig') as f:
         lector = csv.DictReader(f)
         return list(lector.fieldnames or []), [r for r in lector if any((v or '').strip() for v in r.values())]
 
 
+# Texto -> True/False
 def _si(valor: Optional[str]) -> bool:
     return (valor or '').strip().lower() in ('true', '1', 'si', 'sí')
 
 
+# Entrega correcta sin reset aplicado = secuencia incompleta
 def _secuencias(inf: Informe, item: str, cab: Sequence[str], filas: Sequence[dict]) -> None:
     if not {'intercambio', 'reset'} <= set(cab):
         return
@@ -386,6 +413,7 @@ def _secuencias(inf: Informe, item: str, cab: Sequence[str], filas: Sequence[dic
         inf.add('FALLA', item, 'secuencia_completa no concuerda con intercambio y reset en: ' + '; '.join(incoherentes))
 
 
+# Verifica los CSV de pits
 def _csvs(inf: Informe, rutas: Sequence[str], spec: Spec) -> None:
     pit = [r for r in rutas if spec.patron_csv.lower() in os.path.basename(r).lower()]
     por, tanda = _por_vuelta(pit, spec.vueltas)
@@ -424,6 +452,7 @@ def _csvs(inf: Informe, rutas: Sequence[str], spec: Spec) -> None:
             inf.add('FALLA', f'eventos del pit vuelta {n}', f'{filas_por_lap.get(n, 0)} filas (se esperaban {spec.filas_por_vuelta}, una por parada)')
 
 
+# Verifica toda la carpeta de evidencia
 def verificar(raiz: str, spec: Spec = Spec(), ventanas: Optional[Dict[int, Tuple[float, float]]] = None) -> Informe:
     inf = Informe()
     if not os.path.isdir(raiz):
@@ -454,12 +483,14 @@ def verificar(raiz: str, spec: Spec = Spec(), ventanas: Optional[Dict[int, Tuple
     return inf
 
 
+# Muestra el informe
 def imprimir(inf: Informe) -> None:
     for h in inf.hallazgos:
         print(f'[{h.nivel:5s}] {h.item}: {h.detalle}')
     print(f'\n{"EVIDENCIA COMPLETA" if inf.ok else "EVIDENCIA INCOMPLETA"}: {len(inf.fallas)} fallas, {len(inf.avisos)} avisos')
 
 
+# Línea de comandos del verificador
 def main(argv: Optional[Sequence[str]] = None) -> int:
     p = argparse.ArgumentParser(description='Comprueba que la evidencia de la tanda EXISTE y TIENE CONTENIDO: video, rosbag2 y CSV de cada vuelta')
     p.add_argument('carpeta')

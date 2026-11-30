@@ -18,10 +18,12 @@ from carrito.granprix_carrito.pose_dock import LocalizadorDock
 from carrito.granprix_carrito.transformacion_camara_dock import cargar_marcos
 from comun.yaml_estricto import ErrorYaml
 
-ROBOT = 'eq08-roscar'
+ROBOT = 'eq08-roscar'  # robot por defecto
 
 
+# Imprime el resultado del acople
 def mostrar(res):
+    # Texto de una pose (cm y °)
     def fila(p):
         return 'sin tag' if p is None else f'dx={p.dx * 100:+6.2f} cm  dy={p.dy * 100:+6.2f} cm  dth={p.dth_deg:+6.2f}°'
     print(f'Inicial : {fila(res.pose_inicial)}')
@@ -32,6 +34,7 @@ def mostrar(res):
           f'{res.duracion_s:.1f} s')
 
 
+# Muestra el resultado y exporta el CSV
 def terminar(res, estacion, cal, csv):
     mostrar(res)
     if csv:
@@ -42,6 +45,7 @@ def terminar(res, estacion, cal, csv):
     return 0 if res.exito else 1
 
 
+# Acople con el robot simulado
 def simular(a, cfg, escalas):
     from simulacion.robot_simulado import RobotSimulado
     from geometria_dock.transformaciones import Pose2D
@@ -51,11 +55,13 @@ def simular(a, cfg, escalas):
     return terminar(res, a.estacion, CalibradorTramo(_estimador(escalas)), a.csv)
 
 
+# Crea el estimador de escalas
 def _estimador(escalas):
     from carrito.granprix_carrito.calibracion import EstimadorEscalas
     return EstimadorEscalas(escalas)
 
 
+# Acople en el robot real con ROS 2
 def ensayo(a, cfg, mov, escalas):
     import rclpy
     from geometry_msgs.msg import PoseStamped, Twist
@@ -71,12 +77,14 @@ def ensayo(a, cfg, mov, escalas):
     ultima_odom = [None]
     descartes = [0]
 
+    # Marca la interrupción (Ctrl+C)
     def parar(*_):
         nonlocal interrumpido
         interrumpido = True
     signal.signal(signal.SIGINT, parar)
     signal.signal(signal.SIGTERM, parar)
 
+    # Espera atendiendo ROS
     def dormir(s):
         fin = time.monotonic() + s
         while time.monotonic() < fin:
@@ -84,6 +92,7 @@ def ensayo(a, cfg, mov, escalas):
 
     medidor = MedidorTag(time.monotonic, dormir, a.lecturas, a.espera, a.timeout)
 
+    # Convierte el /tag/pose recibido
     def tag(msg):
         o, p = msg.pose.orientation, msg.pose.position
         try:
@@ -96,14 +105,18 @@ def ensayo(a, cfg, mov, escalas):
     nodo.create_subscription(Odometry, a.topic_odom, lambda m: ultima_odom.__setitem__(0, time.monotonic()), qos_profile_sensor_data)
     pub = nodo.create_publisher(Twist, a.topic_cmd, 10) if a.ejecutar else None
 
+    # Otros publicadores en el tópico de mando
     def otros():
         return [i for i in nodo.get_publishers_info_by_topic(a.topic_cmd)
                 if not (i.node_name == nodo.get_name() and i.node_namespace == nodo.get_namespace())]
 
+    # True si /odom es reciente
     def odom_ok():
         return ultima_odom[0] is not None and time.monotonic() - ultima_odom[0] <= 0.75
 
+    # Publica el Twist de mando
     class Salida:
+        # Publica (v, w)
         def publicar(self, v, w):
             msg = Twist()
             msg.linear.x, msg.angular.z = float(v), float(w)
@@ -133,6 +146,7 @@ def ensayo(a, cfg, mov, escalas):
         base = mover_con_ejecutor(Salida(), time.monotonic, dormir, mov.ejecutor, cfg, odom_ok,
                                   lambda: interrumpido or bool(otros()), medidor.en_reposo)
 
+        # Ejecuta un comando con el ejecutor
         def mover(cmd):
             movio[0] = True
             return base(cmd)
@@ -141,7 +155,7 @@ def ensayo(a, cfg, mov, escalas):
         print(f'ABORTADO: {e}', file=sys.stderr)
         return 1
     finally:
-        if pub is not None and movio[0]:
+        if pub is not None and movio[0]:  # ceros solo si este script llegó a mover: no se pisa a otro controlador
             fin = time.monotonic() + 1.0
             while time.monotonic() < fin and rclpy.ok():
                 pub.publish(Twist())
@@ -152,6 +166,7 @@ def ensayo(a, cfg, mov, escalas):
     return terminar(res, a.estacion, CalibradorTramo(_estimador(escalas)), a.csv)
 
 
+# Opciones válidas antes y después del subcomando
 def comunes(p, suprimir=False):
     d = {'default': argparse.SUPPRESS} if suprimir else {}
     p.add_argument('--acople', help='acople.yaml (por defecto el de carrito/config)', **d)
@@ -159,6 +174,7 @@ def comunes(p, suprimir=False):
     p.add_argument('--sin-reversa', action='store_true', help='desactiva la marcha atrás aunque acople.yaml la permita', **d)
 
 
+# Subcomandos: simular y ensayo
 def main(argv=None):
     p = argparse.ArgumentParser(description='Ensayo del acople fino en UNA estación')
     comunes(p)

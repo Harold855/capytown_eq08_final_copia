@@ -1,5 +1,53 @@
 #!/usr/bin/env python3
-# secuencia_rc0 — secuencia de recta o giro para RC-0 (rol Planificación).
+"""secuencia_rc0 — secuencia de recta o giro para RC-0 (rol Planificación).
+
+INTRODUCCIÓN:
+Publica Twist en /cmd_vel para las pruebas del reto, con seguridad por defecto:
+
+  * dry_run:=true (por defecto): solo imprime el plan y comprueba que haya
+    odometría. NO crea el publicador de /cmd_vel: es imposible que mueva el robot.
+  * Para mover hace falta confirmar_movimiento:=true Y escribir MOVER en la
+    terminal (salvo sin_prompt:=true), con cuenta atrás. Lo activa la persona
+    que está junto al robot, con el área despejada.
+  * Velocidades con tope duro (|v| ≤ 0.20 m/s, |ω| ≤ 1.0 rad/s) y duración
+    máxima: ningún parámetro puede dejar el robot girando o avanzando sin fin.
+  * Al terminar, por cualquier causa (fin normal, odometría que se corta,
+    Ctrl+C, etc) se envían varios Twist en cero.
+  * Una parada por software NO es un corte de energía: depende del enlace.
+    Operador al lado y el robot a la vista. [VERIFICAR] si el firmware tiene
+    watchdog de /cmd_vel y qué hace el botón de reinicio.
+
+Modos y criterio de parada (parada_por):
+                    | v durante `duracion` s a `rate_hz` (por defecto 0.10 m/s,
+  recta, tiempo     | 10 s, 10 Hz = Anexo B del reto). Igual que ros2 topic pub,
+  _________________ | pero con temporizador y parada garantizada.
+                    
+                    | avanza hasta que la odometría marque `distancia_m`.
+  recta, odometria  | (Ayuda para el bonus de 1 m; el error real contra la cinta
+  _________________ | dependerá de la calibración y de cuánto patine al frenar.)
+  
+  giro,  odometria  | gira hasta que |θ acumulada| de la odometría alcance
+                    | `target_angle_deg` (por defecto 360°).
+  _________________ |
+  
+  giro,  tiempo     | gira durante target/ω segundos, sin mirar la odometría.
+  _________________ |
+  
+Sentido del giro: `sentido:=antihorario` (+Z, ω > 0) o `sentido:=horario`
+(ω < 0); `omega` siempre es positivo. En S-003: calibración A1 antihorario,
+validación A2 horario. Ojo: el sentido no cambia el signo de v; el robot avanza
+hacia donde mira, así que antes de la recta hay que comprobar su orientación.
+
+Si la odometría deja de llegar durante una prueba por odometría (>
+`odom_timeout_s`), se aborta y se frena. Durante una recta por tiempo solo se avisa.
+Con odometría real, tras parar se imprime lo que midió el propio nodo; los
+números para los CSV salen del bag con analizar_bag.py.
+
+Los parámetros numéricos se pasan con decimales (-p omega:=1.0, no 1).
+Códigos de salida: 0 ok · 1 dry-run con problemas · 2 parámetros/odometría inválidos · 3 falta confirmar_movimiento ·
+4 no llega odometría · 5 cancelado · 6 abortado durante la prueba · 7 diagnóstico previo con FALLAS ·
+9 error inesperado (el mensaje dice cuál).
+"""
 
 import math
 import os
@@ -10,16 +58,17 @@ from typing import Dict, List, Optional, Tuple
 
 try:
     import odom_utils as ou
-except ImportError:
+except ImportError:  # pragma: no cover
     from capytown_esan import odom_utils as ou
 
-V_MAX = 0.20
-W_MAX = 1.0
-TIEMPO_MAX_ABS = 90.0
+V_MAX = 0.20  # m/s, tope duro
+W_MAX = 1.0  # rad/s, tope duro
+TIEMPO_MAX_ABS = 90.0  # s, ninguna prueba dura más
 TIPO_ODOM = "nav_msgs/msg/Odometry"
-PARADA_N = 5
+PARADA_N = 5  # Twist en cero al terminar
 
 
+# Lógica pura 
 def validar_y_planear(
     modo: str,
     sentido: str = "antihorario",
@@ -31,6 +80,7 @@ def validar_y_planear(
     parada_por: str = "",
     rate_hz: float = 10.0,
 ) -> Dict:
+    """Valida los parámetros y devuelve el plan. Lanza ValueError si algo no es seguro."""
     if modo not in ("recta", "giro"):
         raise ValueError("modo debe ser 'recta' o 'giro'")
     if sentido not in ("antihorario", "horario"):
@@ -63,6 +113,7 @@ def validar_y_planear(
         wz = omega if sentido == "antihorario" else -omega
         esperado = math.radians(target_angle_deg) / omega
 
+    # por tiempo: dura exactamente lo esperado; por odometría: margen para no cortar una prueba sana
     maximo = esperado if parada == "tiempo" and modo == "recta" else 1.5 * esperado + 3.0
     if maximo > TIEMPO_MAX_ABS:
         raise ValueError(f"la prueba duraría hasta {maximo:.0f} s (> {TIEMPO_MAX_ABS:.0f} s): revise los parámetros")
@@ -74,11 +125,12 @@ def validar_y_planear(
     }
 
 class Acumulador:
+    """Distancia y ángulo recorridos según la odometría, desde la primera pose recibida."""
 
     def __init__(self) -> None:
         self.inicio: Optional[Tuple[float, float]] = None
         self.dist = 0.0
-        self.theta = 0.0
+        self.theta = 0.0  # rad, con signo (+ antihorario), acumulado sin saltos
         self._ultimo_yaw: Optional[float] = None
 
     def actualizar(self, x: float, y: float, yaw: float) -> None:
@@ -88,11 +140,12 @@ class Acumulador:
             return
         self.dist = math.hypot(x - self.inicio[0], y - self.inicio[1])
         d = yaw - self._ultimo_yaw
-        d = math.atan2(math.sin(d), math.cos(d))
+        d = math.atan2(math.sin(d), math.cos(d))  # diferencia mínima en (-π, π]
         self.theta += d
         self._ultimo_yaw = yaw
 
     def reiniciar_referencia(self) -> None:
+        """Pone a cero el recorrido: llamar justo antes de empezar a mover."""
         self.inicio = None
         self.dist = 0.0
         self.theta = 0.0
@@ -100,6 +153,7 @@ class Acumulador:
 
 
 def motivo_de_fin(plan: Dict, transcurrido: float, acum: Acumulador, edad_odom: Optional[float], odom_timeout_s: float) -> Optional[str]:
+    """None si se sigue; si no, el motivo de parada."""
     if plan["modo"] == "recta" and plan["parada_por"] == "tiempo":
         if transcurrido >= plan["duracion_esperada_s"]:
             return "completado: duración alcanzada"
@@ -111,17 +165,22 @@ def motivo_de_fin(plan: Dict, transcurrido: float, acum: Acumulador, edad_odom: 
             return "completado: distancia de odometría alcanzada"
         if plan["modo"] == "giro" and abs(math.degrees(acum.theta)) >= plan["target_angle_deg"]:
             return "completado: ángulo de odometría alcanzado"
-    elif plan["modo"] == "giro" and transcurrido >= plan["duracion_esperada_s"]:
+    elif plan["modo"] == "giro" and transcurrido >= plan["duracion_esperada_s"]:  # giro por tiempo
         return "completado: duración alcanzada"
     if transcurrido >= plan["duracion_max_s"]:
         return "ABORTADO: duración máxima superada"
     return None
 
+# Nodo ROS 2 (necesita rclpy)
 def _ahora() -> str:
     return datetime.now(timezone.utc).astimezone().isoformat(timespec="milliseconds")
 
 
 def evaluar_entorno(pubs_cmd_vel: int, subs_cmd_vel: int, subs_odom: int, subs_odom_sin_bag: int = 1) -> List[Tuple[str, str]]:
+    """Diagnóstico previo al movimiento: lista de (nivel, mensaje). FALLA bloquea el movimiento; AVISO solo informa.
+
+    subs_odom_sin_bag: suscriptores esperados en la odometría SIN bag (este nodo, y también odom_corrector si es /odom_raw).
+    """
     res: List[Tuple[str, str]] = []
     if pubs_cmd_vel > 0:
         res.append(("FALLA", f"ya hay {pubs_cmd_vel} publicador(es) en /cmd_vel (¿teleop_key u otro nodo abierto?): "
@@ -175,6 +234,7 @@ def ejecutar() -> int:
             self.pub = None
             self.sub = None
 
+        # ---- odometría
         def resolver_topic(self, espera_s: float = 3.0) -> str:
             if self.odom_topic:
                 return self.odom_topic
@@ -184,7 +244,7 @@ def ejecutar() -> int:
                 odom = sorted(n for n, ts in self.get_topic_names_and_types() if TIPO_ODOM in ts)
                 if odom or time.monotonic() > fin:
                     break
-            if len(odom) > 1 and "/odom" in odom:
+            if len(odom) > 1 and "/odom" in odom:  # odom_corrector: coexisten /odom_raw y /odom
                 return "/odom"
             if len(odom) != 1:
                 raise RuntimeError(
@@ -208,14 +268,16 @@ def ejecutar() -> int:
             return self.ultimo_odom is not None
 
         def diagnosticar(self, topic: str) -> List[Tuple[str, str]]:
+            """Cuenta publicadores/suscriptores en el grafo ROS (da 2 s para que se actualice)."""
             fin = time.monotonic() + 2.0
             while time.monotonic() < fin:
                 rclpy.spin_once(self, timeout_sec=0.2)
-            sin_bag = 2 if topic.endswith("odom_raw") else 1
+            sin_bag = 2 if topic.endswith("odom_raw") else 1  # odom_corrector también escucha /odom_raw
             return evaluar_entorno(
                 self.count_publishers("/cmd_vel"), self.count_subscribers("/cmd_vel"),
                 self.count_subscribers(topic), sin_bag)
 
+        # ---- movimiento
         def _twist(self, vx: float, wz: float) -> Twist:
             msg = Twist()
             msg.linear.x = float(vx)
@@ -229,12 +291,12 @@ def ejecutar() -> int:
                 for _ in range(PARADA_N):
                     self.pub.publish(self._twist(0.0, 0.0))
                     time.sleep(0.05)
-            except Exception:
+            except Exception:  # el contexto puede estar ya cerrado
                 pass
 
         def correr(self) -> Tuple[str, str, str]:
             self.pub = self.create_publisher(Twist, "/cmd_vel", 10)
-            self.acum.reiniciar_referencia()
+            self.acum.reiniciar_referencia()  # el recorrido se cuenta desde AQUÍ
             periodo = 1.0 / self.rate_hz
             inicio_iso = _ahora()
             t0 = time.monotonic()
@@ -252,7 +314,7 @@ def ejecutar() -> int:
                     time.sleep(0.002)
             except KeyboardInterrupt:
                 motivo = "INTERRUMPIDO por el operador (Ctrl+C)"
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001
                 motivo = f"ABORTADO por excepción: {e!r}"
             finally:
                 self.parar()
@@ -327,7 +389,7 @@ def ejecutar() -> int:
     except EOFError:
         print("Cancelado: no hay terminal interactiva para confirmar (use una terminal real).", file=sys.stderr)
         return 5
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001  (cualquier otro: se muestra qué fue, para corregirlo rápido)
         pista = "\n  -> los parámetros numéricos llevan decimales (-p omega:=1.0, no 1)." if "Parameter" in type(e).__name__ else ""
         print(f"ERROR inesperado ({type(e).__name__}): {e}{pista}\n  -> copia este mensaje para depurarlo "
               "(RC0_DEBUG=1 muestra el detalle completo).", file=sys.stderr)
@@ -344,4 +406,3 @@ def ejecutar() -> int:
 
 if __name__ == "__main__":
     sys.exit(ejecutar())
-

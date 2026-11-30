@@ -1,4 +1,4 @@
-# Código histórico de RC-0 y RC-1 (copias; solo se quitaron los comentarios)
+# Código histórico de RC-0 y RC-1 (copias sin modificar)
 
 Herramientas que **ya se ejecutaron en el ROSCar** en los retos anteriores. Se conservan como referencia y para reutilizar durante la migración. **No son código nuevo del GranPrix y no se editan aquí**: si hace falta cambiar algo, se copia a `scripts/roscar_v01/` y se adapta allí.
 

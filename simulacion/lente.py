@@ -8,6 +8,7 @@ import cv2
 import numpy as np
 
 
+# Aplica la distorsión de OpenCV a una imagen
 def distorsionar(img: np.ndarray, K: np.ndarray, dist: Sequence[float], fondo: int = 200) -> np.ndarray:
     d = np.zeros(5)
     d[:len(dist)] = dist

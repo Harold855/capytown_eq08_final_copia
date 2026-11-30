@@ -11,22 +11,25 @@ from geometria_dock.transformaciones import Pose2D, desde_grados
 from .compensacion_pose import GeometriaEstacion
 from .posiciones import ErrorConfiguracion
 
-VERSION = 1
-TOL_POS_MAX_M, TOL_ANG_MAX_DEG, TIEMPO_MAX_RETO_S = 0.04, 6.0, 10.0
+VERSION = 1  # versión del formato
+TOL_POS_MAX_M, TOL_ANG_MAX_DEG, TIEMPO_MAX_RETO_S = 0.04, 6.0, 10.0  # límites del reto: 4 cm, 6° y 10 s
 
 
+# Configuración de la estación
 @dataclass(frozen=True)
 class ConfigEstacion:
-    tol_pos_m: float
-    tol_ang_deg: float
-    tiempo_max_s: float
-    geometria: GeometriaEstacion
+    tol_pos_m: float  # tolerancia de posición (m)
+    tol_ang_deg: float  # tolerancia angular (°)
+    tiempo_max_s: float  # tiempo máximo del cambio (s)
+    geometria: GeometriaEstacion  # geometría de la estación
 
+    # Argumentos de la estrategia: geometría, tolerancias y tiempo
     def argumentos_estrategia(self) -> Dict[str, Any]:
         return {'geo': self.geometria, 'tol_pos_m': self.tol_pos_m, 'tol_ang_deg': self.tol_ang_deg,
                 'tiempo_max_s': self.tiempo_max_s}
 
 
+# Lee una pose (x_m, y_m, th_deg) del YAML
 def _pose2d(d: Dict[str, Any], clave: str) -> Pose2D:
     donde = f'geometria.{clave}'
     s = ye.seccion(d, clave, 'geometria')
@@ -35,6 +38,7 @@ def _pose2d(d: Dict[str, Any], clave: str) -> Pose2D:
                         ye.numero(s, 'th_deg', donde, -360.0, 360.0))
 
 
+# Lee y valida estacion.yaml
 def cargar_estacion(ruta: str) -> ConfigEstacion:
     try:
         d = ye.cargar_mapeo(ruta)

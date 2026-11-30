@@ -13,6 +13,7 @@ from comun.yaml_estricto import ErrorYaml
 from geometria_dock.transformaciones import desde_grados
 
 
+# Texto "a,b,c" -> tres números
 def _terna(texto):
     try:
         a, b, c = (float(v) for v in texto.split(','))
@@ -21,10 +22,12 @@ def _terna(texto):
     return a, b, c
 
 
+# Opciones de la línea de comandos
 def construir_parser():
     p = argparse.ArgumentParser(description='Convierte la pose del tag (salida de medir_tag.py) en pose del robot en el dock y en el mapa')
     sub = p.add_subparsers(dest='comando', required=True)
 
+    # Opciones de la medición del tag
     def medicion(q):
         q.add_argument('--json', help='salida de medir_tag.py (si no se da y no hay --x-m, se lee de la entrada estándar)')
         for k in ('x-m', 'y-m', 'z-m', 'dth-deg'):
@@ -42,6 +45,7 @@ def construir_parser():
     return p
 
 
+# Lee la medición (opciones o JSON)
 def _leer(a):
     if a.x_m is not None:
         d = {'aceptada': True, 'id': a.estacion, 'x_m': a.x_m, 'y_m': a.y_m, 'z_m': a.z_m, 'dth_deg': a.dth_deg}
@@ -59,6 +63,7 @@ def _leer(a):
     return d
 
 
+# Subcomandos: convertir, montaje
 def main(argv=None):
     a = construir_parser().parse_args(argv)
     try:

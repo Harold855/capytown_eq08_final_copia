@@ -8,21 +8,24 @@ from typing import Dict, List, Optional, Sequence, Tuple
 from .eventos_mision import Evento
 
 
+# Tiempos de una vuelta
 @dataclass(frozen=True)
 class VueltaTiempo:
-    numero: int
-    t_inicio: float
-    t_fin: float
-    duracion: float
-    sectores: Tuple[Optional[float], ...]
-    pits: Tuple[Optional[float], ...]
-    valida: bool
+    numero: int  # número de vuelta
+    t_inicio: float  # inicio (s)
+    t_fin: float  # fin (s)
+    duracion: float  # duración (s)
+    sectores: Tuple[Optional[float], ...]  # tiempo de cada sector (s)
+    pits: Tuple[Optional[float], ...]  # tiempo de pit por estación (s)
+    valida: bool  # vuelta con sus 4 paradas válidas
 
 
+# a - b; None si falta alguno
 def _resta(a: Optional[float], b: Optional[float]) -> Optional[float]:
     return None if a is None or b is None else a - b
 
 
+# Calcula los tiempos de cada vuelta desde los eventos
 def vueltas_desde_eventos(eventos: Sequence[Evento]) -> List[VueltaTiempo]:
     llegadas: Dict[Tuple[int, int], float] = {}
     pits: Dict[Tuple[int, int], dict] = {}
@@ -49,6 +52,7 @@ def vueltas_desde_eventos(eventos: Sequence[Evento]) -> List[VueltaTiempo]:
     return out
 
 
+# Última, mejor y delta como en el tablero (delta = última − mejor)
 def resumen_vueltas(vueltas: Sequence[VueltaTiempo]) -> dict:
     if not vueltas:
         return {'ultima': None, 'mejor': None, 'delta': None, 'media': None}
@@ -56,6 +60,7 @@ def resumen_vueltas(vueltas: Sequence[VueltaTiempo]) -> dict:
     return {'ultima': d[-1], 'mejor': min(d), 'delta': d[-1] - min(d), 'media': sum(d) / len(d)}
 
 
+# (vuelta, estación de destino, duración) de cada tramo
 def tramos_desde_eventos(eventos: Sequence[Evento]) -> List[Tuple[int, int, float]]:
     salida, out = None, []
     for e in eventos:

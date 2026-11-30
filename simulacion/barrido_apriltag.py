@@ -12,12 +12,13 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from simulacion import apriltag_sintetico as s
 
-CAMARAS = (('640x480 fov70', 640, 480, 70.0), ('1280x720 fov70', 1280, 720, 70.0),
+CAMARAS = (('640x480 fov70', 640, 480, 70.0), ('1280x720 fov70', 1280, 720, 70.0),  # (nombre, ancho, alto, fov_h)
            ('640x480 fov90', 640, 480, 90.0), ('320x240 fov70', 320, 240, 70.0))
-RUIDOS = (('suave', 0.8, 3.0), ('fuerte', 1.5, 8.0))
-BINES_YAW = ((0, 6), (6, 15), (15, 30), (30, 45))
+RUIDOS = (('suave', 0.8, 3.0), ('fuerte', 1.5, 8.0))  # (nombre, desenfoque px, ruido en niveles de gris)
+BINES_YAW = ((0, 6), (6, 15), (15, 30), (30, 45))  # rangos de ángulo del tag (°)
 
 
+# Estadísticas de error por rango de ángulo
 def muestrear(cam, ruido, bin_yaw, n, semilla) -> Dict[str, float]:
     _, ancho, alto, fov = cam
     _, blur, sigma = ruido
@@ -28,7 +29,7 @@ def muestrear(cam, ruido, bin_yaw, n, semilla) -> Dict[str, float]:
         yaw = rng.uniform(*bin_yaw) * rng.choice((-1, 1))
         img = s.renderizar(int(rng.integers(0, 12)), s.rot_y(yaw), (x, y, z), ancho, alto, fov,
                            desenfoque_px=blur, ruido=sigma, semilla=int(rng.integers(1 << 30)))
-        d = s.medir(img, fov)
+        d = s.medir(img, fov)  # el id se conoce (un solo tag en la escena)
         if d is None:
             continue
         visto += 1
@@ -40,6 +41,7 @@ def muestrear(cam, ruido, bin_yaw, n, semilla) -> Dict[str, float]:
             'th_max': max(eth) if eth else float('nan'), 'th_med': p(eth, 50)}
 
 
+# Imprime la precisión por cámara y ruido
 def main() -> None:
     n = int(sys.argv[1]) if len(sys.argv) > 1 else 40
     print(f'{n} muestras por celda; z 22-34 cm, x ±6 cm, y ±3 cm; tag 6 cm tag36h11; errores en cm y grados')

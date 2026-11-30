@@ -9,6 +9,7 @@ from collections import defaultdict
 from pathlib import Path
 
 
+# Texto a float; None si falla
 def _f(x):
     try:
         v = float(x)
@@ -17,6 +18,7 @@ def _f(x):
         return None
 
 
+# Estadísticas de una lista de valores
 def resumen(valores):
     if not valores:
         return None
@@ -25,6 +27,7 @@ def resumen(valores):
     return {'n': len(valores), 'media': media, 'desv': desv, 'min': min(valores), 'max': max(valores)}
 
 
+# Agrupa por (modo, superficie, velocidad) y calcula las razones
 def analizar(filas, incluir_todo=False):
     grupos = defaultdict(lambda: defaultdict(list))
     for r in filas:
@@ -51,6 +54,7 @@ def analizar(filas, incluir_todo=False):
     return {k: {m: resumen(v) for m, v in d.items()} for k, d in grupos.items()}
 
 
+# Línea de comandos
 def main(argv=None):
     p = argparse.ArgumentParser(description='Resume mediciones_fisicas.csv: escalas físico/comandado, físico/odometría y dispersión')
     p.add_argument('--csv', type=Path, default=Path('experimentos/dia01_roscar/mediciones_fisicas.csv'))

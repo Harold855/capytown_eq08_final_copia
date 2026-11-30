@@ -9,16 +9,16 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-RAIZ = Path(__file__).resolve().parents[2]
+RAIZ = Path(__file__).resolve().parents[2]  # raíz del repositorio
 sys.path.insert(0, str(RAIZ))
 
 from carrito.granprix_carrito.mision import ConfigMision, cargar_mision
 from carrito.granprix_carrito.planificador import TOL_ANG_DEG, TOL_POS_M
 
-MODOS = ('ok', 'rechazar', 'no_responder', 'pieza_mala', 'falla_manipulacion', 'offline')
-HOLGURA_S = 0.05
-INTERVALO = {'enlace': 0.5, 'turno': 1.0, 'bandera': 1.0, 'estado': 1.0}
-PARAMETROS = {
+MODOS = ('ok', 'rechazar', 'no_responder', 'pieza_mala', 'falla_manipulacion', 'offline')  # modos de la estación
+HOLGURA_S = 0.05  # medio periodo del temporizador (10 Hz)
+INTERVALO = {'enlace': 0.5, 'turno': 1.0, 'bandera': 1.0, 'estado': 1.0}  # reenvío periódico, como un tópico retenido
+PARAMETROS = {  # parámetros del nodo y valores por defecto
     't_cambio_s': 5.8, 't_liberar_s': 0.5, 't_rechazo_s': 0.2, 'esperando_retardo_s': 0.0, 'modo': 'ok', 'estacion_modo': 0, 'turno_equipo': 0, 'autoiniciar_s': -1.0,
     'tanda': 'prueba', 'resultado_antes_de_estado': True, 'hz': 10.0, 'mision_yaml': '', 'registro_dir': '',
     'turno_topic': '/granprix/turno', 'bandera_topic': '/granprix/bandera', 'enlace_topic': '/granprix/enlace',
@@ -27,23 +27,25 @@ PARAMETROS = {
 }
 
 
+# Parámetros de la estación y el curso falsos
 @dataclass(frozen=True)
 class ConfigFalsa:
-    equipo: int = 8
-    piezas: tuple = ConfigMision().piezas
-    t_cambio_s: float = 5.8
-    t_liberar_s: float = 0.5
-    t_rechazo_s: float = 0.2
-    esperando_retardo_s: float = 0.0
-    tol_pos_m: float = TOL_POS_M
-    tol_ang_deg: float = TOL_ANG_DEG
-    modo: str = 'ok'
-    estacion_modo: object = None
-    turno_equipo: object = None
-    autoiniciar_s: object = None
-    tanda: str = 'prueba'
-    resultado_antes_de_estado: bool = True
+    equipo: int = 8  # equipo del carro
+    piezas: tuple = ConfigMision().piezas  # (estación, trae, deja)
+    t_cambio_s: float = 5.8  # lo que tardaría el intercambio real (supuesto)
+    t_liberar_s: float = 0.5  # de LISTA a LIBRE
+    t_rechazo_s: float = 0.2  # lo que tarda el supervisor en rechazar una solicitud
+    esperando_retardo_s: float = 0.0  # retraso entre tener el turno y pasar a ESPERANDO
+    tol_pos_m: float = TOL_POS_M  # tolerancia de posición (m)
+    tol_ang_deg: float = TOL_ANG_DEG  # tolerancia angular (°)
+    modo: str = 'ok'  # modo de falla
+    estacion_modo: object = None  # None = el modo vale para todas
+    turno_equipo: object = None  # None = el turno es del equipo del carro
+    autoiniciar_s: object = None  # None = no da el turno sola
+    tanda: str = 'prueba'  # etiqueta de la tanda
+    resultado_antes_de_estado: bool = True  # resultado antes del estado LISTA
 
+    # Valida modos y tiempos
     def __post_init__(self):
         if self.modo not in MODOS:
             raise ValueError(f'modo debe ser uno de {MODOS}')
@@ -56,10 +58,12 @@ class ConfigFalsa:
             raise ValueError('autoiniciar_s debe ser None o >= 0')
 
 
+# True si es un número (no bool)
 def _num(x):
     return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
 
 
+# Valida una solicitud; devuelve sus campos o el motivo de descarte
 def parsear_solicitud(msg, estacion):
     if not isinstance(msg, dict):
         return 'DESCARTADO_NO_ES_OBJETO'
@@ -76,7 +80,9 @@ def parsear_solicitud(msg, estacion):
     return msg['equipo'], pose['dx'], pose['dy'], pose['dth'], pieza
 
 
+# Curso y estaciones falsos (lógica pura)
 class EntornoFalso:
+    # Estado inicial: sin turno y estaciones LIBRE
     def __init__(self, cfg=ConfigFalsa(), reloj=time.monotonic, reloj_ts=time.time):
         self.cfg, self._reloj, self._ts = cfg, reloj, reloj_ts
         self._t0 = reloj()
@@ -91,25 +97,31 @@ class EntornoFalso:
         self.n = {'solicitudes': 0, 'descartadas': 0, 'ocupada': 0, 'rechazos': 0, 'resultados': 0, 'pit_ok': 0, 'reintento': 0, 'vueltas': 0}
         self.vueltas, self.ultima_solicitud, self.ultimo_motivo = [], None, None
 
+    # Da el turno al equipo
     def iniciar(self):
         self.turno, self._turno_retirado, self._t_turno = True, False, self._reloj()
 
+    # Quita el turno
     def retirar_turno(self):
         self.turno, self._turno_retirado = False, True
 
+    # Cambia la bandera (verde o roja)
     def bandera(self, valor):
         if valor not in ('verde', 'roja'):
             raise ValueError("bandera debe ser 'verde' o 'roja'")
         self.bandera_actual = valor
 
+    # ok=False publica enlace caído
     def enlace(self, ok, mudo=False):
         self.enlace_ok, self.enlace_mudo = bool(ok), bool(mudo)
 
+    # Fuerza un modo de falla solo en la próxima solicitud
     def fallar_proximo(self, modo='rechazar'):
         if modo not in ('rechazar', 'no_responder', 'pieza_mala', 'falla_manipulacion'):
             raise ValueError('modo no válido para una sola vez')
         self._proximo = modo
 
+    # Procesa una solicitud; devuelve el motivo de rechazo o None
     def solicitud(self, estacion, msg):
         n = self.n
         valida = isinstance(estacion, int) and not isinstance(estacion, bool) and estacion in self.estados
@@ -130,20 +142,22 @@ class EntornoFalso:
         self.ultima_solicitud = {'estacion': estacion, 'equipo': equipo, 'dx': dx, 'dy': dy, 'dth': dth, 'pieza_trae': pieza, 'modo': modo,
                                  'ok': ok, 'motivo': motivo, 'estado_al_recibir': self.estados[estacion]}
         t = self._reloj()
-        if acepta:
-            dur = self.cfg.t_cambio_s * (1.0 if ok else 0.5)
+        if acepta:  # se acepta: la estación pasa a CAMBIANDO (y el brazo puede moverse)
+            dur = self.cfg.t_cambio_s * (1.0 if ok else 0.5)  # una falla llega a mitad del cambio: el brazo ya retiró la pieza
             self.estados[estacion] = 'CAMBIANDO'
             self._pend[estacion] = {'t_fin': t + dur, 'dur': dur, 'fase': 'cambiando', 'ok': ok, 'deja': deja, 'motivo': motivo,
                                     'equipo': equipo, 'responde': modo != 'no_responder'}
-        else:
+        else:  # se rechaza de inmediato; la estación no cambia de estado
             self._pend[estacion] = {'t_fin': t + self.cfg.t_rechazo_s, 'fase': 'rechazando', 'ok': False, 'deja': None, 'motivo': motivo,
                                     'equipo': equipo, 'responde': True}
         return self._motivo(motivo)
 
+    # Guarda y devuelve el último motivo
     def _motivo(self, m):
         self.ultimo_motivo = m
         return m
 
+    # Devuelve (acepta, ok, pieza_que_deja, motivo)
     def _decidir(self, modo, estacion, equipo, dx, dy, dth, pieza):
         c = self.cfg
         if modo == 'rechazar':
@@ -165,27 +179,33 @@ class EntornoFalso:
             return True, False, None, 'PIEZA_INESPERADA'
         return True, True, ('Z' if modo == 'pieza_mala' else deja), None
 
+    # Cuenta los eventos del carro
     def evento(self, msg):
         if isinstance(msg, dict) and msg.get('tipo') in ('pit_ok', 'reintento'):
             self.n[msg['tipo']] += 1
 
+    # Cuenta las vueltas del carro
     def vuelta(self, msg):
         if isinstance(msg, dict) and _num(msg.get('numero')):
             self.n['vueltas'] += 1
             self.vueltas.append(int(msg['numero']))
 
+    # Emite si cambió o venció el reenvío periódico
     def _emitir(self, out, clave, valor, canal, payload):
         t, previo = self._reloj(), self._ult.get(clave)
         if previo is None or previo[0] != valor or t - previo[1] >= INTERVALO[clave.rstrip('0123456789')] - HOLGURA_S:
             self._ult[clave] = (valor, t)
             out.append((canal, payload))
 
+    # Campos comunes de los mensajes
     def _base(self):
         return {'v': 1, 'ts': self._ts()}
 
+    # Mensaje de estado de una estación
     def _estado_msg(self, estacion):
         return ('estacion_estado', {**self._base(), 'estacion': estacion, 'estado': self.estados[estacion]})
 
+    # Mensajes a publicar ahora: (canal, carga)
     def paso(self):
         t, out = self._reloj(), []
         a = self.cfg.autoiniciar_s
@@ -211,7 +231,7 @@ class EntornoFalso:
             if ex['fase'] == 'lista' and t >= ex['t_libre']:
                 self.estados[n], self._libre_desde[n] = 'LIBRE', t
                 del self._pend[n]
-        for n, estado in self.estados.items():
+        for n, estado in self.estados.items():  # LIBRE <-> ESPERANDO según haya turno (y tras el retardo)
             if n in self._pend or estado not in ('LIBRE', 'ESPERANDO'):
                 continue
             if self.turno and estado == 'LIBRE' and self._t_turno is not None \
@@ -231,24 +251,28 @@ class EntornoFalso:
                 out.append(self._estado_msg(n))
         return out
 
+    # Estado actual como diccionario
     def instantanea(self):
         return {'turno': self.turno, 'bandera': self.bandera_actual, 'enlace': 'mudo' if self.enlace_mudo else self.enlace_ok,
                 'estaciones': dict(self.estados), 'modo': self.cfg.modo, **self.n, 'vueltas_vistas': list(self.vueltas),
                 'ultima_solicitud': self.ultima_solicitud, 'ultimo_motivo': self.ultimo_motivo}
 
 
-ACCIONES = {'iniciar': lambda e: e.iniciar(), 'retirar_turno': lambda e: e.retirar_turno(), 'roja': lambda e: e.bandera('roja'),
+ACCIONES = {'iniciar': lambda e: e.iniciar(), 'retirar_turno': lambda e: e.retirar_turno(), 'roja': lambda e: e.bandera('roja'),  # órdenes del curso disponibles como servicios
             'verde': lambda e: e.bandera('verde'), 'cortar_enlace': lambda e: e.enlace(False),
             'silenciar_enlace': lambda e: e.enlace(True, mudo=True), 'restaurar_enlace': lambda e: e.enlace(True),
             'fallar_proximo': lambda e: e.fallar_proximo('rechazar'), 'no_responder_proximo': lambda e: e.fallar_proximo('no_responder')}
 
 
+# Define el nodo (rclpy se importa aquí)
 def _clase_nodo():
     from rclpy.node import Node
     from std_msgs.msg import Bool, String
     from std_srvs.srv import Trigger
 
+    # Nodo ROS 2 de la estación y el curso falsos
     class EstacionFalsa(Node):
+        # Crea publicadores, suscripciones, servicios y temporizadores
         def __init__(self):
             super().__init__('estacion_falsa')
             for nombre, defecto in PARAMETROS.items():
@@ -279,11 +303,13 @@ def _clase_nodo():
             self.create_timer(1.0, self._publicar_estado)
             self.get_logger().info(f'estación falsa lista (modo {cfg.modo}, t_cambio {cfg.t_cambio_s} s). SIN turno hasta ~/iniciar')
 
+        # Escribe el mensaje en el registro JSONL
         def _anotar(self, sentido, canal, carga):
             if self._log is not None:
                 self._log.write(json.dumps({'ts': time.time(), 'sentido': sentido, 'canal': canal, 'carga': carga}, ensure_ascii=False) + '\n')
                 self._log.flush()
 
+        # Dict del mensaje o None si no es JSON válido
         def _json(self, msg):
             try:
                 d = json.loads(msg.data)
@@ -297,6 +323,7 @@ def _clase_nodo():
                 return None
             return d
 
+        # Recibe una solicitud del carro
         def _solicitud(self, msg):
             d = self._json(msg)
             if d is None:
@@ -305,36 +332,42 @@ def _clase_nodo():
             motivo = self.entorno.solicitud(d.get('dock'), d)
             self.get_logger().info(f'solicitud E{d.get("dock")}: {"aceptada" if motivo is None else motivo}')
 
+        # Recibe un evento del carro
         def _evento(self, msg):
             d = self._json(msg)
             if d is not None:
                 self._anotar('rx', 'evento', d)
                 self.entorno.evento(d)
 
+        # Recibe una vuelta del carro
         def _vuelta(self, msg):
             d = self._json(msg)
             if d is not None:
                 self._anotar('rx', 'vuelta', d)
                 self.entorno.vuelta(d)
 
+        # Servicio: ejecuta una orden del curso
         def _accion(self, nombre, respuesta):
             ACCIONES[nombre](self.entorno)
             self.get_logger().info(f'orden: {nombre}')
             respuesta.success, respuesta.message = True, json.dumps(self.entorno.instantanea())
             return respuesta
 
+        # Publica lo que toca (10 Hz)
         def _tick(self):
             for canal, carga in self.entorno.paso():
                 self.pub[canal].publish(Bool(data=carga) if canal == 'enlace' else String(data=json.dumps(carga)))
                 if canal in ('resultado', 'turno', 'bandera'):
                     self._anotar('tx', canal, carga)
 
+        # Publica el estado de la estación falsa
         def _publicar_estado(self):
             self.estado_pub.publish(String(data=json.dumps(self.entorno.instantanea())))
 
     return EstacionFalsa
 
 
+# Arranca el nodo
 def main(args=None):
     import rclpy
     rclpy.init(args=args)

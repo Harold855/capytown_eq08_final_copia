@@ -9,28 +9,31 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 from .roles import PIEZAS_POR_BANDEJA, ROLES
 
-Pose6T = Tuple[float, float, float, float, float, float]
-CAMPOS_UNICOS = ('cuna_aprox', 'cuna_agarre', 'cuna_dejar', 'pose_libre')
-CAMPOS_BANDEJA = ('almacen_aprox', 'almacen_agarre', 'recepcion_aprox', 'recepcion_dejar')
+Pose6T = Tuple[float, float, float, float, float, float]  # pose del brazo: x, y, z (mm) y rx, ry, rz (°)
+CAMPOS_UNICOS = ('cuna_aprox', 'cuna_agarre', 'cuna_dejar', 'pose_libre')  # campos de una sola pose
+CAMPOS_BANDEJA = ('almacen_aprox', 'almacen_agarre', 'recepcion_aprox', 'recepcion_dejar')  # campos con una pose por ranura de bandeja
 
 
+# Poses de trabajo incompletas o inválidas
 class ErrorConfiguracion(Exception):
     pass
 
 
+# Poses de trabajo de un rol
 @dataclass(frozen=True)
 class PosesRol:
-    rol: int
-    cuna_aprox: Optional[Pose6T] = None
-    cuna_agarre: Optional[Pose6T] = None
-    cuna_dejar: Optional[Pose6T] = None
-    pose_libre: Optional[Pose6T] = None
-    almacen_aprox: Optional[Tuple[Pose6T, ...]] = None
-    almacen_agarre: Optional[Tuple[Pose6T, ...]] = None
-    recepcion_aprox: Optional[Tuple[Pose6T, ...]] = None
-    recepcion_dejar: Optional[Tuple[Pose6T, ...]] = None
+    rol: int  # rol (estación)
+    cuna_aprox: Optional[Pose6T] = None  # acercamiento a la cuna
+    cuna_agarre: Optional[Pose6T] = None  # agarre en la cuna
+    cuna_dejar: Optional[Pose6T] = None  # dejar en la cuna
+    pose_libre: Optional[Pose6T] = None  # pose libre al terminar
+    almacen_aprox: Optional[Tuple[Pose6T, ...]] = None  # acercamiento al almacén
+    almacen_agarre: Optional[Tuple[Pose6T, ...]] = None  # agarre en el almacén
+    recepcion_aprox: Optional[Tuple[Pose6T, ...]] = None  # acercamiento a la recepción
+    recepcion_dejar: Optional[Tuple[Pose6T, ...]] = None  # dejar en la recepción
 
 
+# Campos que necesita un rol
 def requeridas(rol: int) -> List[str]:
     r = ROLES[rol]
     campos = ['cuna_aprox', 'pose_libre']
@@ -41,6 +44,7 @@ def requeridas(rol: int) -> List[str]:
     return campos
 
 
+# Valida una pose de 6 números
 def _pose(valor: object, nombre: str) -> Pose6T:
     if not isinstance(valor, (list, tuple)) or len(valor) != 6:
         raise ErrorConfiguracion(f'{nombre}: se esperaban 6 valores [x, y, z, rx, ry, rz]')
@@ -54,6 +58,7 @@ def _pose(valor: object, nombre: str) -> Pose6T:
     return tuple(float(v) for v in valor)
 
 
+# Crea las poses desde un diccionario
 def desde_dict(datos: Dict[str, object]) -> PosesRol:
     rol = datos.get('rol')
     if rol not in ROLES:
@@ -77,6 +82,7 @@ def desde_dict(datos: Dict[str, object]) -> PosesRol:
     return PosesRol(**campos)
 
 
+# Lee las poses de un archivo .json
 def cargar(ruta: str) -> PosesRol:
     if ruta.lower().endswith('.json'):
         try:

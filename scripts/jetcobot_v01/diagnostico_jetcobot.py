@@ -11,14 +11,17 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+# Límites articulares usados en el Reto 1 (grados)
 LIMITES_ARTICULARES = {1: (-168, 168), 2: (-135, 90), 3: (-150, 150), 4: (-145, 145), 5: (-165, 165), 6: (-180, 180)}
 
 
+# True si es una lista de números finitos
 def _finitos(valores):
     return isinstance(valores, (list, tuple)) and len(valores) > 0 and all(
         isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) for v in valores)
 
 
+# Hallazgos de una lectura (OK, AVISO, FALLA)
 def evaluar(angulos, coords, pinza, encendido, en_movimiento=None, fallos_lectura=0):
     r = []
     if not _finitos(angulos) or len(angulos) != 6:
@@ -47,6 +50,7 @@ def evaluar(angulos, coords, pinza, encendido, en_movimiento=None, fallos_lectur
     return r
 
 
+# Estadísticas simples de las latencias de lectura (s)
 def resumen_latencias(segundos):
     v = sorted(segundos)
     if not v:
@@ -55,14 +59,21 @@ def resumen_latencias(segundos):
     return {'n': len(v), 'media_ms': 1000 * statistics.fmean(v), 'p95_ms': 1000 * p95, 'max_ms': 1000 * v[-1]}
 
 
+# Para --simular: devuelve lecturas plausibles sin hardware
 class BrazoFalso:
+    # Ángulos simulados
     def get_angles(self): return [0.0, -20.0, 30.0, 0.0, 10.0, -45.0]
+    # Coordenadas simuladas
     def get_coords(self): return [140.0, -10.0, 260.0, -170.0, 0.0, -40.0]
+    # Valor de la pinza simulado
     def get_gripper_value(self): return 100
+    # Energía encendida (simulada)
     def is_power_on(self): return 1
+    # Sin movimiento (simulado)
     def is_moving(self): return 0
 
 
+# Lee el estado del brazo una vez
 def leer(brazo, lecturas):
     estado = {
         'angulos': brazo.get_angles(), 'coords': brazo.get_coords(), 'pinza': brazo.get_gripper_value(),
@@ -81,6 +92,7 @@ def leer(brazo, lecturas):
     return estado, lat, fallos
 
 
+# Línea de comandos del diagnóstico
 def main(argv=None):
     p = argparse.ArgumentParser(description='Diagnóstico de SOLO LECTURA del JetCobot', formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--puerto', default='/dev/ttyUSB0')

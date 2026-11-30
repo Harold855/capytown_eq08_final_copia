@@ -6,18 +6,20 @@ import csv
 from datetime import datetime
 from pathlib import Path
 
-CABECERA = ['fecha', 'robot', 'superficie', 'corrida', 'modo', 'distancia_comandada_m', 'giro_comandado_deg',
+CABECERA = ['fecha', 'robot', 'superficie', 'corrida', 'modo', 'distancia_comandada_m', 'giro_comandado_deg',  # columnas del CSV
             'velocidad_m_s', 'velocidad_rad_s', 'distancia_fisica_m', 'giro_fisico_deg', 'desvio_lateral_cm',
             'distancia_odom_m', 'giro_odom_deg', 'estado', 'observaciones']
-CSV_MEDICIONES = Path('experimentos/dia01_roscar/mediciones_fisicas.csv')
-CSV_ODOM = Path('experimentos/dia01_roscar/movimientos_odom.csv')
+CSV_MEDICIONES = Path('experimentos/dia01_roscar/mediciones_fisicas.csv')  # CSV de mediciones físicas
+CSV_ODOM = Path('experimentos/dia01_roscar/movimientos_odom.csv')  # CSV de movimientos por odometría
 
 
+# Valida que un valor esté en rango
 def _rango(nombre, valor, minimo, maximo, pista):
     if valor is not None and not minimo <= valor <= maximo:
         raise ValueError(f'{nombre}={valor} fuera de [{minimo}, {maximo}]. {pista}')
 
 
+# Devuelve la fila (lista) o lanza ValueError con un mensaje claro
 def construir_fila(a, ultimo_odom=None):
     if a.modo not in ('recta', 'giro'):
         raise ValueError("modo debe ser 'recta' o 'giro'")
@@ -51,6 +53,7 @@ def construir_fila(a, ultimo_odom=None):
     return ['' if v is None else v for v in fila]
 
 
+# Última fila del CSV de odometría
 def ultima_fila_odom(ruta=CSV_ODOM):
     with Path(ruta).open(newline='') as f:
         filas = list(csv.DictReader(f))
@@ -59,6 +62,7 @@ def ultima_fila_odom(ruta=CSV_ODOM):
     return filas[-1]
 
 
+# Añade la fila al CSV
 def anexar(fila, ruta=CSV_MEDICIONES):
     ruta = Path(ruta)
     ruta.parent.mkdir(parents=True, exist_ok=True)
@@ -75,6 +79,7 @@ def anexar(fila, ruta=CSV_MEDICIONES):
         w.writerow(fila)
 
 
+# Línea de comandos
 def main(argv=None):
     p = argparse.ArgumentParser(description='Añade UNA fila validada a experimentos/dia01_roscar/mediciones_fisicas.csv', formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('modo', choices=['recta', 'giro'])

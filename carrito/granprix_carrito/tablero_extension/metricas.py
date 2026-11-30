@@ -16,43 +16,52 @@ from ..calibracion_tramo import error_normalizado
 from ..eventos_mision import Evento, leer_eventos
 from ..mision import ConfigMision
 
-VERSION = 1
+VERSION = 1  # versión del formato de métricas
 
 
+# Percentil q de los valores (por rango)
 def percentil(valores: Sequence[float], q: float = 0.95) -> Optional[float]:
     v = sorted(valores)
-    return v[min(len(v) - 1, max(0, math.ceil(round(len(v) * q, 9)) - 1))] if v else None
+    return v[min(len(v) - 1, max(0, math.ceil(round(len(v) * q, 9)) - 1))] if v else None  # rango más cercano
 
 
+# Media; None si no hay valores
 def _media(v: Sequence[float]) -> Optional[float]:
     return sum(v) / len(v) if v else None
 
 
+# Media y p95 (escaladas por k)
 def _stats(v: Sequence[float], k: float = 1.0) -> dict:
     return {'media': None if not v else _media(v) * k, 'p95': None if not v else percentil(v) * k, 'n': len(v)}
 
 
+# True si es un número finito
 def _num(x: object) -> bool:
     return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
 
 
+# Mismo criterio que `EstimadorEscalas.convergencia`
 def convergio(valores: Sequence[float], ventana: int = 4, tol: float = 0.01) -> bool:
     u = list(valores)[-ventana:]
     return len(u) >= ventana and max(u) - min(u) < tol
 
 
+# Puntos por vueltas válidas
 def _pts_tanda(validas: int) -> int:
     return 4 if validas >= 4 else 3 if validas == 3 else 1 if validas == 2 else 0
 
 
+# Puntos por fracción de pits válidos
 def _pts_pieza(fraccion: float) -> int:
     return 3 if fraccion >= 0.9 else 2 if fraccion >= 0.75 else 1 if fraccion >= 0.5 else 0
 
 
+# Puntos por número de intervenciones
 def _pts_autonomia(n: Optional[int]) -> Optional[int]:
     return None if n is None else 3 if n == 0 else 2 if n <= 2 else 1 if n <= 5 else 0
 
 
+# Consolida las métricas del tablero desde los eventos
 def calcular(eventos: Sequence[Evento], cfg: ConfigMision = ConfigMision(), intervenciones: Optional[int] = None,
              ahora: Optional[float] = None) -> dict:
     ev = list(eventos)
@@ -121,17 +130,20 @@ def calcular(eventos: Sequence[Evento], cfg: ConfigMision = ConfigMision(), inte
     }
 
 
+# Lee eventos.jsonl de la carpeta
 def cargar_carpeta(carpeta: str) -> List[Evento]:
     return leer_eventos(os.path.join(carpeta, 'eventos.jsonl'))
 
 
+# Escribe el JSON de forma atómica
 def escribir_json(datos: dict, ruta: str) -> None:
     tmp = f'{ruta}.tmp'
     with open(tmp, 'w', encoding='utf-8') as f:
         json.dump(datos, f, ensure_ascii=False, allow_nan=False)
-    os.replace(tmp, ruta)
+    os.replace(tmp, ruta)  # el panel nunca lee un archivo a medias
 
 
+# Línea de comandos: calcula las métricas de una carpeta
 def main(argv: Optional[Sequence[str]] = None) -> int:
     p = argparse.ArgumentParser(description='Indicadores del ROSCar consolidados desde los eventos de la misión (`eventos.jsonl`)')
     p.add_argument('carpeta')

@@ -15,6 +15,7 @@ from simulacion.robot_simulado import RobotSimulado
 from geometria_dock.transformaciones import Pose2D
 
 
+# Devuelve (CalibradorTramo, RobotSimulado)
 def simular_circuito(cd=1.01, ca=1.09, vueltas=4, alpha=ALPHA_REF, escalas_ini=(1.0, 1.0), ruido_mov=0.01, ruido_tag_m=0.002,
                      ruido_tag_deg=0.25, semilla=0, cfg=ConfigAcople()):
     est = EstimadorEscalas(Escalas(*escalas_ini), alpha, robot='simulado', v_ref=cfg.v, w_ref=cfg.w)
@@ -38,6 +39,7 @@ def simular_circuito(cd=1.01, ca=1.09, vueltas=4, alpha=ALPHA_REF, escalas_ini=(
     return cal, r
 
 
+# Resumen de escalas y errores
 def resumen(cal, cd=None, ca=None):
     est = cal.estimador
     print('vuelta est  pre_cm  pre_deg  corr  post_cm  post_deg    cd     ca')
@@ -54,6 +56,7 @@ def resumen(cal, cd=None, ca=None):
               f'{ev.n_mejoran}/{ev.n} = {ev.fraccion:.0%} -> {"CUMPLE" if ev.cumple else "no cumple"} (umbral 70 %)')
 
 
+# Repite el circuito para varios alpha
 def repetir(tramos, alphas):
     for alpha in alphas:
         est = EstimadorEscalas(Escalas(), alpha)
@@ -66,6 +69,7 @@ def repetir(tramos, alphas):
               f'convergencia {est.convergencia()}')
 
 
+# Línea de comandos
 def main(argv=None):
     p = argparse.ArgumentParser(description='Evalúa cómo evolucionan las escalas cd y ca durante varios pits')
     sub = p.add_subparsers(dest='modo', required=True)

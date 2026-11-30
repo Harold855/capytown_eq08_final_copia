@@ -7,14 +7,16 @@ import sys
 import time
 from pathlib import Path
 
-RAIZ = Path(__file__).resolve().parents[2]
+RAIZ = Path(__file__).resolve().parents[2]  # raíz del repositorio
 sys.path.insert(0, str(RAIZ))
 
 
+# Opciones de la línea de comandos
 def construir_parser():
     p = argparse.ArgumentParser(description='Mide la pose de un AprilTag con una cámara calibrada')
     sub = p.add_subparsers(dest='comando', required=True)
 
+    # Opciones de la fuente de imagen (imagen, video o cámara)
     def fuente(q):
         g = q.add_mutually_exclusive_group()
         g.add_argument('--camara', help='índice, ruta (/dev/video0) o pipeline GStreamer (defecto 0)')
@@ -57,10 +59,12 @@ def construir_parser():
     return p
 
 
+# Redondea los números para imprimir
 def _redondeo(d):
     return {k: (round(v, 5) if isinstance(v, float) else _redondeo(v) if isinstance(v, dict) else v) for k, v in d.items()}
 
 
+# Subcomandos: una, continuo, comparar, resumen
 def main(argv=None, abrir_camara=None):
     args = construir_parser().parse_args(argv)
     try:
@@ -102,6 +106,7 @@ def main(argv=None, abrir_camara=None):
         ag = md.agregar(meds)
         salida = {'modo': args.comando, 'ts': round(time.time(), 3), 'aceptada': ag.aceptada, 'motivo': ag.motivo,
                   'id': ag.id, 'n_cuadros': ag.n_cuadros, 'n_validos': ag.n_validos}
+        # la pose solo se entrega si la medición fue aceptada
         salida.update({c: (getattr(ag, c) if ag.aceptada else None) for c in ('x_m', 'y_m', 'z_m', 'dth_deg')})
         salida.update({c: getattr(ag, c) for c in ('rango_x_m', 'rango_y_m', 'rango_z_m', 'rango_dth_deg')})
         salida.update({'rechazos': dict(ag.motivos_rechazo), 'calibrada': cam.calibrada,
@@ -126,6 +131,7 @@ def main(argv=None, abrir_camara=None):
         return 1
 
 
+# Elige la fuente de cuadros
 def _fuente(args, md, abrir_camara):
     if args.imagen:
         return md.fotogramas_imagen(args.imagen)
@@ -136,6 +142,7 @@ def _fuente(args, md, abrir_camara):
         origen = args.camara if args.camara is not None else '0'
         origen = int(origen) if str(origen).isdigit() else origen
 
+        # Abre la cámara
         def abrir_camara():
             cap = cv2.VideoCapture(origen)
             if args.ancho:
@@ -146,6 +153,7 @@ def _fuente(args, md, abrir_camara):
     return md.fotogramas_camara(abrir_camara)
 
 
+# Crea la cámara de medición (con o sin calibración)
 def _camara(args, md, primero):
     if args.camara_yaml:
         if args.fov_h is not None:
@@ -157,10 +165,12 @@ def _camara(args, md, primero):
     return md.CamaraTag.desde_fov(ancho, alto, args.fov_h, args.tamano_mm)
 
 
+# Modo continuo: mediana móvil de los cuadros
 def _continuo(args, md, cam, criterios, primero, fotogramas):
     filtro = md.FiltroMediana(args.ventana) if args.ventana else None
     validos, n, t0 = 0, 0, time.monotonic()
 
+    # Cuadros a medir
     def cuadros():
         yield primero
         yield from fotogramas

@@ -11,13 +11,13 @@ Scripts para el día de laboratorio con el brazo. **Ninguno mueve el brazo.**
 
 ```bash
 # Sin brazo, para comprobar que el script corre:
-python3 scripts/jetcobot_v01/diagnostico_jetcobot.py --simular
+python3 scripts/jetcobot/diagnostico_jetcobot.py --simular
 
 # En la Jetson, con el brazo encendido y ningún otro programa usando el puerto serie:
-python3 scripts/jetcobot_v01/diagnostico_jetcobot.py --puerto /dev/ttyUSB0
+python3 scripts/jetcobot/diagnostico_jetcobot.py --puerto /dev/ttyUSB0
 
 # Durante un ciclo de E2 hecho con cualquier código (p. ej. el Nivel 4 del Reto 1):
-python3 scripts/jetcobot_v01/cronometro_ciclo.py --rol 2 --corrida 1 --fuente nivel4
+python3 scripts/jetcobot/cronometro_ciclo.py --rol 2 --corrida 1 --fuente nivel4
 ```
 
 Antes del diagnóstico:

@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[2]  # raíz del repositorio
-SCRIPTS = RAIZ / 'scripts' / 'jetcobot_v01'  # carpeta de scripts
+SCRIPTS = RAIZ / 'scripts' / 'jetcobot'  # carpeta de scripts
 sys.path.insert(0, str(SCRIPTS))
 import cronometro_ciclo as cc
 import diagnostico_jetcobot as dj

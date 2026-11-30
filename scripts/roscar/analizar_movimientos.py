@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Resume mediciones_fisicas.csv: escalas físico/comandado, físico/odometría y dispersión.
+# Resume mediciones_fisicas_roscar.csv: escalas físico/comandado, físico/odometría y dispersión.
 
 import argparse
 import csv
@@ -56,15 +56,15 @@ def analizar(filas, incluir_todo=False):
 
 # Línea de comandos
 def main(argv=None):
-    p = argparse.ArgumentParser(description='Resume mediciones_fisicas.csv: escalas físico/comandado, físico/odometría y dispersión')
-    p.add_argument('--csv', type=Path, default=Path('experimentos/dia01_roscar/mediciones_fisicas.csv'))
+    p = argparse.ArgumentParser(description='Resume mediciones_fisicas_roscar.csv: escalas físico/comandado, físico/odometría y dispersión')
+    p.add_argument('--csv', type=Path, default=Path('experimentos/mediciones_fisicas_roscar.csv'))
     p.add_argument('--incluir-todo', action='store_true', help='incluye corridas no COMPLETO')
     a = p.parse_args(argv)
     with a.csv.open(newline='') as f:
         filas = list(csv.DictReader(f))
     res = analizar(filas, a.incluir_todo)
     if not res:
-        print('Sin filas COMPLETO con datos físicos. Completar mediciones_fisicas.csv (registrar_medicion.py).')
+        print('Sin filas COMPLETO con datos físicos. Completar mediciones_fisicas_roscar.csv (registrar_medicion.py).')
         return 0
     for (modo, sup, vel), metricas in sorted(res.items()):
         print(f'\n== {modo} | superficie={sup} | velocidad={vel}')

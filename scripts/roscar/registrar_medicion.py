@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Añade UNA fila validada a experimentos/dia01_roscar/mediciones_fisicas.csv.
+# Añade UNA fila validada a experimentos/mediciones_fisicas_roscar.csv.
 
 import argparse
 import csv
@@ -9,7 +9,7 @@ from pathlib import Path
 CABECERA = ['fecha', 'robot', 'superficie', 'corrida', 'modo', 'distancia_comandada_m', 'giro_comandado_deg',  # columnas del CSV
             'velocidad_m_s', 'velocidad_rad_s', 'distancia_fisica_m', 'giro_fisico_deg', 'desvio_lateral_cm',
             'distancia_odom_m', 'giro_odom_deg', 'estado', 'observaciones']
-CSV_MEDICIONES = Path('experimentos/dia01_roscar/mediciones_fisicas.csv')  # CSV de mediciones físicas
+CSV_MEDICIONES = Path('experimentos/mediciones_fisicas_roscar.csv')  # CSV de mediciones físicas
 CSV_ODOM = Path('experimentos/dia01_roscar/movimientos_odom.csv')  # CSV de movimientos por odometría
 
 
@@ -81,7 +81,7 @@ def anexar(fila, ruta=CSV_MEDICIONES):
 
 # Línea de comandos
 def main(argv=None):
-    p = argparse.ArgumentParser(description='Añade UNA fila validada a experimentos/dia01_roscar/mediciones_fisicas.csv', formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = argparse.ArgumentParser(description='Añade UNA fila validada a experimentos/mediciones_fisicas_roscar.csv', formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('modo', choices=['recta', 'giro'])
     p.add_argument('--robot', required=True, help='identificador del ROSCar asignado')
     p.add_argument('--superficie', required=True, help='p. ej. carton_elevado, ceramica')

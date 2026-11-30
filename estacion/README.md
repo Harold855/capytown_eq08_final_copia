@@ -30,7 +30,7 @@ Pruebas: `bash scripts/ejecutar_pruebas.sh` (sin robots, sin red).
 - **Límite de tiempo propio** (`tiempo_max_s`, por defecto 8 s, placeholder): el límite real del pit (10 s) incluye medir, acoplar, MQTT, reset y recalibración.
 
 ## Hallazgo de tiempo (con duraciones de EJEMPLO)
-Con 1.0 s por movimiento y 0.4 s por maniobra de pinza (**placeholders, no mediciones**), la secuencia actual tarda 8.2 s en E1 y E4 y **15.4 s en E2 y E3** (13 movimientos y 6 maniobras de pinza). Aunque se midan los tiempos reales, E2 y E3 hacen el doble de trabajo que E1: habrá que fusionar waypoints (quitar los puntos de subida intermedios) o validar con el docente cuánto del pit se reserva al brazo. Es lo primero que debe medir el día 3 (con `scripts/jetcobot_v01/cronometro_ciclo.py` y, luego, con esta estrategia).
+Con 1.0 s por movimiento y 0.4 s por maniobra de pinza (**placeholders, no mediciones**), la secuencia actual tarda 8.2 s en E1 y E4 y **15.4 s en E2 y E3** (13 movimientos y 6 maniobras de pinza). Aunque se midan los tiempos reales, E2 y E3 hacen el doble de trabajo que E1: habrá que fusionar waypoints (quitar los puntos de subida intermedios) o validar con el docente cuánto del pit se reserva al brazo. Es lo primero que debe medir el día 3 (con `scripts/jetcobot/cronometro_ciclo.py` y, luego, con esta estrategia).
 
 ## Supuestos que hay que confirmar (ver el aviso de cada módulo)
 1. **Puerto del brazo:** `mover_coords`, `abrir_pinza`, `cerrar_pinza`, `soltar_torque` son una suposición. Si el puerto oficial es articular o difiere, solo cambia `puerto.py` y las llamadas de `estrategia.py`.

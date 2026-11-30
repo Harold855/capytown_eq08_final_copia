@@ -2,7 +2,7 @@
 
 Escalera de pruebas, de lo más seguro a la misión completa. **Cada peldaño valida una cosa y solo se sube si pasa el anterior.** Todo el software de este guion se probó únicamente con simulación y con un `rclpy` sustituto: **nunca se ha ejecutado contra ROS 2 real ni contra el robot**. Espera encontrar errores el primer día, y anótalos: es parte del resultado.
 
-Complementa a [`procedimiento_laboratorio_roscar.md`](procedimiento_laboratorio_roscar.md) (lo que ya funcionó en RC-0 y RC-1), que sigue vigente para el bringup y los errores conocidos.
+Complementa a [`procedimiento_pruebas_roscar.md`](procedimiento_pruebas_roscar.md) (lo que ya funcionó en RC-0 y RC-1), que sigue vigente para el bringup y los errores conocidos.
 
 ## 0. Reglas del día
 
@@ -45,7 +45,7 @@ python3 -m carrito.granprix_carrito.registro_experimental agregar --tipo recta -
 ## 3. Los pasos
 
 ### P1 · Diagnóstico sin mover
-**Hacer:** `bash scripts/roscar_v01/preflight.sh` y `python3 scripts/roscar_v01/diagnostico_roscar.py`.
+**Hacer:** `bash scripts/roscar/preflight.sh` y `python3 scripts/roscar/diagnostico_roscar.py`.
 **Comprobar a mano:** `ros2 node list` (un solo `/odom_corrector`), `ros2 topic info /cmd_vel -v` (nadie más publicando), `ros2 topic hz /odom` (≈ 11 Hz), `ros2 topic echo /battery --once`. Averigua **qué entrada de `twist_mux` te corresponde** y su *timeout*, y qué tópico de imagen publica la cámara (`ros2 topic list -t`).
 **Pasa si:** el diagnóstico no da FALLA y `/odom` llega.
 **Anotar:** tópico de comandos autorizado, *timeout* del mux, tópico de imagen, qué calibración de ruedas está activa.
@@ -55,8 +55,8 @@ python3 -m carrito.granprix_carrito.registro_experimental agregar --tipo recta -
 ### P2 · Movimiento mínimo
 **Hacer:** primero sin mover (`prueba_movimiento.py recta --distancia 0.25`), luego con el robot en la zona y el vigilante listo:
 ```bash
-python3 scripts/roscar_v01/prueba_movimiento.py recta --distancia 0.25 --velocidad 0.05 --ejecutar --zona-segura
-python3 scripts/roscar_v01/prueba_movimiento.py giro --grados 15 --velocidad 0.25 --ejecutar --zona-segura
+python3 scripts/roscar/prueba_movimiento.py recta --distancia 0.25 --velocidad 0.05 --ejecutar --zona-segura
+python3 scripts/roscar/prueba_movimiento.py giro --grados 15 --velocidad 0.25 --ejecutar --zona-segura
 ```
 Usa `--topic-cmd` con la entrada autorizada de `twist_mux` si no es `/cmd_vel`.
 **Pasa si:** se mueve, frena con ceros, el CSV se escribe y el vigilante no tuvo que cortar. Prueba también `Ctrl+C` en plena marcha: el robot debe quedar parado.
@@ -65,9 +65,9 @@ Usa `--topic-cmd` con la entrada autorizada de `twist_mux` si no es `/cmd_vel`.
 ### P3 · Caracterización de `cd` y `ca`  *(el paso más importante)*
 **Hacer:** rectas de 2 m a 0,10 m/s y giros de 90° a 0,5 rad/s, **5 corridas por condición**, sobre la superficie real (la base de cartón del circuito), con las mismas velocidades que usará el robot. Por cada corrida mide con cinta y transportador y registra:
 ```bash
-python3 scripts/roscar_v01/prueba_movimiento.py recta --distancia 2 --velocidad 0.10 --ejecutar --zona-segura
-python3 scripts/roscar_v01/registrar_medicion.py recta --robot <id> --superficie carton --corrida 1 --auto --distancia-fisica 1.97 --desvio-lateral-cm 2
-python3 scripts/roscar_v01/analizar_movimientos.py
+python3 scripts/roscar/prueba_movimiento.py recta --distancia 2 --velocidad 0.10 --ejecutar --zona-segura
+python3 scripts/roscar/registrar_medicion.py recta --robot <id> --superficie carton --corrida 1 --auto --distancia-fisica 1.97 --desvio-lateral-cm 2
+python3 scripts/roscar/analizar_movimientos.py
 ```
 **Medir bien:** líneas cruzadas y transportador circular para el giro (medir el ángulo sobre el robot dio ±10° en RC-1); cinta fuera del círculo de las ruedas.
 **Pasa si:** la dispersión entre corridas es pequeña frente al efecto (p. ej. < 2 % en distancia, < 2° en giro). Si no, caracterizar otra vez la superficie antes de fiarse.
@@ -99,7 +99,7 @@ Haz decenas de puntos en la zona de acople (±6 cm, ±8°), no uno solo.
 **Hacer:** coloca el robot **exactamente sobre su marca** en un dock (centro del dock, rumbo de llegada), mide con cinta dónde está el tag respecto al centro del dock y:
 ```bash
 python3 scripts/camara/medir_tag.py una --camara 0 --camara-yaml experimentos/diaNN_camara/camara_calibrada.yaml --tag-id 2 | \
-  python3 scripts/roscar_v01/pose_dock.py montaje --tag-en-dock 0.38,0,0 --robot-en-dock 0,0,0 --inclinacion-deg <medida>
+  python3 scripts/roscar/pose_dock.py montaje --tag-en-dock 0.38,0,0 --robot-en-dock 0,0,0 --inclinacion-deg <medida>
 ```
 El `0.38,0,0` es un **supuesto** (28 cm de cámara a tag + 10 cm de cámara a centro): **mídelo**. Mide también la inclinación de la cámara.
 **Resultado:** rellena `carrito/config/marcos.yaml` (sin `null`; `cargar_marcos` falla si queda alguno).
@@ -119,10 +119,10 @@ En este paso `tag_id` es el de **un solo dock** (el del P6); para la misión de 
 
 ### P8 · Acople en una estación
 ```bash
-python3 scripts/roscar_v01/prueba_acople.py ensayo --estacion 2 --marcos carrito/config/marcos.yaml          # solo mide y calcula
-python3 scripts/roscar_v01/prueba_acople.py ensayo --estacion 2 --marcos carrito/config/marcos.yaml \
+python3 scripts/roscar/prueba_acople.py ensayo --estacion 2 --marcos carrito/config/marcos.yaml          # solo mide y calcula
+python3 scripts/roscar/prueba_acople.py ensayo --estacion 2 --marcos carrito/config/marcos.yaml \
   --ejecutar --zona-segura --csv experimentos/diaNN_roscar/paradas.csv
-python3 scripts/roscar_v01/analizar_acople.py experimentos/diaNN_roscar/paradas.csv --salida experimentos/diaNN_roscar/graficos
+python3 scripts/roscar/analizar_acople.py experimentos/diaNN_roscar/paradas.csv --salida experimentos/diaNN_roscar/graficos
 ```
 Coloca el robot **a propósito** desplazado 4–8 cm y girado 5–10° del dock, y **mide con cinta antes y después**: eso valida la cadena visual. Primero sin marcha atrás (`--sin-reversa`); ensáyala después, con el vigilante, si el dock lo permite.
 **Pasa si:** la pose que dice el ensayo coincide con lo medido a mano (≈ 1 cm y 1°) y el acople termina en ≤ 4 cm y 6° medidos con cinta, en al menos 8 de 10 intentos.
@@ -171,7 +171,7 @@ Para volver a empezar tras un `FALLA`: recoloca el robot en E1 y `ros2 service c
 **Después:** `python3 evidencia/verificar_evidencias.py experimentos/diaNN_roscar/resultados` y `python3 -m carrito.granprix_carrito.tablero_extension.metricas experimentos/diaNN_roscar/resultados`. Lo que importa: tiempo real de pit, cuántos pits necesitan corrección y si el error tras el pit baja (≥ 70 %).
 
 ### P11 · Conexión en tu PC con el simulador, el tag emulado y la estación simulada (sin robot)
-Sirve para ver **por primera vez** si los nodos arrancan y se hablan con ROS 2 de verdad; no valida nada del robot (ni escalas, ni cámara, ni `twist_mux`). Necesita Ubuntu 22.04 con ROS 2 Humble (WSL2) y el simulador del docente (`yahboomcar_sim`, ver `material_docente_rc1.md`).
+Sirve para ver **por primera vez** si los nodos arrancan y se hablan con ROS 2 de verdad; no valida nada del robot (ni escalas, ni cámara, ni `twist_mux`). Necesita Ubuntu 22.04 con ROS 2 Humble (WSL2) y el simulador del docente (`yahboomcar_sim`, ver `material_compartido_rc1.md`).
 ```bash
 export ROS_DOMAIN_ID=8 ROS_LOCALHOST_ONLY=1
 # Terminal 1: simulador, con el robot en el dock de E1 (x=0.4, y=0.4, rumbo -1.5708 en el marco del HTML; ¡comprueba que su marco /sim/pose coincide!)

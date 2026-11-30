@@ -11,9 +11,9 @@ Cómo se corrige la pose del ROSCar en el dock con el tag, y cómo se alimenta c
 | `carrito/config/acople.yaml` | Tolerancias, ganancias, velocidades, reintentos y alcance | Sí |
 | `tests/carrito/test_acople.py` | Corrección, convergencia, fallos, ejecutor real, medidor | Sí |
 | `tests/carrito/test_calibracion_tramo.py` | Actualización integrada del estimador y circuito completo simulado | Sí |
-| `scripts/roscar_v01/prueba_acople.py` | Ensayo en una estación: `simular` (sin ROS) y `ensayo` (con el robot) | Preparado |
-| `scripts/roscar_v01/prueba_calibracion_adaptativa.py` | Escalas durante varios pits: `simular` y `repetir` (con tramos medidos) | Preparado |
-| `scripts/roscar_v01/analizar_acople.py` | Resumen y gráficos SVG de errores y escalas | Sí |
+| `scripts/roscar/prueba_acople.py` | Ensayo en una estación: `simular` (sin ROS) y `ensayo` (con el robot) | Preparado |
+| `scripts/roscar/prueba_calibracion_adaptativa.py` | Escalas durante varios pits: `simular` y `repetir` (con tramos medidos) | Preparado |
+| `scripts/roscar/analizar_acople.py` | Resumen y gráficos SVG de errores y escalas | Sí |
 | `simulacion/robot_simulado.py` | Robot con escalas reales ocultas y ruido, para las pruebas y los scripts | Sí |
 
 Reutiliza `planificar_acople` (geometría), `comandar` (compensa con `cd` y `ca`), `EjecutorMovimiento`, `acople_valido` y `EstimadorEscalas.observar`. Lo nuevo es el ciclo, las salvaguardas y el orden de los datos.
@@ -61,14 +61,14 @@ CSV: `exportar_paradas` (una fila por parada; `anexar=True` para varios ensayos)
 
 ```bash
 # Sin robot
-python3 scripts/roscar_v01/prueba_acople.py simular --dx -0.06 --dy 0.02 --dth 8 --cd 1.01 --ca 1.09
-python3 scripts/roscar_v01/prueba_calibracion_adaptativa.py simular --vueltas 6 --csv-paradas p.csv --csv-tramos t.csv
-python3 scripts/roscar_v01/prueba_calibracion_adaptativa.py repetir --tramos t.csv --alpha 0.2 0.35 0.5
-python3 scripts/roscar_v01/analizar_acople.py p.csv --salida experimentos/graficos
+python3 scripts/roscar/prueba_acople.py simular --dx -0.06 --dy 0.02 --dth 8 --cd 1.01 --ca 1.09
+python3 scripts/roscar/prueba_calibracion_adaptativa.py simular --vueltas 6 --csv-paradas p.csv --csv-tramos t.csv
+python3 scripts/roscar/prueba_calibracion_adaptativa.py repetir --tramos t.csv --alpha 0.2 0.35 0.5
+python3 scripts/roscar/analizar_acople.py p.csv --salida experimentos/graficos
 
 # Con el robot (necesita ROS 2, el nodo de cámara y marcos.yaml medido)
-python3 scripts/roscar_v01/prueba_acople.py ensayo --estacion 2 --marcos carrito/config/marcos.yaml          # solo mide y calcula
-python3 scripts/roscar_v01/prueba_acople.py ensayo --estacion 2 --ejecutar --zona-segura --csv paradas.csv   # mueve el robot
+python3 scripts/roscar/prueba_acople.py ensayo --estacion 2 --marcos carrito/config/marcos.yaml          # solo mide y calcula
+python3 scripts/roscar/prueba_acople.py ensayo --estacion 2 --ejecutar --zona-segura --csv paradas.csv   # mueve el robot
 ```
 
 `ensayo --ejecutar` exige `--zona-segura`, se niega si hay otro publicador en el tópico de velocidades o si `/odom` está viejo, pierde la odometría → ceros, y solo publica ceros si llegó a mover. Con `twist_mux`, indicar la entrada autorizada con `--topic-cmd`. Misma advertencia de seguridad que `prueba_movimiento.py`: zona despejada, parada física a mano, nada más publicando velocidades.

@@ -59,7 +59,7 @@ def odom_msg(x=0.0, y=0.0, yaw=0.0):
 
 class Base(unittest.TestCase):
     def crear(self, **parametros):
-        Node.sobrescribe = {'marcos_yaml': SIM, **parametros}
+        Node.sobrescribe = {'marcos_yaml': SIM, 'perfil': 'simulado', **parametros}
         self.addCleanup(lambda: setattr(Node, 'sobrescribe', {}))
         self.t = [1000.0]
         parche = mock.patch('time.monotonic', lambda: self.t[0])
@@ -93,6 +93,48 @@ class TestCableado(Base):
         self.addCleanup(lambda: setattr(Node, 'sobrescribe', {}))
         with self.assertRaisesRegex(ValueError, 'marcos_yaml'):
             am._clase_nodo()()
+
+    def test_perfil_fisico_exige_el_topico_de_mando_y_falla_al_arrancar_si_falta(self):
+        for perfil_cmd in ({}, {'cmd_topic': ''}, {'cmd_topic': '   '}):
+            with self.assertRaisesRegex(ValueError, 'cmd_topic'):
+                self.crear(perfil='fisico', **perfil_cmd)
+        with self.assertRaisesRegex(ValueError, 'cmd_topic'):
+            self.crear(**{'perfil': 'fisico', 'cmd_topic': 'sin_barra'})
+        with self.assertRaisesRegex(ValueError, 'cmd_topic'):
+            self.crear(**{'perfil': 'fisico', 'cmd_topic': '/con espacio'})
+
+    def test_el_perfil_fisico_es_el_de_por_defecto_y_no_asume_cmd_vel(self):
+        Node.sobrescribe = {'marcos_yaml': SIM}
+        self.addCleanup(lambda: setattr(Node, 'sobrescribe', {}))
+        self.assertEqual(am.PARAMETROS['perfil'], 'fisico')
+        self.assertEqual(am.PARAMETROS['cmd_topic'], '')
+        with self.assertRaisesRegex(ValueError, 'perfil físico'):
+            am._clase_nodo()()
+
+    def test_perfil_fisico_con_topico_explicito_publica_solo_ahi(self):
+        n = self.crear(perfil='fisico', cmd_topic='/cmd_vel_equipo')
+        n.publicar(0.1, 0.2)
+        self.assertEqual([(m.linear.x, m.angular.z) for m in self.pub('/cmd_vel_equipo')], [(0.1, 0.2)])
+        self.assertNotIn('/cmd_vel', {t for _, t, _ in n.pubs})                 # ni siquiera crea el publicador en /cmd_vel
+
+    def test_perfil_fisico_avisa_si_publica_directo_en_cmd_vel(self):
+        n = self.crear(perfil='fisico', cmd_topic='/cmd_vel')
+        self.assertTrue(any('twist_mux' in m for m in n.reg.advertencias))
+        self.assertFalse(any('twist_mux' in m for m in self.crear(perfil='fisico', cmd_topic='/mux/entrada').reg.advertencias))
+
+    def test_perfil_simulado_usa_el_del_simulador_salvo_que_se_indique(self):
+        self.assertEqual(self.crear(perfil='simulado').p['cmd_topic'], '/cmd_vel')
+        self.assertEqual(self.crear(perfil='simulado', cmd_topic='/otro').p['cmd_topic'], '/otro')
+
+    def test_perfil_desconocido_no_arranca(self):
+        with self.assertRaisesRegex(ValueError, 'perfil'):
+            self.crear(perfil='laboratorio')
+
+    def test_resolver_cmd_topic_es_una_funcion_pura(self):
+        self.assertEqual(am.resolver_cmd_topic({'perfil': 'fisico', 'cmd_topic': ' /mux/entrada '}), '/mux/entrada')
+        self.assertEqual(am.resolver_cmd_topic({'perfil': 'simulado', 'cmd_topic': ''}), '/cmd_vel')
+        with self.assertRaises(ValueError):
+            am.resolver_cmd_topic({'perfil': 'fisico', 'cmd_topic': None})
 
     def test_los_marcos_sin_medir_se_rechazan(self):
         with self.assertRaisesRegex(ValueError, 'falta medir'):
@@ -142,6 +184,17 @@ class TestEntradas(Base):
         self.assertIsNone(n.fsm._res)
         self.cb('/granprix/resultado')(js(estacion=1, equipo=8, ok=True, pieza_dejo='A', t_cambio=5.8))
         self.assertEqual(n.fsm._res, (True, 'A'))
+
+    def test_el_t_cambio_del_resultado_llega_a_la_maquina_y_distingue_falla_de_rechazo(self):
+        for t_cambio, esperado in ((None, 'MIDIENDO'), (2.5, 'FALLA'), ('x', 'MIDIENDO'), (True, 'MIDIENDO')):
+            n = self.crear()
+            n.fsm.estado = E.ESPERANDO_RESULTADO
+            n.fsm._restantes = 2
+            n.fsm._reg = n.fsm.mision.abrir_pit(0.0)
+            self.cb('/granprix/resultado')(js(estacion=1, equipo=8, ok=False, pieza_dejo=None, motivo='SIN_TURNO', t_cambio=t_cambio))
+            n.fsm._esperando(0.0)
+            self.assertEqual(n.fsm.estado.value, esperado, msg=t_cambio)
+        self.assertEqual(n.fsm.motivo, None)
 
     def test_un_resultado_rechazado_con_motivo_queda_en_el_registro(self):
         n = self.crear()

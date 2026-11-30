@@ -252,12 +252,22 @@ class TestMetricas(unittest.TestCase):
         self.assertEqual(d['rubrica_estimada']['pieza_pts'], 3)
         self.assertIsNone(d['rubrica_estimada']['autonomia_pts'])        # no se inventa lo que no se sabe
 
+    def test_las_secuencias_incompletas_llegan_a_las_metricas(self):
+        reg = RegistroEventos(lambda: 1.7e9)
+        m = Mundo(**CALIBRADO, eventos=reg, reset='no_disponible')
+        reg._reloj = lambda: m.fsm.reloj_ts()
+        m.correr()
+        p = me.calcular(reg.eventos, m.mision.cfg)['pits']
+        self.assertEqual(p['incompletos'], 16)
+
     def test_pits_coinciden_con_el_registro_de_la_mision(self):
         p, pits = self.d['pits'], self.m.mision.pits
         self.assertAlmostEqual(p['t_medio_s'], sum(x.t_pit_s for x in pits) / 16)
         self.assertEqual(p['lentos'], self.m.fsm.pits_lentos)
         self.assertEqual(p['con_correccion'], sum(1 for x in pits if x.correcciones))
         self.assertEqual(p['reintentos'], sum(x.reintentos for x in pits))
+        self.assertEqual(p['incompletos'], 0)
+        self.assertAlmostEqual(p['exceso_total_s'], sum(x.exceso_s for x in pits))
         self.assertAlmostEqual(p['err_pos_pre_cm']['media'], sum(x.err_pos_pre_m for x in pits) / 16 * 100)
 
     def test_reduccion_coincide_con_la_del_calibrador(self):

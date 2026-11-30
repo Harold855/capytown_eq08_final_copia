@@ -50,6 +50,8 @@ TRANSICIONES = {E.ESPERA: {E.MIDIENDO}, E.NAVEGANDO: {E.MIDIENDO}, E.MIDIENDO: {
                 E.SOLICITANDO: {E.ESPERANDO_RESULTADO}, E.ESPERANDO_RESULTADO: {E.RECALIBRANDO, E.MIDIENDO},
                 E.RECALIBRANDO: {E.SALIENDO}, E.SALIENDO: {E.NAVEGANDO, E.FIN}, E.FIN: {E.ESPERA}, E.FALLA: {E.ESPERA}}
 INACTIVOS = (E.ESPERA, E.FIN, E.FALLA)
+PIT = (E.MIDIENDO, E.ACOPLANDO, E.SOLICITANDO, E.ESPERANDO_RESULTADO, E.RECALIBRANDO, E.SALIENDO)     # desde que frena hasta que arranca
+TOL_S = 1e-9                                                                                         # un pit de exactamente 10 s cumple
 MOVIMIENTO = (E.NAVEGANDO, E.ACOPLANDO)
 QUIETOS = tuple(e for e in Estado if e not in MOVIMIENTO and e is not E.ESPERA)     # aquí se publican ceros en cada paso
 
@@ -158,17 +160,20 @@ class MaquinaPit:
     def recibir_estacion(self, estacion: int, estado: str) -> None:
         self._entrada(f'estacion{estacion}', self.entorno.estaciones.get(estacion), estado)
         self.entorno.estaciones[estacion] = estado
+        if estado == 'CAMBIANDO' and estacion == self.mision.estacion and self.estado in (E.SOLICITANDO, E.ESPERANDO_RESULTADO):
+            self._manipulando = True                                   # el supervisor aceptó: el brazo ya pudo moverse
 
     def recibir_tag(self, pose: PoseDock) -> None:
         self.medidor.agregar(pose)
 
-    def recibir_resultado(self, estacion: int, ok: bool, pieza_dejo: Optional[str], motivo: Optional[str] = None) -> bool:
+    def recibir_resultado(self, estacion: int, ok: bool, pieza_dejo: Optional[str], motivo: Optional[str] = None,
+                          t_cambio: Optional[float] = None) -> bool:
         if self.estado is not E.ESPERANDO_RESULTADO or estacion != self.mision.estacion or self._res is not None:
             self.ignorados += 1
             self._ev('ignorado', estacion_resultado=estacion, ok=ok)
             return False
-        self._res = (bool(ok), pieza_dejo)
-        self._ev('resultado', motivo, ok=bool(ok), pieza_dejo=pieza_dejo)
+        self._res, self._res_info = (bool(ok), pieza_dejo), (motivo, t_cambio)
+        self._ev('resultado', motivo, ok=bool(ok), pieza_dejo=pieza_dejo, t_cambio=t_cambio)
         return True
 
     def parar(self, motivo: str = 'PARADA_MANUAL') -> None:
@@ -182,6 +187,7 @@ class MaquinaPit:
         self.mision.reiniciar()
         self.entorno.reiniciar()
         self._limpiar()
+        self.pits_lentos = 0
         self.motivo, self.estado, self.t_estado = None, E.ESPERA, self.reloj()
         return True
 
@@ -193,6 +199,8 @@ class MaquinaPit:
                 motivo = self.seg.motivo() or self._plazo(t)
                 if motivo:
                     self._fallar(motivo)
+            if self.estado in PIT:
+                self._vigilar_pit(t)
             if self.estado in self._manejadores:
                 self._manejadores[self.estado](t)
             if self.estado in QUIETOS:
@@ -206,6 +214,7 @@ class MaquinaPit:
         return {'estado': self.estado.value, 'motivo': self.motivo, 'vuelta': min(self.mision.vuelta, self.mision.cfg.vueltas),
                 'estacion': self.mision.estacion, 'pieza': self.pieza, 'pits': len(self.mision.pits),
                 'pits_lentos': self.pits_lentos, 'pits_invalidos': self.mision.pits_invalidos,
+                'pits_incompletos': self.mision.pits_incompletos,
                 'cd': esc.cd, 'ca': esc.ca, 'ignorados': self.ignorados}
 
     # ------------------------------------------------------------------ internos
@@ -220,6 +229,7 @@ class MaquinaPit:
         self._pose_salida: Optional[Pose2D] = None
         self._lim_nav = 0.0
         self._restantes = 0                  # reintentos que quedan en esta parada (acople + rechazos de la estación)
+        self._manipulando, self._res_info, self._pit_vencido = False, (None, None), False
         self._t_freno = self._t
         self.pieza: Optional[str] = None
         self._sub()
@@ -269,7 +279,9 @@ class MaquinaPit:
         except Exception as ex:
             self._aviso('error', f'no se pudo publicar el cero: {ex}')
         if self._reg is not None and self._reg.valido is None:
-            self._reg.valido, self._reg.motivo = False, motivo
+            self._reg.valido, self._reg.motivo, self._reg.secuencia_completa = False, motivo, False
+            if self.estado in PIT:
+                self._cerrar_tiempo(self._t)                           # un pit abortado también deja su duración y su exceso
         self.motivo = motivo
         self._ir(E.FALLA)
         self._ev('falla', motivo)
@@ -287,6 +299,7 @@ class MaquinaPit:
         self._reg = self.mision.abrir_pit(self.reloj_ts())
         self._acople, self._res, self._post = None, None, None
         self._restantes = self.mision.cfg.tiempos.reintentos_por_parada
+        self._pit_vencido = False
         self.medidor.en_reposo()
         self._ir(E.MIDIENDO)
 
@@ -328,6 +341,7 @@ class MaquinaPit:
             return
         if self.mision.cfg.seguridad.solicitar_solo_si_esperando and self.entorno.estaciones.get(self.mision.estacion) not in (None, 'ESPERANDO'):
             return                                                     # se sabe que la rechazaría: se espera sin gastar un reintento
+        self._manipulando = False
         self.puerto.solicitud(self.mision.estacion, self._acople.pose_final, self.mision.pieza_trae)
         self._ev('solicitud', pieza_trae=self.mision.pieza_trae, **self._acople.pose_final.a_contrato())
         self.entorno.intercambio = True
@@ -338,9 +352,28 @@ class MaquinaPit:
             return
         ok, pieza = self._res
         if not ok:
-            if self._restantes <= 0:
-                self._fallar('RESULTADO_NO_OK')
-                return
+            self._no_ok()
+            return
+        self._reg.intercambio = 'ok' if pieza == self.mision.pieza_deja else 'pieza_inesperada'     # queda anotado aunque el reset no llegue
+        self.entorno.intercambio = False
+        self.medidor.en_reposo(0.0)      # el robot no se movió: bastan lecturas posteriores al resultado
+        self._sub()
+        self._ir(E.RECALIBRANDO)
+
+    def _no_ok(self) -> None:
+        """Solo un rechazo CONFIRMADO previo a la manipulación se reintenta; lo demás detiene al carro sin volver a solicitar."""
+        motivo, t_cambio = self._res_info
+        reg, seg = self._reg, self.mision.cfg.seguridad
+        if self._manipulando or t_cambio:                              # la estación llegó a CAMBIANDO: la pieza pudo quedar en el aire
+            reg.intercambio = 'falla_manipulacion'
+            self._fallar('FALLA_EN_MANIPULACION')
+        elif motivo not in seg.rechazos_previos:                       # sin motivo conocido no se asume que el brazo no se movió
+            reg.intercambio = 'rechazo_sin_confirmar'
+            self._fallar('RECHAZO_NO_CONFIRMADO')
+        elif self._restantes <= 0:
+            reg.intercambio = 'rechazado'
+            self._fallar('RESULTADO_NO_OK')
+        else:
             self._restantes -= 1                                       # un rechazo no es una intervención: se vuelve a medir, acoplar y solicitar
             self._reg.rechazos += 1
             self._reg.reintentos += 1
@@ -350,11 +383,6 @@ class MaquinaPit:
             self.entorno.intercambio = False                           # no hubo intercambio
             self.medidor.en_reposo(0.0)                                # el robot no se movió
             self._ir(E.MIDIENDO)
-            return
-        self.entorno.intercambio = False
-        self.medidor.en_reposo(0.0)      # el robot no se movió: bastan lecturas posteriores al resultado
-        self._sub()
-        self._ir(E.RECALIBRANDO)
 
     def _recalibrando(self, t: float) -> None:
         ti = self.mision.cfg.tiempos
@@ -370,6 +398,7 @@ class MaquinaPit:
                 if self.puerto.pedir_reset():
                     self._reset_pedido = True
                 else:
+                    self._reg.reset = 'no_disponible'
                     self._aviso('aviso', 'reset de pose no disponible: se sigue sin él')
                     self._reset_listo = True
                 return
@@ -382,6 +411,7 @@ class MaquinaPit:
                 self._reset_desde = t + ti.reset_espera_s
                 return
             self._ev('reset', r[1], aceptado=r[0], intentos=self._reset_n + 1)
+            self._reg.reset, self._reg.reset_motivo = ('aplicado', None) if r[0] else ('rechazado', r[1])
             if not r[0]:
                 self._aviso('aviso', f'reset de pose rechazado: {r[1]}')
             self._reset_listo = True
@@ -397,7 +427,11 @@ class MaquinaPit:
         self._pose_salida = final.mapa
         ok, pieza = self._res
         pit, vuelta = m.cerrar_pit(ok, pieza, ts)
-        self._ev('pit_cerrado', pit.motivo, estacion=est, vuelta=pit.vuelta, valido=pit.valido, pieza_recibida=pieza)
+        reg.secuencia_completa = bool(pit.valido and reg.reset == 'aplicado')
+        self._ev('pit_cerrado', pit.motivo, estacion=est, vuelta=pit.vuelta, valido=pit.valido, pieza_recibida=pieza,
+                 intercambio=reg.intercambio, reset=reg.reset, secuencia_completa=reg.secuencia_completa)
+        if pit.valido and not reg.secuencia_completa:
+            self._aviso('aviso', f'pit E{est}: entrega correcta pero secuencia incompleta (reset {reg.reset})')
         if pit.valido:
             self.pieza = pieza
             self.puerto.evento('pit_ok', est)
@@ -409,11 +443,25 @@ class MaquinaPit:
             self.puerto.vuelta(vuelta.numero, vuelta.t_inicio, vuelta.t_fin, vuelta.estaciones)
         self._ir(E.SALIENDO)
 
+    def _vigilar_pit(self, t: float) -> None:
+        """Registra una sola vez, cuando ocurre, que el pit pasó del máximo y si el brazo seguía ocupado. No aborta: no se puede salir."""
+        limite = self.mision.cfg.tiempos.pit_max_s
+        if self._pit_vencido or t - self._t_freno <= limite + TOL_S:
+            return
+        self._pit_vencido = True
+        self.pits_lentos += 1
+        self._ev('pit_vencido', t_pit_s=t - self._t_freno, limite_s=limite, brazo_ocupado=self.seg.intercambio(), en=self.estado.value)
+
+    def _cerrar_tiempo(self, t: float) -> None:
+        reg, limite = self._reg, self.mision.cfg.tiempos.pit_max_s
+        reg.t_pit_s = t - self._t_freno
+        reg.exceso_s = reg.t_pit_s - limite if reg.t_pit_s > limite + TOL_S else 0.0
+        self._vigilar_pit(t)
+
     def _medir_pit(self, t: float) -> None:
-        self._reg.t_pit_s = t - self._t_freno
+        self._cerrar_tiempo(t)
         fila = asdict(self._reg)
         self._ev('pit', estacion=fila['estacion'], vuelta=fila['vuelta'], fila=fila)
-        self.pits_lentos += self._reg.t_pit_s > self.mision.cfg.tiempos.pit_max_s
 
     def _saliendo(self, t: float) -> None:
         if self.mision.completa:

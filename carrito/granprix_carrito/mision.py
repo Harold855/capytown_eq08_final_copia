@@ -44,6 +44,8 @@ class Seguridad:
     enlace_max_s: float = 2.0
     estacion_offline_aborta: bool = True
     solicitar_solo_si_esperando: bool = True      # el supervisor solo acepta con la estación en ESPERANDO (doc. 02)
+    rechazos_previos: Tuple[str, ...] = ('NO_ESPERANDO', 'SIN_TURNO', 'FUERA_DE_TOLERANCIA', 'BANDERA_ROJA', 'RECHAZO_FORZADO')
+    # motivos de un resultado ok=false que CONFIRMAN que el brazo no se movió (doc. 02: las 4 validaciones); solo esos se reintentan
 
 
 @dataclass(frozen=True)
@@ -72,6 +74,8 @@ class ConfigMision:
             raise ValueError('los plazos deben ser positivos')
         if not 0 <= t.reintentos_por_parada <= 2:
             raise ValueError('reintentos_por_parada debe estar entre 0 y 2 (reto: máximo dos)')
+        if not self.seguridad.rechazos_previos or not all(isinstance(m, str) and m for m in self.seguridad.rechazos_previos):
+            raise ValueError('rechazos_previos debe ser una lista no vacía de motivos')
         if t.tanda_max_s > 720.0 or t.pit_max_s > 10.0:
             raise ValueError('la tanda no puede pasar de 720 s ni el pit de 10 s (reglas del reto)')
 
@@ -116,6 +120,11 @@ class RegistroPit:
     pieza_recibida: Optional[str] = None
     valido: Optional[bool] = None
     motivo: Optional[str] = None
+    intercambio: Optional[str] = None      # ok | pieza_inesperada | rechazado | rechazo_sin_confirmar | falla_manipulacion | (vacío: sin resultado)
+    reset: Optional[str] = None            # aplicado | rechazado | no_disponible | (vacío: no se llegó a pedirlo)
+    reset_motivo: Optional[str] = None
+    secuencia_completa: Optional[bool] = None   # intercambio ok Y reset aplicado: la secuencia medir-acoplar-solicitar-reset-recalibrar
+    exceso_s: Optional[float] = None       # segundos sobre el máximo de pit (0 si cumplió)
 
 
 CAMPOS_PITS = tuple(RegistroPit.__dataclass_fields__)
@@ -154,6 +163,10 @@ class Mision:
     @property
     def pits_invalidos(self) -> int:
         return sum(1 for p in self.pits if p.valido is False)
+
+    @property
+    def pits_incompletos(self) -> int:
+        return sum(1 for p in self.pits if p.secuencia_completa is False)
 
     def abrir_pit(self, t: float) -> RegistroPit:
         if self.t_inicio_vuelta is None:
@@ -214,11 +227,15 @@ def cargar_mision(ruta: Optional[str] = None) -> ConfigMision:
                       reintentos_por_parada=ye.entero(t, 'reintentos_por_parada', 'mision.tiempos', 0, 2))
     s = ye.seccion(d, 'seguridad', 'mision')
     ye.exigir_claves(s, 'mision.seguridad', ('requiere_autorizacion', 'requiere_enlace', 'enlace_max_s', 'estacion_offline_aborta',
-                                             'solicitar_solo_si_esperando'))
+                                             'solicitar_solo_si_esperando', 'rechazos_previos'))
+    previos = s['rechazos_previos']
+    if not isinstance(previos, list) or not previos or not all(isinstance(m, str) and m.strip() for m in previos) \
+            or len(set(previos)) != len(previos):
+        raise ye.ErrorYaml('mision.seguridad.rechazos_previos debe ser una lista no vacía de textos sin repetir')
     seg = Seguridad(ye.booleano(s, 'requiere_autorizacion', 'mision.seguridad'), ye.booleano(s, 'requiere_enlace', 'mision.seguridad'),
                     ye.numero(s, 'enlace_max_s', 'mision.seguridad', 0, 30, exclusivo_min=True),
                     ye.booleano(s, 'estacion_offline_aborta', 'mision.seguridad'),
-                    ye.booleano(s, 'solicitar_solo_si_esperando', 'mision.seguridad'))
+                    ye.booleano(s, 'solicitar_solo_si_esperando', 'mision.seguridad'), tuple(previos))
     try:
         return ConfigMision(ye.entero(d, 'equipo', 'mision', 1, 99), ye.entero(d, 'vueltas', 'mision', 1, 10), tuple(piezas), tiempos, seg)
     except ValueError as e:

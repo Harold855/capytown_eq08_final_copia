@@ -50,6 +50,8 @@ python3 -m carrito.granprix_carrito.registro_experimental agregar --tipo recta -
 **Pasa si:** el diagnóstico no da FALLA y `/odom` llega.
 **Anotar:** tópico de comandos autorizado, *timeout* del mux, tópico de imagen, qué calibración de ruedas está activa.
 
+**Pendiente de verificar en el robot (la misión no arranca sin esto):** la misión en perfil físico **exige** `cmd_topic` y no asume `/cmd_vel`; hoy **no sabemos cuál es la entrada de `twist_mux` asignada al equipo** ni que nuestro mando llegue por esa ruta. Comprueba, con `ros2 topic info <entrada> -v` y `ros2 topic echo /cmd_vel`: (1) cuál es la entrada y su prioridad frente a `/cmd_vel_vigilante`; (2) que un `Twist` publicado en ella aparece en la salida del mux y mueve las ruedas (`prueba_movimiento.py ... --topic-cmd <entrada>`); (3) que al callar la entrada vence su *timeout* y el robot frena (el *timeout* por sí solo no garantiza un cero); (4) que nadie más publica en la entrada. Si algo falla, anótalo antes de pasar al P2.
+
 ### P2 · Movimiento mínimo
 **Hacer:** primero sin mover (`prueba_movimiento.py recta --distancia 0.25`), luego con el robot en la zona y el vigilante listo:
 ```bash
@@ -143,10 +145,11 @@ Preparación: copia `carrito/config/mision.yaml` a `experimentos/diaNN_roscar/mi
 python3 carrito/nodos/estacion_falsa.py --ros-args -p t_cambio_s:=5.8 -p registro_dir:=experimentos/diaNN_roscar/falsa
 python3 carrito/nodos/camara_apriltag_node.py --ros-args ...               # como en P7 pero SIN tag_id: sigue a /pit/dock (con un ID fijo solo mediría 1 de las 4 estaciones)
 python3 carrito/nodos/nodo_reset_pose.py --ros-args ...                    # como en P7
-python3 carrito/granprix_carrito/adaptador_ros.py --ros-args -p marcos_yaml:=carrito/config/marcos.yaml \
+python3 carrito/granprix_carrito/adaptador_ros.py --ros-args -p perfil:=fisico -p marcos_yaml:=carrito/config/marcos.yaml \
   -p mision_yaml:=experimentos/diaNN_roscar/mision_1vuelta.yaml -p cmd_topic:=<entrada autorizada del P1> \
   -p resultados_dir:=experimentos/diaNN_roscar/resultados
 ```
+`cmd_topic` es obligatorio en el perfil físico: sin él el nodo **no arranca** (a propósito). Las cuatro terminales se pueden lanzar de una vez y siempre igual con `python3 -m carrito.arranque robot --cmd-topic <entrada> --camara-yaml <...> --tamano-mm <...> --con-estacion-falsa --mision-yaml <...>` (añade `--dry-run` para ver las órdenes).
 Con `tag_id` sin fijar, el nodo de cámara solo acepta el tag cuyo ID es la estación que anuncia `/pit/dock` (el adaptador lo repite cada segundo); si ves `otro_id` o `sin_dock` creciendo en `ros2 topic echo /camara_apriltag/estado`, mira primero eso. La máquina queda en `ESPERA`: **no da el turno por sí sola**. El curso falso lo da con `ros2 service call /estacion_falsa/iniciar std_srvs/srv/Trigger`.
 
 Haz las pruebas en este orden, cada una con el vigilante listo:
@@ -157,13 +160,30 @@ Haz las pruebas en este orden, cada una con el vigilante listo:
 | b | **Sin turno no arranca** | No llames a `iniciar`; espera 30 s | Se queda en `ESPERA` y no publica velocidad |
 | c | **Parada por orden del curso** | Robot en el suelo, en marcha: `ros2 service call /estacion_falsa/roja std_srvs/srv/Trigger`; en otras corridas `/estacion_falsa/retirar_turno`, `/estacion_falsa/cortar_enlace`, `/estacion_falsa/silenciar_enlace` | Termina en `FALLA` con el motivo esperado (`BANDERA_ROJA`, `SIN_AUTORIZACION`, `ENLACE_PERDIDO`) y el robot **para** |
 | d | **Parada manual** | `ros2 service call /maquina_pit/parar std_srvs/srv/Trigger` en marcha | `FALLA` (`PARADA_MANUAL`) al instante |
+| e0 | **Reintento tras rechazo previo** | Con la misión en marcha y antes de la primera parada: `ros2 service call /estacion_falsa/fallar_proximo std_srvs/srv/Trigger` | La primera solicitud es rechazada, el carro vuelve a medir y solicita otra vez, y la misión sigue; `reintentos` = 1 en esa fila de `pits.csv` |
 | e | **Fallas de la estación** | Relanza la falsa con `-p modo:=rechazar`, `no_responder` o `offline` | `RESULTADO_NO_OK` (tras 3 solicitudes: el carro reintenta 2 veces), `TIMEOUT_ESPERANDO_RESULTADO` (a los 15 s) y `ESTACION_OFFLINE`; el robot queda quieto |
-| e2 | **Rechazo pasajero** | Con la misión en marcha y antes de la primera parada: `ros2 service call /estacion_falsa/fallar_proximo std_srvs/srv/Trigger` | La primera solicitud es rechazada, el carro vuelve a medir y solicita otra vez, y la misión sigue; `reintentos` = 1 en esa fila de `pits.csv` |
+| e2 | **Falla en la manipulación** | Relanza la falsa con `-p modo:=falla_manipulacion -p estacion_modo:=2` | En E2 la estación acepta, pasa a `CAMBIANDO` y falla a mitad del cambio: el carro termina en `FALLA` (`FALLA_EN_MANIPULACION`), queda quieto y **no vuelve a solicitar** aunque la estación regrese a `ESPERANDO`; `pits.csv` dice `intercambio=falla_manipulacion` |
+| e3 | **Reset no disponible** | Sin lanzar `nodo_reset_pose` (o con su servicio caído) | La misión sigue, pero cada pit queda con `reset=no_disponible` y `secuencia_completa=False`, y `verificar_evidencias.py` lo reporta como «secuencia de pit incompleta» |
 | f | **Una vuelta** | `modo:=ok`, 1 vuelta: E1 → E2 → E3 → E4 | 4 pits válidos; mide con cinta la pose de llegada en cada parada |
 | g | **Cuatro vueltas** | `mision.yaml` original (solo si f salió limpia y hay batería) | `FIN`; mira `pits.csv`, `paradas.csv` y la evidencia |
 
 Para volver a empezar tras un `FALLA`: recoloca el robot en E1 y `ros2 service call /maquina_pit/reiniciar std_srvs/srv/Trigger`. Las escalas aprendidas se conservan.
 **Después:** `python3 evidencia/verificar_evidencias.py experimentos/diaNN_roscar/resultados` y `python3 -m carrito.granprix_carrito.tablero_extension.metricas experimentos/diaNN_roscar/resultados`. Lo que importa: tiempo real de pit, cuántos pits necesitan corrección y si el error tras el pit baja (≥ 70 %).
+
+### P11 · Conexión en tu PC con el simulador, el tag emulado y la estación simulada (sin robot)
+Sirve para ver **por primera vez** si los nodos arrancan y se hablan con ROS 2 de verdad; no valida nada del robot (ni escalas, ni cámara, ni `twist_mux`). Necesita Ubuntu 22.04 con ROS 2 Humble (WSL2) y el simulador del docente (`yahboomcar_sim`, ver `material_docente_rc1.md`).
+```bash
+export ROS_DOMAIN_ID=8 ROS_LOCALHOST_ONLY=1
+# Terminal 1: simulador, con el robot en el dock de E1 (x=0.4, y=0.4, rumbo -1.5708 en el marco del HTML; ¡comprueba que su marco /sim/pose coincide!)
+ros2 launch yahboomcar_sim sim.launch.py world:=arena_rc1 start:=0.4,0.4,-1.5708 robot_radius:=0.14 noise:=none
+ros2 topic echo /sim/pose --once                      # debe valer ≈ (0.4, 0.4, -1.57) en frame_id map; si no, el start o el marco no coinciden
+# Terminal 2: nuestros nodos
+python3 -m carrito.arranque pc --dry-run              # revisa las órdenes
+python3 -m carrito.arranque pc                        # estación falsa (turno a los 20 s), tag emulado, reset y misión
+```
+**Pasa si:** los cuatro nodos siguen vivos tras 3 s (si no, el lanzador muestra el registro del que murió); `ros2 topic echo /tag/pose` y `/pit/estado` publican; a los ~20 s la misión sale de `ESPERA`, avanza por E1…E4 y `resultados/pits.csv` tiene 16 filas con `reset=aplicado`. Prueba también `--modo-estacion falla_manipulacion --estacion-modo 2` y `--modo-estacion rechazar`.
+**Qué esperar que falle:** es la primera vez con `rclpy` real: errores de tipos de mensaje, QoS o nombres de servicio son probables [Probable]. **Anótalos tal cual** (registro en `<carpeta>/logs`). Si `/sim/pose` no está en el marco `map` o no coincide con los docks del HTML, el tag emulado no verá ninguna estación y `/tag/pose` no publicará nada (la misión se quedará en `MIDIENDO` hasta `TIMEOUT_MIDIENDO`).
+**Detener:** `Ctrl+C` en la terminal 2: primero detiene la misión (publica ceros) y luego los demás.
 
 ## 4. Criterios para parar el día
 
@@ -184,7 +204,8 @@ Paras, anotas y recoges si: el robot no frena con ceros en P2; `twist_mux` ignor
 | Robot / calibración de ruedas activa | `calibracion.yaml: robot` | P1 | |
 | `cd`, `ca` (con v = 0,10 m/s y ω = 0,5 rad/s) | `calibracion.yaml` | P3 | |
 | Dispersión de rectas y giros | bitácora | P3 | |
-| Entrada de `twist_mux` y su *timeout* | `cmd_topic` del adaptador | P1 | |
+| Entrada de `twist_mux` asignada al equipo, su prioridad y su *timeout*; que el mando llegue por ahí | `cmd_topic` del adaptador (**obligatorio en perfil físico**) | P1 | |
+| Textos de `motivo` del supervisor real al rechazar | `seguridad.rechazos_previos` de `mision.yaml` | P10 | |
 | Tópico de imagen, resolución, **lado real de cada tag impreso** | parámetros del nodo de cámara (`tamano_mm`) | P1/P5 | |
 | ¿Aparece el cubo (o un código) en la imagen con la pieza en la cuna? ¿Sigue midiéndose el tag? | bitácora | P5 | |
 | De dónde salen los tags oficiales y su ID por estación | pregunta al docente | antes | |

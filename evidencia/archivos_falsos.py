@@ -16,7 +16,7 @@ TOPICS_DEFECTO = {'/odom': 20.0, '/imu': 25.0, '/tag/pose': 10.0, '/pit/calibrac
 TIPOS = {'/odom': 'nav_msgs/msg/Odometry', '/imu': 'sensor_msgs/msg/Imu', '/tag/pose': 'geometry_msgs/msg/PoseStamped',
          '/pit/calibracion': 'std_msgs/msg/String', '/cmd_vel': 'geometry_msgs/msg/Twist'}
 DEFECTOS = ('bag_vacio', 'bag_sin_metadata', 'bag_metadata_miente', 'bag_corto', 'imu_ausente', 'video_truncado', 'video_sin_moov',
-            'video_pequeno', 'sin_video_vuelta3', 'csv_sin_filas', 'sin_csv_vuelta2', 'sin_bag_vuelta4')
+            'video_pequeno', 'sin_video_vuelta3', 'csv_sin_filas', 'sin_csv_vuelta2', 'sin_bag_vuelta4', 'pit_sin_reset')
 
 
 def _caja(tipo: bytes, carga: bytes) -> bytes:
@@ -79,14 +79,17 @@ def bag_falso(carpeta: str, topics: Dict[str, float], inicio_s: float, duracion_
     return reales
 
 
-def csv_pits(ruta: str, vuelta: int, filas: int = 4, t0: float = 1.7e9) -> None:
+def csv_pits(ruta: str, vuelta: int, filas: int = 4, t0: float = 1.7e9, sin_reset_en: Optional[int] = None) -> None:
+    """`sin_reset_en`: estación cuya entrega fue correcta pero cuyo reset no estuvo disponible (secuencia de pit incompleta)."""
     os.makedirs(os.path.dirname(os.path.abspath(ruta)), exist_ok=True)
     with open(ruta, 'w', newline='', encoding='utf-8') as f:
         w = csv.DictWriter(f, fieldnames=CAMPOS_PITS)
         w.writeheader()
         for e in range(1, filas + 1):
+            sin = e == sin_reset_en
             w.writerow({**{k: '' for k in CAMPOS_PITS}, 'vuelta': vuelta, 'estacion': e, 't_llegada': t0 + 30 * e, 't_pit_s': 7.6,
-                        'err_pos_pre_m': 0.02, 'err_pos_post_m': 0.01, 'valido': True})
+                        'err_pos_pre_m': 0.02, 'err_pos_post_m': 0.01, 'valido': True, 'intercambio': 'ok',
+                        'reset': 'no_disponible' if sin else 'aplicado', 'secuencia_completa': not sin, 'exceso_s': 0.0})
 
 
 def carpeta_simulada(raiz: str, vueltas: int = 4, inicio_s: float = 1.7e9, duracion_vuelta_s: float = 100.0,
@@ -108,7 +111,8 @@ def carpeta_simulada(raiz: str, vueltas: int = 4, inicio_s: float = 1.7e9, durac
                 kw.update(ancho=160, alto=120, fps=5.0)
             mp4_minimo(os.path.join(raiz, 'videos', f'lap{n:02d}.mp4'), **kw)
         if not (n == 2 and 'sin_csv_vuelta2' in malos):
-            csv_pits(os.path.join(raiz, 'csv', f'lap{n:02d}_pits.csv'), n, 0 if n == 4 and 'csv_sin_filas' in malos else 4, t0)
+            csv_pits(os.path.join(raiz, 'csv', f'lap{n:02d}_pits.csv'), n, 0 if n == 4 and 'csv_sin_filas' in malos else 4, t0,
+                     sin_reset_en=3 if n == 1 and 'pit_sin_reset' in malos else None)
         if bag_unico or (n == 4 and 'sin_bag_vuelta4' in malos):
             continue
         t = dict(base)

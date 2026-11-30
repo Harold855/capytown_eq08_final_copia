@@ -377,6 +377,29 @@ def _leer_csv(ruta: str) -> Tuple[List[str], List[dict]]:
         return list(lector.fieldnames or []), [r for r in lector if any((v or '').strip() for v in r.values())]
 
 
+def _si(valor: Optional[str]) -> bool:
+    return (valor or '').strip().lower() in ('true', '1', 'si', 'sí')
+
+
+def _secuencias(inf: Informe, item: str, cab: Sequence[str], filas: Sequence[dict]) -> None:
+    """Una entrega correcta SIN reset aplicado es una secuencia de pit incompleta (medir, acoplar, solicitar, RESET, recalibrar).
+    Se recalcula desde `intercambio` y `reset`; si la columna `secuencia_completa` está, debe decir lo mismo. Sin esas columnas no se revisa."""
+    if not {'intercambio', 'reset'} <= set(cab):
+        return
+    incompletas, incoherentes = [], []
+    for f in filas:
+        entrego, reset = (f.get('intercambio') or '').strip() == 'ok', (f.get('reset') or '').strip()
+        donde = f"vuelta {f.get('vuelta')} E{f.get('estacion')}"
+        if entrego and reset != 'aplicado':
+            incompletas.append(f'{donde} (reset {reset or "sin pedir"})')
+        if 'secuencia_completa' in cab and _si(f.get('secuencia_completa')) != (entrego and reset == 'aplicado'):
+            incoherentes.append(donde)
+    if incompletas:
+        inf.add('FALLA', item, 'secuencia de pit incompleta, entrega sin reset aplicado: ' + '; '.join(incompletas))
+    if incoherentes:
+        inf.add('FALLA', item, 'secuencia_completa no concuerda con intercambio y reset en: ' + '; '.join(incoherentes))
+
+
 def _csvs(inf: Informe, rutas: Sequence[str], spec: Spec) -> None:
     pit = [r for r in rutas if spec.patron_csv.lower() in os.path.basename(r).lower()]
     por, tanda = _por_vuelta(pit, spec.vueltas)
@@ -393,6 +416,7 @@ def _csvs(inf: Informe, rutas: Sequence[str], spec: Spec) -> None:
         if faltan:
             inf.add('FALLA', item, f'faltan columnas: {", ".join(faltan)}')
             continue
+        _secuencias(inf, item, cab, filas)
         n_arch = num_vuelta(os.path.basename(r)) or (num_vuelta(os.path.basename(os.path.dirname(r)), True) if r not in tanda else None)
         for fila in filas:
             try:

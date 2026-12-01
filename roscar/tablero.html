@@ -2,78 +2,135 @@
 <html lang="es">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>GranPrix Delivery · Registro de tanda</title>
+<title>GranPrix Delivery · Tablero de pits</title>
 <style>
-  :root { color-scheme: light; font-family: Inter, system-ui, sans-serif; color: #182737; background:#f4f7fa }
-  body { max-width: 68rem; margin: 3rem auto; padding: 0 1.25rem }
-  h1 { letter-spacing: -.04em; margin-bottom: .5rem }
-  p { color: #455b6e; margin: .6rem 0 1.2rem }
-  a { color: #095ba4 }
-  .tabla { overflow:auto; border:1px solid #ccd8e2; border-radius: .65rem; background: white }
+  :root { color-scheme: light; font-family: Inter, system-ui, sans-serif; color:#182737; background:#f4f7fa }
+  body { max-width: 74rem; margin: 1.5rem auto; padding: 0 1rem }
+  h1 { letter-spacing:-.03em; margin:.2rem 0 .6rem }
+  h2 { font-size:1rem; margin:0 0 .6rem; letter-spacing:.02em; text-transform:uppercase; color:#455b6e }
+  .rejilla { display:grid; grid-template-columns:repeat(auto-fit,minmax(21rem,1fr)); gap:1rem }
+  section { background:#fff; border:1px solid #ccd8e2; border-radius:.65rem; padding:1rem; overflow:auto }
   table { border-collapse:collapse; width:100%; font-variant-numeric:tabular-nums }
-  th,td { text-align:left; padding:.8rem; border-bottom:1px solid #e4ebf1 }
+  th,td { text-align:left; padding:.35rem .5rem; border-bottom:1px solid #e4ebf1; font-size:.9rem }
   th { background:#eaf1f7 }
-  tr:last-child td { border-bottom:none }
-  .aviso { color:#962f27 }
-  .vueltas { margin-bottom: 1.2rem }
+  .estop { background:#b3261e; color:#fff; padding:.6rem 1rem; border-radius:.5rem; font-weight:700; margin-bottom:1rem }
+  .aviso { background:#fff3cd; padding:.5rem 1rem; border-radius:.5rem; margin-bottom:1rem }
+  .mal { color:#962f27 } .nota { color:#455b6e; font-size:.85rem }
+  button { padding:.4rem .8rem; margin:0 .3rem .3rem 0 }
+  .f1-mejor { background:#e3d1f4 } .f1-baja { background:#d5f0d9 } .f1-sube { background:#fff0b8 }
+  .bandera { display:inline-block; padding:.3rem 1rem; border-radius:.4rem; color:#fff; font-weight:700; background:#6b7a88 }
+  .bandera.verde { background:#1f8a43 } .bandera.roja { background:#b3261e }
 </style>
 <main>
-  <h1>GranPrix Delivery</h1>
-  <p id="estado" role="status">Esperando eventos de la tanda</p>
-  <p><a href="pits.csv">Pits en CSV</a> · <a href="eventos.jsonl">Registro de eventos</a></p>
-  <div class="tabla vueltas">
-    <table>
-      <thead><tr><th>Vuelta</th><th>Tiempo de vuelta</th><th>Acumulado</th></tr></thead>
-      <tbody id="vueltas"></tbody>
-    </table>
+  <h1>GranPrix Delivery · Tablero de pits</h1>
+  <div class="estop" role="alert">PARO DE EMERGENCIA: usa el paro físico o el del tablero del curso. Este tablero no puede detener el carro.</div>
+  <div id="aviso" class="aviso" hidden></div>
+  <p class="nota" id="estado" role="status">Esperando datos de la tanda</p>
+  <div class="rejilla">
+    <section data-bloque="control"><h2>Control</h2>
+      <p>Turno: <strong id="turno">—</strong> · Fase: <strong id="fase">—</strong></p>
+      <button disabled>Iniciar</button><button disabled>Reset carrito</button><button disabled>Reiniciar vuelta</button>
+      <p class="nota">Las órdenes (iniciar, reset, reiniciar vuelta) las envía el tablero del curso por /granprix/orden; aquí solo se muestran. Iniciar exige turno.</p></section>
+    <section data-bloque="cronometraje"><h2>Cronometraje</h2>
+      <p>Vuelta <strong id="vuelta">—</strong>/4 · Última <strong id="ultima">—</strong> · Mejor <strong id="mejor">—</strong> · Delta <strong id="delta">—</strong></p>
+      <table><thead><tr><th>Vuelta</th><th>S1</th><th>S2</th><th>S3</th><th>S4</th><th>Total</th></tr></thead><tbody id="sectores"></tbody></table></section>
+    <section data-bloque="estaciones"><h2>Estaciones</h2>
+      <table><thead><tr><th>Estación</th><th>Estado</th><th>Pit</th><th>Error antes</th><th>Error después</th></tr></thead><tbody id="estaciones"></tbody></table></section>
+    <section data-bloque="carrito"><h2>Carrito</h2>
+      <table><tbody id="carrito"></tbody></table>
+      <p class="nota">Video en vivo: tablero del curso. Los videos por vuelta quedan en videos/.</p></section>
+    <section data-bloque="banderas"><h2>Banderas</h2>
+      <p><span id="bandera" class="bandera">—</span> <span class="nota">Race Control solo envía verde o roja; los cuadros son locales.</span></p>
+      <p>Enlace con el broker: <strong id="enlace">—</strong></p></section>
+    <section data-bloque="intervenciones"><h2>Intervenciones</h2>
+      <p>Contador: <strong id="contador">0</strong></p>
+      <table><thead><tr><th>Hora</th><th>Tipo</th><th>Origen</th><th>Descripción</th></tr></thead><tbody id="bitacora"></tbody></table></section>
   </div>
-  <div class="tabla">
-    <table>
-      <thead><tr><th>Vuelta</th><th>Estación</th><th>Freno a salida</th><th>Margen de 10 s</th>
-        <th>Visión</th><th>Espera</th><th>Intercambio</th><th>Estado</th></tr></thead>
-      <tbody id="pits"></tbody>
-    </table>
-  </div>
+  <p class="nota"><a href="pits.csv">pits.csv</a> · <a href="vueltas.csv">vueltas.csv</a> · <a href="sensores.csv">sensores.csv</a> ·
+    <a href="mensajes.csv">mensajes.csv</a> · <a href="intervenciones.csv">intervenciones.csv</a> · <a href="eventos.jsonl">eventos.jsonl</a></p>
 </main>
 <script>
-const estado = document.querySelector('#estado');
-const tabla = document.querySelector('#pits');
-const filaVueltas = document.querySelector('#vueltas');
-const segundos = n => n == null ? '—' : n.toFixed(2) + ' s';
+const $ = id => document.getElementById(id);
+const fmt = (s, d = 2) => s == null || s === '' || isNaN(s) ? '—' : Number(s).toFixed(d) + ' s';
+const mm = m => m == null || m === '' || isNaN(m) ? '—' : (Number(m) * 1000).toFixed(1) + ' mm';
+const hora = ts => new Date(ts * 1000).toLocaleTimeString();
+function csv(texto) {
+  const filas = []; let fila = [], campo = '', comillas = false;
+  for (let i = 0; i < texto.length; i++) {
+    const c = texto[i];
+    if (comillas) { if (c === '"' && texto[i + 1] === '"') { campo += '"'; i++; } else if (c === '"') comillas = false; else campo += c; }
+    else if (c === '"') comillas = true;
+    else if (c === ',') { fila.push(campo); campo = ''; }
+    else if (c === '\n') { fila.push(campo); filas.push(fila); fila = []; campo = ''; }
+    else if (c !== '\r') campo += c;
+  }
+  const [cab, ...datos] = filas;
+  return cab ? datos.map(f => Object.fromEntries(cab.map((k, i) => [k, f[i]]))) : [];
+}
+function filaCon(tbody, valores) {
+  const tr = document.createElement('tr');
+  for (const v of valores) tr.insertCell().textContent = v;
+  tbody.append(tr);
+}
+async function traer(nombre, json) {
+  const r = await fetch(nombre, { cache: 'no-store' });
+  if (!r.ok) throw new Error(nombre + ' ' + r.status);
+  return json ? r.json() : csv(await r.text());
+}
+function pintar(estado, vueltas, intervenciones) {
+  const t = estado.telemetria || {}, p = t.pose || {};
+  $('estado').textContent = (estado.origen === 'banco' ? 'DATOS DEL BANCO SIMULADO (tiempos virtuales, no son evidencia)' : 'Laboratorio')
+    + (estado.ultimo_pit && estado.ultimo_pit.error ? ' · ' + estado.ultimo_pit.error : '');
+  const viejo = estado.actualizado_ts && Date.now() / 1000 - estado.actualizado_ts > 3 && estado.fase !== 'FIN' && estado.fase !== 'FALLA' && estado.origen !== 'banco';
+  $('aviso').hidden = !viejo; $('aviso').textContent = viejo ? 'Los datos tienen más de 3 s: ¿sigue en marcha la misión?' : '';
+  $('turno').textContent = estado.autorizado == null ? '—' : estado.autorizado ? 'con turno' : 'sin turno';
+  $('fase').textContent = estado.fase || '—';
+  $('vuelta').textContent = estado.vuelta || '—';
+  $('bandera').textContent = estado.fase === 'FIN' ? 'cuadros' : estado.bandera || '—';
+  $('bandera').className = 'bandera ' + (estado.fase === 'FIN' ? '' : estado.bandera === 'verde' ? 'verde' : estado.bandera === 'roja' ? 'roja' : '');
+  $('enlace').textContent = estado.enlace == null ? '—' : estado.enlace ? 'conectado' : 'perdido';
+  const tiempos = vueltas.map(v => Number(v.tiempo_s)).filter(x => !isNaN(x));
+  const mejor = tiempos.length ? Math.min(...tiempos) : null, ultima = tiempos.length ? tiempos.at(-1) : null;
+  $('ultima').textContent = fmt(ultima); $('mejor').textContent = fmt(mejor);
+  $('delta').textContent = ultima == null ? '—' : (ultima - mejor >= 0 ? '+' : '') + (ultima - mejor).toFixed(2) + ' s';
+  const sectores = ['s1_s', 's2_s', 's3_s', 's4_s'];
+  const mejores = sectores.map(k => Math.min(...vueltas.map(v => Number(v[k])).filter(x => !isNaN(x))));
+  const cuerpo = $('sectores'); cuerpo.replaceChildren();
+  vueltas.forEach((v, i) => {
+    const tr = document.createElement('tr');
+    tr.insertCell().textContent = v.vuelta;
+    sectores.forEach((k, j) => {
+      const c = tr.insertCell(), x = Number(v[k]); c.textContent = fmt(x);
+      const prev = i ? Number(vueltas[i - 1][k]) : null;
+      c.className = x === mejores[j] ? 'f1-mejor' : prev == null || isNaN(prev) ? '' : x < prev ? 'f1-baja' : 'f1-sube';
+    });
+    tr.insertCell().textContent = fmt(v.tiempo_s);
+    cuerpo.append(tr);
+  });
+  const est = $('estaciones'); est.replaceChildren();
+  for (const n of ['1', '2', '3', '4']) {
+    const e = (estado.estaciones || {})[n] || {};
+    filaCon(est, ['E' + n, e.estado || '—', fmt(e.pit_s), mm(e.error_antes_m), mm(e.error_despues_m)]);
+  }
+  const car = $('carrito'); car.replaceChildren();
+  const ult = estado.ultimo_pit || {};
+  [['Pieza', estado.pieza === undefined ? '—' : estado.pieza || 'vacío'], ['Escala cd', estado.cd == null ? '—' : Number(estado.cd).toFixed(3)],
+   ['Escala ca', estado.ca == null ? '—' : Number(estado.ca).toFixed(3)],
+   ['Velocidad v', t.velocidad == null ? '—' : Number(t.velocidad).toFixed(2) + ' m/s'],
+   ['Velocidad angular ω', p.w_rad_s == null ? '—' : Number(p.w_rad_s).toFixed(2) + ' rad/s'],
+   ['Batería', t.bateria == null ? '—' : t.bateria], ['Latencia de intercambio', fmt(ult.intercambio_s)]].forEach(f => filaCon(car, f));
+  $('contador').textContent = intervenciones.length;
+  const bit = $('bitacora'); bit.replaceChildren();
+  intervenciones.forEach(i => filaCon(bit, [hora(i.ts), i.tipo, i.origen, i.descripcion]));
+}
 async function actualizar() {
   try {
-    const r = await fetch('eventos.jsonl', {cache:'no-store'});
-    if (!r.ok) throw new Error(r.status);
-    const eventos = (await r.text()).split('\n').slice(0, -1).filter(Boolean).map(JSON.parse);
-    const ultimo = eventos.at(-1);
-    if (!ultimo) return;
-    const vueltas = eventos.filter(e => e.evento === 'retorno_confirmado').length;
-    const fase = [...eventos].reverse().find(e => e.fase)?.fase ?? 'ESPERA';
-    estado.textContent = [ultimo.origen === 'banco' ? 'Banco simulado (tiempos virtuales, no son evidencia)' : 'Laboratorio',
-                          fase, vueltas + ' vueltas cerradas', ultimo.error].filter(Boolean).join(' · ');
-    const inicio = eventos.find(e => e.evento === 'freno_confirmado')?.instante;
-    let previo = inicio;
-    filaVueltas.replaceChildren(...eventos.filter(e => e.evento === 'retorno_confirmado').map(e => {
-      const tr = document.createElement('tr');
-      const valores = [e.vuelta, segundos(e.instante - previo), segundos(e.instante - inicio)];
-      previo = e.instante;
-      for (const v of valores) tr.insertCell().textContent = v;
-      return tr;
-    }));
-    tabla.replaceChildren(...eventos.filter(e => e.pit).map(({pit}) => {
-      const tr = document.createElement('tr');
-      if (!pit.completo || !pit.en_10s) tr.className = 'aviso';
-      const valores = [pit.vuelta, 'E'+pit.estacion, segundos(pit.duracion_s),
-        pit.duracion_s == null ? '—' : segundos(10 - pit.duracion_s),
-        segundos(pit.mediciones_s), segundos(pit.espera_estacion_s),
-        segundos(pit.fases_s.intercambiar), pit.error ?? pit.etapa];
-      for (const v of valores) tr.insertCell().textContent = v;
-      return tr;
-    }));
+    const [estado, vueltas, intervenciones] = await Promise.all([traer('estado.json', true), traer('vueltas.csv'), traer('intervenciones.csv')]);
+    pintar(estado, vueltas, intervenciones);
   } catch (error) {
-    estado.textContent = 'Abra el tablero a través del servidor HTTP local del registro.';
+    $('estado').textContent = 'Abre el tablero a través del servidor HTTP local de la carpeta de la tanda.';
   } finally {
-    setTimeout(actualizar, 1500);
+    setTimeout(actualizar, 500);
   }
 }
 actualizar();

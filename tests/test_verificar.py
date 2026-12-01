@@ -103,6 +103,15 @@ class VerificarTest(unittest.TestCase):
         self.assertIn("reset debe ser", texto)
         self.assertIn("tres nombres distintos", texto)
 
+    def test_evidencia_exige_el_minimo_del_reto(self):
+        def evidencia(d):
+            d["video"].update(fps=10, min_ancho=320)
+            d["sensores_hz"] = 20
+            d["bag_topicos"] = ["odom"]
+        with con_carpeta({"evidencia.json": evidencia}) as carpeta:
+            _, errores = verificar.revisar(carpeta)["evidencia.json"]
+        self.assertEqual(len(errores), 3)
+
     def test_tags_repetidos_se_rechazan(self):
         def vision(d):
             d["estaciones"]["E1"]["id_tag"] = d["estaciones"]["E2"]["id_tag"] = 3

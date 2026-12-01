@@ -1,0 +1,6 @@
+{
+  "bag_topicos": ["/odom", "/cmd_vel", "/tf", "/imu", "/battery_state", "/pit/medicion", "/pit/calibracion", "/tag/pose"],
+  "bag_opcionales": ["/scan"],
+  "video": {"fps": 15, "min_ancho": 640, "min_alto": 480},
+  "sensores_hz": 10
+}

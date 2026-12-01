@@ -8,7 +8,8 @@ from roscar.nucleo.carrera import Carrera
 from roscar.nucleo.movimiento import Limites, Sintonizacion
 from roscar.nucleo.navegacion import Escalas, Marco
 
-ARCHIVOS = {"roscar": "roscar1.json", "ros": "ros.json", "vision": "vision.json", "mesas": "mesas.json"}
+ARCHIVOS = {"roscar": "roscar1.json", "ros": "ros.json", "vision": "vision.json", "mesas": "mesas.json",
+            "evidencia": "evidencia.json"}
 
 
 OPCIONALES = ("presupuesto.",)  # los topes por fase sin medir simplemente no se vigilan
@@ -109,6 +110,18 @@ def invalidos_vision(d):
     return errores
 
 
+def invalidos_evidencia(d):
+    errores = []
+    if not d["bag_topicos"] or not all(isinstance(t, str) and t.startswith("/") for t in d["bag_topicos"] + d["bag_opcionales"]):
+        errores.append("bag_topicos y bag_opcionales deben ser tópicos que empiezan por /")
+    v = d["video"]
+    if not v["fps"] >= 15 or v["min_ancho"] < 640 or v["min_alto"] < 480:
+        errores.append("video: mínimo de 15 fps y 640x480")
+    if not 0 < d["sensores_hz"] <= 10:
+        errores.append("sensores_hz debe estar entre 0 y 10")
+    return errores
+
+
 def invalidos_mesas(d):
     errores = []
     for nombre, datos in d.items():
@@ -123,7 +136,8 @@ def revisar(carpeta):
     comprobaciones = {"roscar": invalidos_roscar(datos["roscar"]),
                       "ros": invalidos_ros(datos["ros"], datos["roscar"]),
                       "vision": invalidos_vision(datos["vision"]),
-                      "mesas": invalidos_mesas(datos["mesas"])}
+                      "mesas": invalidos_mesas(datos["mesas"]),
+                      "evidencia": invalidos_evidencia(datos["evidencia"])}
     return {ARCHIVOS[k]: (list(pendientes(datos[k])), comprobaciones[k]) for k in ARCHIVOS}
 
 

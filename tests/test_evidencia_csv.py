@@ -60,6 +60,23 @@ class EvidenciaCsvTest(unittest.TestCase):
                 reg.intervencion("fisica", "otro", "x")
             self.assertEqual(json.loads((Path(d) / "t" / "estado.json").read_text())["intervenciones"], 1)
 
+    def test_intervencion_declarada_por_otra_herramienta_cuenta_en_la_vuelta(self):
+        from roscar.herramientas import declarar_intervencion as di
+        with TemporaryDirectory() as d:
+            circuito = Circuito()
+            ruta = Path(d) / "t"
+            reg = RegistroTanda(ruta, "banco", pared=lambda: 1_764_000_000., reloj=circuito.reloj)
+            di.declarar(ruta, "software", "web", "reinicié el nodo de visión", ts=1_764_000_010.)
+            di.declarar(ruta, "fisica", "juez", "tocaron el carro", ts=1_764_000_020.)
+            circuito.carrera(registro=reg).ejecutar(1)
+            fila = leer(ruta / "vueltas.csv")[0]
+            estado = json.loads((ruta / "estado.json").read_text())
+            with self.assertRaises(ValueError):
+                di.declarar(ruta, "magia", "web", "x")
+            with self.assertRaises(FileNotFoundError):
+                di.declarar(Path(d) / "no_existe", "web", "web", "x")
+        self.assertEqual(fila["intervenciones"], "2")
+
     def test_mensajes_se_guardan_y_alimentan_el_estado(self):
         with TemporaryDirectory() as d:
             ruta = Path(d) / "t"

@@ -1,5 +1,5 @@
 """Evidencia local de una tanda: eventos, los cinco CSV del reto, estado para el tablero y el tablero mismo."""
-from csv import DictWriter
+from csv import DictReader, DictWriter
 from dataclasses import asdict
 import json
 from math import hypot
@@ -92,7 +92,8 @@ class RegistroTanda:
             fila["pieza_trae"], fila["pieza_dejo"] = INTERCAMBIOS[pit["estacion"]]
         self._anexar("pits.csv", fila)
         n = pit["estacion"]
-        self.estado(ultimo_pit={k: pit.get(k) for k in ("vuelta", "estacion", "duracion_s", "en_10s", "error")},
+        self.estado(ultimo_pit={**{k: pit.get(k) for k in ("vuelta", "estacion", "duracion_s", "en_10s", "error")},
+                                "intercambio_s": pit["fases_s"].get("intercambiar")},
                     estaciones={**self._estado["estaciones"],
                                 str(n): {**self._estado["estaciones"].get(str(n), {}), "pit_s": pit.get("duracion_s"),
                                          "error_antes_m": fila.get("error_antes_m"), "error_despues_m": fila.get("error_despues_m")}},
@@ -109,24 +110,29 @@ class RegistroTanda:
         ll, inicio, fin = self._llegadas[v], self._llegadas[v].get(1), self._salidas[v][4]
         completa = set(ll) == {1, 2, 3, 4}
         sectores = ([ll[2] - ll[1], ll[3] - ll[2], ll[4] - ll[3], fin - ll[4]] if completa else [None] * 4)
-        with self._candado:
-            intervenciones = sum(1 for t in self._intervenciones_ts if inicio is not None and inicio <= t <= fin)
+        intervenciones = self._contar_intervenciones(inicio, fin)
         self._anexar("vueltas.csv", dict(vuelta=v, inicio_ts=inicio, fin_ts=fin, tiempo_s=None if inicio is None else fin - inicio,
                                          **{f"s{i + 1}_s": s for i, s in enumerate(sectores)},
                                          intervenciones=intervenciones, valida=completa))
         self._cerradas += 1
         self.estado(vuelta_cerrada=v, vueltas_cerradas=self._cerradas)
 
-    _intervenciones_ts = ()
+    def _filas_intervenciones(self):
+        """Se lee del archivo: otra herramienta (declarar_intervencion) también escribe en él."""
+        with self._candado, (self.destino / "intervenciones.csv").open(encoding="utf-8", newline="") as archivo:
+            return list(DictReader(archivo))
+
+    def _contar_intervenciones(self, inicio, fin):
+        if inicio is None:
+            return None
+        return sum(1 for f in self._filas_intervenciones() if inicio <= float(f["ts"]) <= fin)
 
     def intervencion(self, tipo, origen, descripcion, ts=None):
         if origen not in ORIGENES_INTERVENCION:
             raise ValueError(f"El origen de una intervención es {ORIGENES_INTERVENCION}")
         ts = self.pared() if ts is None else ts
-        with self._candado:
-            self._intervenciones_ts = (*self._intervenciones_ts, ts)
         self._anexar("intervenciones.csv", dict(ts=ts, tipo=tipo, origen=origen, descripcion=descripcion))
-        self.estado(intervenciones=len(self._intervenciones_ts))
+        self.estado(intervenciones=len(self._filas_intervenciones()))
 
     def mensaje(self, direccion, topico, carga):
         """direccion: 'tx' (publicado por el carrito) o 'rx' (recibido). Alimenta mensajes.csv y el estado del tablero."""

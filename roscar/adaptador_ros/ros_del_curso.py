@@ -29,7 +29,7 @@ class RosDelCurso:
         self._sellos = {}
         self._odom, self._parar, self._imu, self._bateria = None, Event(), None, None
         self.mensajes, self.fallos_mensajes, self._ultimo_msg = None, 0, {}
-        self.fallos_lazos = {}
+        self.fallos_lazos, self.video = {}, None
         self._tanda, self._condiciones, self._enlace = None, (False, False, False), None
         self._tanda_admitida = None
         self._estaciones, self._ids = {}, set()
@@ -148,6 +148,8 @@ class RosDelCurso:
 
     def _imagen(self, msg):
         instante = self._captura_local(msg, "imagen")
+        if self.video is not None:
+            self.video.cuadro(self._cv.imgmsg_to_cv2(msg, "bgr8"), self.reloj() if instante is None else instante)
         if instante is not None:
             self._agregar(self._imagenes, instante, self._cv.imgmsg_to_cv2(msg, "mono8"))
 
@@ -238,7 +240,7 @@ class RosDelCurso:
             if o is not None:
                 with self._datos:
                     bateria = None if self._bateria is None else self._bateria[1]
-                comunicador.telemetria({"x": o[1], "y": o[2], "yaw_deg": o[3]}, bateria=bateria, velocidad=o[4])
+                comunicador.telemetria({"x": o[1], "y": o[2], "yaw_deg": o[3], "w_rad_s": o[5]}, bateria=bateria, velocidad=o[4])
         self._lazo("telemetria", periodo_s, enviar)
 
     def iniciar_sensores(self, registro, periodo_s=.1):

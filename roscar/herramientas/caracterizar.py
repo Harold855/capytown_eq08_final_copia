@@ -3,10 +3,9 @@ import argparse
 import csv
 from datetime import datetime
 import json
-from math import atan2, degrees, hypot, radians, cos, sin
+from math import cos, radians, sin
 from pathlib import Path
-from threading import Condition, Thread
-from time import monotonic, sleep
+from time import sleep
 
 from app_equipo.geometria import angulo
 from banco.calibrar import estimar
@@ -114,45 +113,17 @@ def main(argv=None):
     if not topico:
         p.error("Completar entrada_mux en ros.json")
 
-    import rclpy
-    from geometry_msgs.msg import Twist
-    from nav_msgs.msg import Odometry
-    rclpy.init(args=[])
-    nodo = rclpy.create_node("caracterizar_roscar1")
-    publicador = nodo.create_publisher(Twist, topico, 10)
-    ultima, datos = [None, 0.], Condition()
+    from ._nodo import Conexion
+    ros = Conexion("caracterizar_roscar1", topico, conexion["odom"])
 
-    def odometria(m):
-        q, pos = m.pose.pose.orientation, m.pose.pose.position
-        yaw = degrees(atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z)))
-        with datos:
-            ultima[:] = [(pos.x, pos.y, yaw), monotonic()]
-            datos.notify_all()
-    nodo.create_subscription(Odometry, conexion["odom"], odometria, 10)
-    hilo = Thread(target=rclpy.spin, args=(nodo,), daemon=True)
-    hilo.start()
-
-    def leer_pose():
-        desde = monotonic()
-        with datos:
-            if not datos.wait_for(lambda: ultima[1] > desde, timeout=2.):
-                raise RuntimeError("Sin odometría reciente")
-            return ultima[0]
-
-    def publicar(_, lineal, angular):
-        m = Twist()
-        m.linear.x, m.angular.z = float(lineal), float(angular)
-        publicador.publish(m)
-
-    ejecutor = Ejecutor(publicar, lambda: True, sint, topico, topico, limites=limites)
+    ejecutor = Ejecutor(ros.publicar, lambda: True, sint, topico, topico, limites=limites)
     try:
-        sesion(ejecutor, leer_pose, input, escritor_csv(a.salida), a.sesion, ensayos)
+        sesion(ejecutor, ros.pose, input, escritor_csv(a.salida), a.sesion, ensayos)
     finally:
         try:
             ejecutor.detener()
         finally:
-            nodo.destroy_node()
-            rclpy.shutdown()
+            ros.cerrar()
     try:
         print(json.dumps(resultado(a.salida, a.sesion), indent=2))
     except ValueError as error:

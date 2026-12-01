@@ -1,6 +1,7 @@
 """Adaptador ROS 2 local. El enlace de mensajes propios se inyecta desde la plantilla."""
 from collections import deque
-from threading import Condition
+from math import atan2, degrees
+from threading import Condition, Event, Thread
 from time import monotonic
 
 from app_equipo.geometria import finitos
@@ -25,6 +26,7 @@ class RosDelCurso:
         self._pose = deque(maxlen=128)
         self._imagenes = deque(maxlen=30)
         self._sellos = {}
+        self._odom, self._parar_telemetria = None, Event()
         self._tanda, self._condiciones, self._enlace = None, (False, False, False), None
         self._tanda_admitida = None
         self._estaciones, self._ids = {}, set()
@@ -84,7 +86,13 @@ class RosDelCurso:
         if finitos(*valores):
             quieto = (abs(v.linear.x) <= self._lineal_quieto and abs(v.linear.y) <= self._lineal_quieto
                       and abs(v.angular.z) <= self._angular_quieto)
-            self._agregar(self._pose, self._captura_local(msg, "odom"), quieto)
+            instante = self._captura_local(msg, "odom")
+            self._agregar(self._pose, instante, quieto)
+            q, p = msg.pose.pose.orientation, msg.pose.pose.position
+            yaw = degrees(atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z)))
+            if instante is not None and finitos(p.x, p.y, yaw):
+                with self._datos:
+                    self._odom = (instante, p.x, p.y, yaw, v.linear.x, v.angular.z)
 
     def _imagen(self, msg):
         instante = self._captura_local(msg, "imagen")
@@ -140,6 +148,33 @@ class RosDelCurso:
                         and self.estado().habilitado())
             self._respuesta = p.resultado(self.reloj(), ok, pieza, completo)
             self._datos.notify_all()
+
+    def publicar_carrito(self, canal, carga):
+        """Entrega al puente oficial un mensaje del carrito (evento, vuelta o telemetria)."""
+        self._puente.publicar_carrito(canal, carga)
+
+    def iniciar_telemetria(self, comunicador, periodo_s=.25):
+        """Publica la pose y la velocidad a ≤ 5 Hz; Race Control da por offline al carro tras 3 s sin telemetría."""
+        if not finitos(periodo_s) or periodo_s < .2:
+            raise ValueError("La telemetría no puede superar 5 Hz")
+        self._parar_telemetria.clear()
+        self.fallos_telemetria = 0
+
+        def lazo():
+            while not self._parar_telemetria.wait(periodo_s):
+                with self._datos:
+                    o = self._odom
+                if o is None or self.reloj() - o[0] > self._plazo:
+                    continue
+                try:
+                    comunicador.telemetria({"x": o[1], "y": o[2], "yaw_deg": o[3]}, velocidad=o[4])
+                except Exception:
+                    self.fallos_telemetria += 1
+        self._hilo_telemetria = Thread(target=lazo, name="telemetria", daemon=True)
+        self._hilo_telemetria.start()
+
+    def detener_telemetria(self):
+        self._parar_telemetria.set()
 
     def estado(self):
         with self._datos:

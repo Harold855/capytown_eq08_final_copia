@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 from threading import Thread
 
+from ..comunicacion import Comunicador, combinar
 from ..herramientas.verificar import bloqueos
 from ..nucleo.plantilla import preparar
 from ..registro import RegistroTanda
@@ -37,14 +38,20 @@ def main():
     hilo = None
     try:
         io = RosDelCurso(nodo, carro["equipo"], conexion, vision, conectar)
-        registro = RegistroTanda(args.registro, "laboratorio")
+        if not hasattr(io._puente, "publicar_carrito"):
+            p.error("El módulo del puente debe ofrecer publicar_carrito(canal, carga) para evento, vuelta y telemetria")
+        comunicador = Comunicador(carro["equipo"], io.publicar_carrito)
+        registro = combinar(RegistroTanda(args.registro, "laboratorio"), comunicador.escuchar)
         carrera = preparar(io, carro, conexion["entrada_mux"], registro=registro)
         executor.add_node(nodo)
         hilo = Thread(target=executor.spin, name="callbacks_ros")
         hilo.start()
+        io.iniciar_telemetria(comunicador)
         io.esperar_inicio(conexion["plazo_inicio_s"])
         carrera.ejecutar(args.vueltas)
     finally:
+        if hilo is not None:
+            io.detener_telemetria()
         executor.shutdown()
         if hilo is not None:
             hilo.join()

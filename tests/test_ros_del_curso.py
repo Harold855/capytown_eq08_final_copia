@@ -4,6 +4,10 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
+try:  # se importan antes de parchear sys.modules: numpy no admite una segunda carga
+    import cv2, numpy  # noqa: E401
+except ModuleNotFoundError:
+    pass
 from app_equipo.geometria import PoseDock
 from banco.tanda import Reloj
 from roscar.nucleo.tipos import FalloDeCarrera, SolicitudNoEnviada
@@ -90,6 +94,33 @@ class RosDelCursoTest(unittest.TestCase):
         self.io._observador.observacion.side_effect = RuntimeError("sin cuadros")
         with self.assertRaisesRegex(RuntimeError, r"descartados por sello: .+'imagen': 4"):
             self.io.observacion(2, 0.)
+
+    def test_odometria_guarda_pose_y_alimenta_la_telemetria(self):
+        import time
+        from math import radians, sin, cos
+        yaw = 90.
+        pose = SimpleNamespace(position=SimpleNamespace(x=1., y=2.),
+                               orientation=SimpleNamespace(x=0., y=0., z=sin(radians(yaw) / 2), w=cos(radians(yaw) / 2)))
+        twist = SimpleNamespace(linear=SimpleNamespace(x=.1, y=0.), angular=SimpleNamespace(z=0.))
+        self.nodo.get_clock.return_value.now.return_value.nanoseconds = 10**9
+        msg = SimpleNamespace(header=SimpleNamespace(stamp=SimpleNamespace(sec=0, nanosec=0)),
+                              pose=SimpleNamespace(pose=pose), twist=SimpleNamespace(twist=twist))
+        self.io._odometria(msg)
+        self.assertAlmostEqual(self.io._odom[3], 90.)
+        enviados = []
+        com = Mock()
+        com.telemetria.side_effect = lambda pose, **kw: enviados.append((pose, kw))
+        self.io.iniciar_telemetria(com, .2)
+        time.sleep(.5)
+        self.io.detener_telemetria()
+        self.assertTrue(enviados)
+        self.assertEqual(enviados[0][0]["x"], 1.)
+        self.assertEqual(enviados[0][1]["velocidad"], .1)
+        with self.assertRaises(ValueError):
+            self.io.iniciar_telemetria(com, .1)
+        self.puente.publicar_carrito.reset_mock()
+        self.io.publicar_carrito("evento", {"v": 1})
+        self.puente.publicar_carrito.assert_called_once_with("evento", {"v": 1})
 
     def test_revocacion_inhibe_mando_y_permite_paro(self):
         self.io.twist("/mux/equipo", .1, 0.)

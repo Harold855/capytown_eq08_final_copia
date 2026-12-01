@@ -14,7 +14,8 @@ class Msg(SimpleNamespace):
 
 class Robot:
     """Robot ideal: integra los Twist recibidos y publica odometría/imagen/camera_info."""
-    def __init__(self, hz_odom=50., con_imagen=True):
+    def __init__(self, hz_odom=50., con_imagen=True, timeout_s=None):
+        self.timeout_s, self.t_cmd = timeout_s, monotonic()
         self.x = self.y = self.yaw = 0.
         self.v = self.w = 0.
         self.t = monotonic()
@@ -22,6 +23,8 @@ class Robot:
 
     def avanzar(self):
         ahora = monotonic()
+        if self.timeout_s is not None and ahora - self.t_cmd > self.timeout_s:
+            self.v = self.w = 0.  # el mux deja de mandar y el firmware frena
         dt, self.t = ahora - self.t, ahora
         self.yaw += self.w * dt * 180 / 3.141592653589793
         self.x += self.v * dt * cos(radians(self.yaw))
@@ -29,14 +32,15 @@ class Robot:
 
     def twist(self, msg):
         self.avanzar()
-        self.v, self.w = msg.linear.x, msg.angular.z
+        self.v, self.w, self.t_cmd = msg.linear.x, msg.angular.z, monotonic()
 
     def odom(self):
         self.avanzar()
         q = Msg(x=0., y=0., z=sin(radians(self.yaw) / 2), w=cos(radians(self.yaw) / 2))
         ahora = monotonic()
         return Msg(header=Msg(stamp=Msg(sec=int(ahora), nanosec=int((ahora % 1) * 1e9))),
-                   pose=Msg(pose=Msg(position=Msg(x=self.x, y=self.y), orientation=q)))
+                   pose=Msg(pose=Msg(position=Msg(x=self.x, y=self.y), orientation=q)),
+                   twist=Msg(twist=Msg(linear=Msg(x=self.v, y=0.), angular=Msg(z=self.w))))
 
 
 class Nodo:

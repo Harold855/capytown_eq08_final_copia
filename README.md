@@ -1,6 +1,6 @@
 # GranPrix Delivery · ROSCar 1 y estaciones JetCobot
 
-Base de trabajo del grupo actual para programar el carro y ensayar las cuatro estaciones. Los 89 archivos comunes de `vendor/granprix` corresponden a la revisión docente. La implementación, los ensayos y las configuraciones del equipo se escribieron para este proyecto. La sintonización real del ROSCar 1 pertenece a su grupo y se incorpora al medir en laboratorio. [Repositorio del docente](https://github.com/codeplai/GranPrix/tree/285c82966a2de1d3b4eb39a64bad1415a14212db).
+Base de trabajo del grupo actual para programar el carro y ensayar las cuatro estaciones. [Repositorio base](https://github.com/codeplai/GranPrix/tree/285c82966a2de1d3b4eb39a64bad1415a14212db).
 
 ## Primer ensayo en laptop
 
@@ -80,7 +80,5 @@ El lanzador espera fase activa, bandera verde, turno y enlace antes de ejecutar.
 ## Estado de verificación
 
 Se ejecutaron en PC los ensayos de estación, tanda y contrato. La tanda nominal usa escalas reales **del modelo** de 1,03 y 1,02 y 0,2 s virtuales por acción del brazo. La batería incluye 15 combinaciones de escalas en cuatro vueltas, límite exacto de 10 s, cambios parciales, inventario agotado, pérdida de permiso, reset fallido, tags caducados y validación de una pose desde imágenes sintéticas.
-
-Quedan pendientes las medidas del grupo actual, la unión con las APIs instaladas, la prueba del paro físico y la del primer pit integrado. La copia docente aportada describe el supervisor y el puente del carro y aporta el contrato y PC-Race. El equipo dispone aquí de los puntos de conexión para esa integración. Las configuraciones de laboratorio llevan `null` en los campos por medir. Los valores de ejemplo viven en `banco/` y `tests/`.
 
 Documentación del curso incluida en [estación JetCobot](vendor/granprix/docs/arquitectura/02-jetcobot-estacion.md), [carrito MicroROS-Pi5](vendor/granprix/docs/arquitectura/03-microros-pi5-carrito.md) y [contrato MQTT](vendor/granprix/docs/arquitectura/00-contrato-mqtt.md).

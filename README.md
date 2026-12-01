@@ -149,9 +149,3 @@ python -m roscar.adaptador_ros.laboratorio --puente modulo_del_laboratorio --reg
 ```
 
 El lanzador espera fase activa, bandera verde, turno y enlace antes de ejecutar. La revisión pública del docente describe el puente local pero carece de sus mensajes y servicios instalados. El módulo de enlace y la prueba con robot y puente reales quedan pendientes de esa versión. [Arquitectura docente del carrito](https://github.com/codeplai/GranPrix/blob/main/docs/arquitectura/03-microros-pi5-carrito.md).
-
-## Estado de verificación
-
-Se ejecutaron en PC los ensayos de estación, tanda y contrato. La tanda nominal usa escalas reales **del modelo** de 1,03 y 1,02 y 0,2 s virtuales por acción del brazo. La batería incluye 15 combinaciones de escalas en cuatro vueltas, límite exacto de 10 s, cambios parciales, inventario agotado, pérdida de permiso, reset fallido, tags caducados y validación de una pose desde imágenes sintéticas.
-
-Documentación del curso incluida en [estación JetCobot](vendor/granprix/docs/arquitectura/02-jetcobot-estacion.md), [carrito MicroROS-Pi5](vendor/granprix/docs/arquitectura/03-microros-pi5-carrito.md) y [contrato MQTT](vendor/granprix/docs/arquitectura/00-contrato-mqtt.md).

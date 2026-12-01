@@ -37,10 +37,12 @@ class BrazoBanco:
     def mover(self, punto):
         self.acciones.append(("mover", punto))
         self.reloj.paso(self.duracion)
+        return True
 
     def abrir(self):
         self.acciones.append(("abrir",))
         self.reloj.paso(self.duracion)
+        return True
 
     def cerrar(self):
         self.acciones.append(("cerrar",))

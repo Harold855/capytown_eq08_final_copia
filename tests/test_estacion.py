@@ -44,6 +44,30 @@ class EstacionTest(unittest.TestCase):
         for real, esperado in zip((c.x, c.y, c.z, c.yaw), (.29, .23, -.05, -170)):
             self.assertAlmostEqual(real, esperado)
 
+    def test_punto_de_seis_valores_conserva_la_inclinacion(self):
+        p = Punto.desde_lista([.1, .2, .3, -178., 2., 45.])
+        self.assertEqual((p.rx, p.ry, p.rz, p.yaw), (-178., 2., 45., 45.))
+        self.assertEqual(p.a_lista(), [.1, .2, .3, -178., 2., 45.])
+        self.assertEqual(p.elevado(.4).a_lista(), [.1, .2, .4, -178., 2., 45.])
+        self.assertIsNone(Punto.desde_lista([.1, .2, .3, 45.]).rx)
+        with self.assertRaises(ValueError):
+            Punto.desde_lista([.1, .2, .3, 45.]).a_lista()
+        for malo in ([1, 2, 3], [1, 2, 3, 4, 5], [1, 2, 3, 4, 5, float("nan")], "x", None):
+            with self.assertRaises(ValueError):
+                Punto.desde_lista(malo)
+        with self.assertRaises(ValueError):
+            Punto(0, 0, 0, 0, rx=1.)  # una sola inclinación
+
+    def test_la_cuna_hereda_la_inclinacion_de_la_herramienta(self):
+        m = replace(self.mesa, cuna_en_carro=Punto(.1, 0, .05, 10, -180., 0.))
+        c = m.cuna(PoseDock(.01, 0, 5))
+        self.assertEqual((c.rx, c.ry), (-180., 0.))
+
+    def test_formato_legible_en_milimetros_y_grados(self):
+        from app_equipo.geometria import formatear
+        self.assertIn("[100.0, -50.0, 20.0, -180.0, 0.0, 90.0]", formatear(Punto(.1, -.05, .02, 90, -180, 0)))
+        self.assertIn("—", formatear(Punto(0, 0, 0, 0)))
+
     def test_rechazo_antes_del_primer_movimiento(self):
         e = self.estrategia()
         for pose, pieza in [(CENTRO, "C"), (PoseDock(.03, .03, 0), "A"),

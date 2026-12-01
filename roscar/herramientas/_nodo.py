@@ -44,3 +44,48 @@ class Conexion:
     def cerrar(self):
         self.nodo.destroy_node()
         self.rclpy.shutdown()
+
+
+def abrir_vision(vision, conexion, nombre):
+    """RosDelCurso solo para medir con la cámara: sin mando, sin puente y sin publicar TF."""
+    import rclpy
+    from roscar.adaptador_ros.ros_del_curso import RosDelCurso
+    rclpy.init(args=[])
+    nodo = rclpy.create_node(nombre)
+    conexion = {**conexion, "entrada_mux": conexion["entrada_mux"] or "/herramienta/sin_mando", "reset": "puente"}
+    io = RosDelCurso(nodo, 1, conexion, vision, lambda *_: None)
+    Thread(target=rclpy.spin, args=(nodo,), daemon=True).start()
+
+    def cerrar():
+        nodo.destroy_node()
+        rclpy.shutdown()
+    return io, cerrar
+
+
+def abrir_imagenes(topico, nombre, plazo_s=2.):
+    """Devuelve (siguiente, cerrar): `siguiente()` entrega el próximo cuadro en gris (mono8)."""
+    import rclpy
+    from cv_bridge import CvBridge
+    from rclpy.qos import qos_profile_sensor_data
+    from sensor_msgs.msg import Image
+    rclpy.init(args=[])
+    nodo, puente, datos, ultimo = rclpy.create_node(nombre), CvBridge(), Condition(), [None, 0]
+
+    def cb(m):
+        with datos:
+            ultimo[:] = [puente.imgmsg_to_cv2(m, "mono8"), ultimo[1] + 1]
+            datos.notify_all()
+    nodo.create_subscription(Image, topico, cb, qos_profile_sensor_data)
+    Thread(target=rclpy.spin, args=(nodo,), daemon=True).start()
+
+    def siguiente():
+        with datos:
+            n = ultimo[1]
+            if not datos.wait_for(lambda: ultimo[1] > n, timeout=plazo_s):
+                raise RuntimeError("Sin imágenes recientes")
+            return ultimo[0]
+
+    def cerrar():
+        nodo.destroy_node()
+        rclpy.shutdown()
+    return siguiente, cerrar

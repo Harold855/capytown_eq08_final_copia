@@ -80,6 +80,21 @@ class ArranqueTest(unittest.TestCase):
         self.assertIn("FALLA  imagen /camara: no llegan mensajes", texto)
         self.assertIn("mux /mux/equipo: 1 suscriptores", texto)
 
+    def test_abrir_vision_no_publica_tf_ni_mando(self):
+        from unittest.mock import patch
+        from roscar.herramientas import _nodo
+        from tests.ros_falso import Robot, ros_falso
+        creado = {}
+
+        class FalsoIo:
+            def __init__(self, nodo, equipo, conexion, vision, conectar):
+                creado["conexion"] = conexion
+        with ros_falso(Robot()), patch.dict("sys.modules", {"roscar.adaptador_ros.ros_del_curso": SimpleNamespace(RosDelCurso=FalsoIo)}):
+            io, cerrar = _nodo.abrir_vision({}, {"entrada_mux": None, "odom": "/odom"}, "x")
+            cerrar()
+        self.assertEqual(creado["conexion"]["reset"], "puente")
+        self.assertEqual(creado["conexion"]["entrada_mux"], "/herramienta/sin_mando")
+
     def test_caracterizar_exige_limites_y_los_respeta(self):
         from contextlib import redirect_stderr
         import io

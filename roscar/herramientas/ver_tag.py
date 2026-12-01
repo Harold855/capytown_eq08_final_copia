@@ -4,7 +4,6 @@ from math import hypot
 import json
 from pathlib import Path
 from statistics import mean, pstdev
-from threading import Thread
 
 from app_equipo.geometria import TOLERANCIA_DEG, TOLERANCIA_M, angulo
 
@@ -37,16 +36,11 @@ def main(argv=None):
     vision, conexion = (json.loads(f.read_text(encoding="utf-8")) for f in (a.vision, a.conexion))
     if not conexion["imagen"]:
         p.error("Completar el tópico imagen en ros.json")
-    conexion = {**conexion, "entrada_mux": conexion["entrada_mux"] or "/ver_tag/sin_mando"}
 
-    import rclpy
-    from roscar.adaptador_ros.ros_del_curso import RosDelCurso
-    rclpy.init(args=[])
-    nodo = rclpy.create_node("ver_tag_roscar1")
+    from ._nodo import abrir_vision
+    io, cerrar = abrir_vision(vision, conexion, "ver_tag_roscar1")
     poses = []
     try:
-        io = RosDelCurso(nodo, 1, conexion, vision, lambda *_: None)
-        Thread(target=rclpy.spin, args=(nodo,), daemon=True).start()
         for i in range(a.n):
             try:
                 lectura = io.observacion(a.estacion, io.reloj())
@@ -59,8 +53,7 @@ def main(argv=None):
     except KeyboardInterrupt:
         pass
     finally:
-        nodo.destroy_node()
-        rclpy.shutdown()
+        cerrar()
     print(formatear(estadisticas(poses)) if poses else "Ninguna pose medida")
 
 

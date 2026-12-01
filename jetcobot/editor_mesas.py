@@ -1,15 +1,16 @@
 """Introduce y verifica las poses de configuracion/mesas.json y las convierte en configuraciones articulares verificadas."""
 import argparse
-from datetime import datetime
 import json
 import os
 from pathlib import Path
 import re
+from time import monotonic
 
 from app_equipo.adaptador import PuertoConfirmado
 from app_equipo.estrategia import INTERCAMBIOS, planificar
-from app_equipo.geometria import PoseDock, Punto, angulo, cargar_mesa, formatear
+from app_equipo.geometria import PoseDock, Punto, angulo, cargar_mesa, formatear, rotar
 from .brazo import abrir_brazo, cargar_config
+from .moveit import abrir_moveit
 
 MARGEN_ARTICULAR_DEG = 3.
 PUERTO = PuertoConfirmado  # se sustituye en las pruebas por uno con reloj virtual
@@ -139,18 +140,21 @@ def clave(coords_mm_deg):
     return ",".join(f"{v:.1f}" for v in coords_mm_deg)
 
 
-def puntos_de_secuencia(mesa, estacion, ranuras=(0, 1, 2, 3), extremos=False):
-    """Puntos que ordena la estrategia (solo movimientos), en orden y sin repetir, para las poses del dock elegidas."""
+def secuencias(mesa, estacion, ranuras, extremos):
+    """Cada caso comienza y termina en reposo y conserva sus puntos repetidos."""
     casos = [(r, PoseDock(0, 0, 0)) for r in ranuras]
     if extremos:
-        casos += [(ranuras[0], p) for p in POSES_EXTREMAS]
-    vistos, salida = set(), []
+        casos += [(r, p) for r in ranuras for p in POSES_EXTREMAS]
     for ranura, pose in casos:
-        for paso in planificar(mesa, estacion, ranura, pose):
-            if paso.punto is not None and paso.punto not in vistos:
-                vistos.add(paso.punto)
-                salida.append((f"ranura {ranura + 1}, dock ({pose.dx * 1000:.0f}, {pose.dy * 1000:.0f}, {pose.dth:g}°): {paso.detalle or 'tránsito'}", paso.punto))
-    return salida
+        etiqueta = f"ranura {ranura + 1}, dock ({pose.dx * 1000:.0f}, {pose.dy * 1000:.0f}, {pose.dth:g}°)"
+        yield etiqueta, tuple(p.punto for p in planificar(mesa, estacion, ranura, pose)
+                              if p.punto is not None)
+
+
+def puntos_de_secuencia(mesa, estacion, ranuras=(0, 1, 2, 3), extremos=False):
+    return [(f"{etiqueta}, paso {i}", punto)
+            for etiqueta, puntos in secuencias(mesa, estacion, ranuras, extremos)
+            for i, punto in enumerate(puntos, 1)]
 
 
 def cargar_articulares(ruta):
@@ -178,39 +182,6 @@ def cerca(angulos, limites, margen=MARGEN_ARTICULAR_DEG):
     return [i + 1 for i, (a, (lo, hi)) in enumerate(zip(angulos, limites)) if a - lo < margen or hi - a < margen]
 
 
-def verificar_en_brazo(puerto, brazo, estacion, puntos, articulares, guardar_articulares, plazo_s=15., ahora=datetime.now,
-                       limites=None, avisar=print):
-    """Mueve el brazo a cada punto (en orden), lee dónde quedó y qué ángulos tiene, y lo guarda.
-
-    Se detiene en el primer fallo (el brazo no llegó, firmware rechazó el punto, ángulo en el límite).
-    Devuelve (verificados, fallos)."""
-    reg = articulares.setdefault(f"E{estacion}", {})
-    hechos, fallos = 0, []
-    for etiqueta, punto in puntos:
-        destino = puerto.coords_destino(punto)
-        k = clave(destino)
-        try:
-            puerto.mover(punto, plazo_s=plazo_s)
-        except (TimeoutError, RuntimeError, ValueError) as error:
-            fallos.append(f"{etiqueta} [{k}]: {error}")
-            break
-        c, a = brazo.leer_coords(), brazo.leer_angulos()
-        if c is None or a is None:
-            fallos.append(f"{etiqueta} [{k}]: el brazo llegó pero no devolvió coordenadas o ángulos")
-            break
-        error_mm = sum((c[i] - destino[i]) ** 2 for i in range(3)) ** .5
-        error_deg = max(abs(angulo(c[i] - destino[i])) for i in (3, 4, 5))
-        reg[k] = {"angulos": a, "error_mm": round(error_mm, 2), "error_deg": round(error_deg, 2),
-                  "hora": ahora().isoformat(timespec="seconds")}
-        guardar_articulares(articulares)
-        hechos += 1
-        avisar(f"  ok {etiqueta}: error {error_mm:.1f} mm, {error_deg:.1f}°, ángulos {[round(v, 1) for v in a]}")
-        if limites and cerca(a, limites):
-            fallos.append(f"{etiqueta} [{k}]: articulación {cerca(a, limites)} a menos de {MARGEN_ARTICULAR_DEG:g}° de su límite")
-            break
-    return hechos, fallos
-
-
 # ----------------------------------------------------------------------------- interfaz
 def tabla_poses(datos, estacion):
     filas = []
@@ -220,23 +191,33 @@ def tabla_poses(datos, estacion):
     return filas
 
 
+def cuna_relativa(dock, tcp):
+    """Inversa de la transformación planar de Mesa.cuna para un carro en la cruz del dock."""
+    x, y = rotar(tcp.x - dock.x, tcp.y - dock.y, -dock.yaw)
+    return Punto(x, y, tcp.z - dock.z, angulo(tcp.yaw - dock.yaw), tcp.rx, tcp.ry)
+
+
 def asistente(datos, estacion, pedir, escribir, leer_brazo=None, soltar=None, recuperar=None):
     """Recorre las poses que faltan. Con brazo, Enter captura la pose actual; sin él, se teclea 'x y z rx ry rz'."""
     for n in faltan(datos, estacion):
+        capturable = leer_brazo is not None and n not in ("dock_en_base", "cuna_en_carro")
         while True:
-            if leer_brazo is not None:
+            if capturable:
                 if soltar is not None:
                     soltar()
-                texto = pedir(f"{n}: coloca el brazo (SOSTENLO: sin torque puede caer) y pulsa Enter; o teclea la pose; s = saltar: ")
-                if recuperar is not None:
-                    recuperar()
+                try:
+                    texto = pedir(f"{n} [base brazo]: Enter captura TCP, o teclea la pose; s = saltar: ")
+                finally:
+                    if recuperar is not None:
+                        recuperar()
             else:
-                texto = pedir(f"{n}: pose 'x y z rx ry rz' (mm y grados), s = saltar: ")
+                marco = "base ROSCar" if n == "cuna_en_carro" else "base brazo"
+                texto = pedir(f"{n} [{marco}]: teclea 'x y z rx ry rz' (mm y grados), s = saltar: ")
             texto = texto.strip()
             if texto.lower() == "s":
                 break
             try:
-                if texto == "" and leer_brazo is not None:
+                if texto == "" and capturable:
                     c = leer_brazo()
                     if c is None:
                         raise ValueError("No se pudo leer el brazo")
@@ -258,6 +239,7 @@ def main(argv=None):
     p.add_argument("--mesas", type=Path, default=Path("configuracion/mesas.json"))
     p.add_argument("--articulares", type=Path, default=Path("configuracion/mesas_articulares.json"))
     p.add_argument("--config", type=Path, default=Path("configuracion/jetcobot.json"))
+    p.add_argument("--moveit", type=Path, default=Path("configuracion/moveit.json"))
     sub = p.add_subparsers(dest="orden", required=True)
     sub.add_parser("mostrar").add_argument("estacion", type=int, choices=range(1, 5))
     r = sub.add_parser("revisar", help="comprueba las poses y si la secuencia tiene configuraciones articulares verificadas")
@@ -267,18 +249,19 @@ def main(argv=None):
     i.add_argument("estacion", type=int, choices=range(1, 5))
     i.add_argument("nombre")
     i.add_argument("pose", help="'x y z rx ry rz' en mm y grados")
+    c = sub.add_parser("cuna-desde-tcp", help="convierte una lectura TCP de la cuna con el carro en la cruz nominal")
+    c.add_argument("estacion", type=int, choices=range(1, 5))
+    c.add_argument("pose", help="TCP en base del brazo, 'x y z rx ry rz' en mm y grados")
+    c.add_argument("--dock-nominal", action="store_true", help="confirma posición y orientación nominal del carro")
     a = sub.add_parser("asistente", help="recorre las poses que faltan")
     a.add_argument("estacion", type=int, choices=range(1, 5))
     a.add_argument("--desde-brazo", action="store_true", help="Enter captura la pose actual del brazo")
     a.add_argument("--soltar-torque", action="store_true", help="suelta el torque para guiar el brazo a mano (puede caer)")
-    v = sub.add_parser("verificar", help="mueve el brazo por la secuencia y guarda los ángulos de cada punto")
+    v = sub.add_parser("verificar", help="planifica la secuencia completa en MoveIt 2 y exporta el resultado")
     v.add_argument("estacion", type=int, choices=range(1, 5))
     v.add_argument("--extremos", action="store_true")
     v.add_argument("--ranuras", type=int, nargs="+", choices=range(1, 5), default=[1, 2, 3, 4])
-    v.add_argument("--plazo-s", type=float, default=15.)
-    v.add_argument("--zona-segura", action="store_true")
-    v.add_argument("--puerto")
-    v.add_argument("--baudios", type=int)
+    v.add_argument("--salida", type=Path, default=Path("experimentos/mesas_trayectorias.json"))
     args = p.parse_args(argv)
     datos = json.loads(args.mesas.read_text(encoding="utf-8"))
 
@@ -294,11 +277,25 @@ def main(argv=None):
         guardar(args.mesas, datos)
         print(f"{args.nombre} = {formatear(parsear_pose(args.pose))}")
         return 0
+    if args.orden == "cuna-desde-tcp":
+        if not args.dock_nominal or obtener(datos, args.estacion, "dock_en_base") is None:
+            p.error("Medir primero dock_en_base y confirmar el carro en la cruz con --dock-nominal")
+        try:
+            dock = Punto.desde_lista(obtener(datos, args.estacion, "dock_en_base"))
+            punto = cuna_relativa(dock, parsear_pose(args.pose))
+            asignar(datos, args.estacion, "cuna_en_carro", punto)
+        except ValueError as error:
+            p.error(str(error))
+        guardar(args.mesas, datos)
+        print(f"cuna_en_carro [base ROSCar] = {formatear(punto)}")
+        return 0
     try:
         cfg, cdatos = cargar_config(args.config)
     except (ValueError, FileNotFoundError):
         cfg, cdatos = None, json.loads(args.config.read_text(encoding="utf-8")) if args.config.is_file() else {}
     if args.orden == "asistente":
+        if args.soltar_torque and not args.desde_brazo:
+            p.error("--soltar-torque exige --desde-brazo")
         brazo = None
         if args.desde_brazo:
             try:
@@ -324,35 +321,45 @@ def main(argv=None):
             for t in avisos:
                 print("   aviso  ", t)
             mal |= bool(pend or errores)
-            if not pend and not errores and cfg is not None:
+            if not pend and not errores and cfg is not None and articulares:
                 puntos = puntos_de_secuencia(cargar_mesa(datos[f"E{e}"], e), e, extremos=args.extremos)
                 for t in revisar_articulares(articulares, e, puntos, PUERTO(None, cfg), limites, cfg.tolerancia_pos_mm, cfg.tolerancia_ang_deg):
                     print("   ARTICULAR", t)
-                    mal = True
             elif cfg is None:
                 print("   aviso   jetcobot.json incompleto: no se pueden comprobar el área ni las configuraciones articulares")
         return 1 if mal else 0
-    # verificar
-    if not args.zona_segura:
-        p.error("verificar mueve el brazo por la mesa y el dock: exige --zona-segura (zona libre, carro en el dock, paro a mano)")
     if cfg is None:
-        p.error("Completar jetcobot.json antes de mover el brazo")
+        p.error("Completar jetcobot.json antes de comprobar la mesa")
     pend, errores, _ = revisar_estacion(datos, args.estacion, cfg)
     if pend or errores:
         p.error("Corrige primero las poses: " + "; ".join([f"falta {n}" for n in pend] + errores))
-    try:
-        brazo = abrir_brazo(cdatos, args.puerto, args.baudios)
-    except (ValueError, ImportError) as error:
-        p.error(str(error))
     mesa = cargar_mesa(datos[f"E{args.estacion}"], args.estacion)
-    puntos = puntos_de_secuencia(mesa, args.estacion, tuple(n - 1 for n in args.ranuras), args.extremos)
-    print(f"{len(puntos)} puntos por verificar en E{args.estacion}")
-    hechos, fallos = verificar_en_brazo(PUERTO(brazo, cfg), brazo, args.estacion, puntos, articulares,
-                                        lambda d: guardar(args.articulares, d), args.plazo_s, limites=limites)
-    print(f"{hechos} puntos verificados", "con fallos:" if fallos else "sin fallos")
-    for f in fallos:
-        print("FALLA", f)
-    return 1 if fallos else 0
+    puerto = PUERTO(None, cfg)
+    casos = []
+    try:
+        opciones = json.loads(args.moveit.read_text(encoding="utf-8"))
+        with abrir_moveit(opciones, cfg.inclinacion_deg) as moveit:
+            for etiqueta, puntos in secuencias(mesa, args.estacion, tuple(n - 1 for n in args.ranuras), args.extremos):
+                caso = {"caso": etiqueta, "tramos": [], "ok": False}
+                casos.append(caso)
+                try:
+                    if not puerto.validar_recorrido((mesa.reposo, *puntos)):
+                        raise ValueError("Punto fuera de la caja de trabajo")
+                    limite = monotonic() + moveit.plazo
+                    escena = moveit.leer_escena(limite, None)
+                    inicio = moveit.resolver_reposo(escena, mesa.reposo, limite, None)
+                    tramos = moveit.planificar(inicio, puntos, limite)
+                    caso.update(ok=True, tramos=[{"pose": t.punto.a_lista(), "articulaciones": t.articulaciones,
+                                                   "inicio_rad": t.inicio, "fin_rad": t.fin} for t in tramos])
+                    print(f"OK {etiqueta}: {len(tramos)} tramos")
+                except (ValueError, RuntimeError, TimeoutError) as error:
+                    caso["error"] = str(error)
+                    print(f"FALLA {etiqueta}: {error}")
+    except (ValueError, RuntimeError, KeyError, ImportError, OSError) as error:
+        p.error(str(error))
+    args.salida.parent.mkdir(parents=True, exist_ok=True)
+    guardar(args.salida, {"origen": "moveit2_planificacion", "estacion": args.estacion, "casos": casos})
+    return 0 if casos and all(c["ok"] for c in casos) else 1
 
 
 if __name__ == "__main__":

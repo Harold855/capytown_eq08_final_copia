@@ -1,0 +1,291 @@
+"""IK y trayectorias cartesianas usando la escena cargada en move_group."""
+from contextlib import contextmanager
+from copy import deepcopy
+from dataclasses import dataclass
+from math import cos, radians, sin
+from time import monotonic
+
+from app_equipo.geometria import finitos
+from app_equipo.puerto import comprobar_envio
+
+
+@dataclass(frozen=True)
+class TramoPlaneado:
+    punto: object
+    articulaciones: tuple
+    inicio: tuple
+    fin: tuple
+    trayectoria: object
+
+
+def posiciones(estado, nombres):
+    j = estado.joint_state
+    if len(j.name) != len(j.position) or len(set(j.name)) != len(j.name):
+        raise ValueError("Estado articular incompleto o duplicado")
+    q = dict(zip(j.name, j.position))
+    if any(n not in q or not finitos(q[n]) for n in nombres):
+        raise ValueError("Faltan posiciones finitas de las articulaciones del grupo")
+    return tuple(q[n] for n in nombres)
+
+
+def cercanas(a, b, tolerancia):
+    return len(a) == len(b) and all(abs(x-y) <= tolerancia for x,y in zip(a,b))
+
+
+def temporizar(muestras, factor):
+    anterior = -1
+    for punto in muestras:
+        t = punto.time_from_start
+        nanos = t.sec * 10**9 + t.nanosec
+        if nanos < 0 or nanos <= anterior:
+            raise ValueError("MoveIt devolvió una trayectoria sin tiempos crecientes")
+        anterior = nanos
+        if factor != 1:
+            t.sec, t.nanosec = divmod(round(nanos / factor), 10**9)
+            punto.velocities = [v * factor for v in punto.velocities]
+            punto.accelerations = [a * factor**2 for a in punto.accelerations]
+
+
+def pose_ros(punto, inclinacion, tipo):
+    rx, ry = (punto.rx, punto.ry) if punto.rx is not None else inclinacion
+    if not finitos(rx, ry):
+        raise ValueError("Falta la inclinación del TCP")
+    a, b, c = (radians(g) / 2 for g in (rx, ry, punto.yaw))
+    cr, cp, cy = cos(a), cos(b), cos(c)
+    sr, sp, sy = sin(a), sin(b), sin(c)
+    p = tipo()
+    p.position.x, p.position.y, p.position.z = punto.x, punto.y, punto.z
+    p.orientation.x = sr*cp*cy - cr*sp*sy
+    p.orientation.y = cr*sp*cy + sr*cp*sy
+    p.orientation.z = cr*cp*sy - sr*sp*cy
+    p.orientation.w = cr*cp*cy + sr*sp*sy
+    return p
+
+
+class PlanificadorMoveIt:
+    def __init__(self, nodo, datos, inclinacion):
+        from geometry_msgs.msg import Pose
+        from moveit_msgs.msg import PlanningSceneComponents
+        from moveit_msgs.srv import GetCartesianPath, GetPlanningScene, GetPositionIK, GetStateValidity
+
+        self.nodo, self.inclinacion, self.pose = nodo, inclinacion, Pose
+        self.grupo, self.base, self.tcp = (datos[k] for k in ("grupo", "base", "tcp"))
+        self.objetos = frozenset(datos["objetos_requeridos"])
+        self.envolvente = datos["envolvente_adjunta"]
+        self.articulaciones = tuple(datos["articulaciones"])
+        self.paso_m, self.salto, self.escala, self.plazo, self.tolerancia = (
+            datos[k] for k in ("paso_m", "salto_max_rad", "escala_velocidad", "plazo_s", "tolerancia_articular_rad"))
+        limites = self.paso_m, self.salto, self.escala, self.plazo, self.tolerancia
+        if (not all(isinstance(v, str) and v.strip() for v in (self.grupo, self.base, self.tcp, self.envolvente))
+                or not self.objetos or len(self.articulaciones) != 6 or len(set(self.articulaciones)) != 6
+                or not finitos(*limites) or min(limites) <= 0 or self.escala > 1):
+            raise ValueError("Completar el grupo, TCP, articulaciones, escena y parámetros de MoveIt")
+        self._componentes = (PlanningSceneComponents.ROBOT_STATE |
+                            PlanningSceneComponents.ROBOT_STATE_ATTACHED_OBJECTS |
+                            PlanningSceneComponents.WORLD_OBJECT_GEOMETRY |
+                            PlanningSceneComponents.ALLOWED_COLLISION_MATRIX |
+                            PlanningSceneComponents.LINK_PADDING_AND_SCALING |
+                            PlanningSceneComponents.OCTOMAP |
+                            PlanningSceneComponents.TRANSFORMS)
+        servicios = {"escena": GetPlanningScene, "ik": GetPositionIK, "tramo": GetCartesianPath,
+                     "estado": GetStateValidity}
+        self._servicios = {k: (tipo, nodo.create_client(tipo, datos["servicios"][k]))
+                           for k, tipo in servicios.items()}
+
+    def _peticion(self, servicio):
+        return self._servicios[servicio][0].Request()
+
+    def _servicio(self, servicio, peticion, limite, cancelar):
+        import rclpy
+
+        _, cliente = self._servicios[servicio]
+        while True:
+            restante = limite - monotonic()
+            if restante <= 0:
+                raise TimeoutError(f"Servicio MoveIt no disponible dentro del plazo: {servicio}")
+            comprobar_envio(restante, cancelar)
+            if cliente.wait_for_service(timeout_sec=min(.05, restante)):
+                break
+        comprobar_envio(limite - monotonic(), cancelar)
+        futuro = cliente.call_async(peticion)
+        try:
+            while not futuro.done():
+                restante = limite - monotonic()
+                comprobar_envio(restante, cancelar)
+                rclpy.spin_once(self.nodo, timeout_sec=min(.05, restante))
+            comprobar_envio(limite - monotonic(), cancelar)
+            return futuro.result()
+        finally:
+            if not futuro.done():
+                cliente.remove_pending_request(futuro)
+
+    @staticmethod
+    def geometria_escena(escena):
+        return (escena.world, escena.robot_state.attached_collision_objects,
+                escena.allowed_collision_matrix, escena.link_padding, escena.link_scale, escena.fixed_frame_transforms)
+
+    def leer_escena(self, limite, cancelar):
+        req = self._peticion("escena")
+        req.components.components = self._componentes
+        escena = self._servicio("escena", req, limite, cancelar).scene
+        presentes = {o.id for o in escena.world.collision_objects}
+        adjuntos = {o.object.id for o in escena.robot_state.attached_collision_objects}
+        if not self.objetos <= presentes or self.envolvente not in adjuntos:
+            raise ValueError("Faltan objetos de la estación o la envolvente adjunta de pinza y pieza")
+        posiciones(escena.robot_state, self.articulaciones)
+        return escena
+
+    def _valido(self, estado, limite, cancelar):
+        req = self._peticion("estado")
+        req.robot_state, req.group_name = estado, self.grupo
+        if self._servicio("estado", req, limite, cancelar).valid is not True:
+            raise ValueError("Estado articular inválido o en colisión")
+
+    def resolver_reposo(self, escena, punto, limite, cancelar):
+        req = self._peticion("ik")
+        ik = req.ik_request
+        ik.group_name, ik.ik_link_name, ik.robot_state = self.grupo, self.tcp, escena.robot_state
+        ik.avoid_collisions = True
+        ik.pose_stamped.header.frame_id = self.base
+        ik.pose_stamped.pose = pose_ros(punto, self.inclinacion, self.pose)
+        segundos = max(0, int(min(self.plazo, limite-monotonic()) * 1e9))
+        ik.timeout.sec, ik.timeout.nanosec = divmod(segundos, 10**9)
+        respuesta = self._servicio("ik", req, limite, cancelar)
+        if respuesta.error_code.val != 1:
+            raise ValueError("MoveIt no halló una IK libre de colisiones para reposo")
+        estado = deepcopy(escena.robot_state)
+        nombres = self.articulaciones
+        self._aplicar_articulaciones(estado, nombres, posiciones(respuesta.solution, nombres))
+        return estado
+
+    @staticmethod
+    def _aplicar_articulaciones(estado, nombres, nuevas):
+        cambios = dict(zip(nombres, nuevas))
+        estado.joint_state.position = [cambios.get(n, q) for n,q in
+                                       zip(estado.joint_state.name, estado.joint_state.position)]
+
+    def planificar(self, estado, puntos, limite, cancelar=None):
+        """Conserva cada destino. La semilla de un tramo es el final del anterior."""
+        estado = deepcopy(estado)
+        self._valido(estado, limite, cancelar)
+        tramos = []
+        for i, punto in enumerate(puntos, 1):
+            req = self._peticion("tramo")
+            req.header.frame_id = self.base
+            req.group_name, req.link_name = self.grupo, self.tcp
+            req.start_state = estado
+            req.waypoints = [pose_ros(punto, self.inclinacion, self.pose)]
+            req.max_step, req.avoid_collisions = self.paso_m, True
+            req.jump_threshold = 0.
+            if hasattr(req, "revolute_jump_threshold"):
+                req.revolute_jump_threshold = self.salto
+            escala_nativa = hasattr(req, "max_velocity_scaling_factor")
+            if escala_nativa:
+                req.max_velocity_scaling_factor = self.escala
+                req.max_acceleration_scaling_factor = self.escala
+            r = self._servicio("tramo", req, limite, cancelar)
+            if r.error_code.val != 1 or not finitos(r.fraction) or r.fraction < 1.:
+                raise ValueError(f"Tramo {i} incompleto. Comprobar colisión o alcance ({r.fraction:.1%})")
+            trayectoria = r.solution.joint_trajectory
+            nombres = tuple(trayectoria.joint_names)
+            prev = inicio = posiciones(estado, nombres)
+            muestras = trayectoria.points
+            if (set(nombres) != set(self.articulaciones) or len(nombres) != len(self.articulaciones)
+                    or not muestras or not cercanas(inicio, muestras[0].positions, self.tolerancia)):
+                raise ValueError(f"Tramo {i} sin estado inicial articular coherente")
+            for muestra in muestras:
+                q = tuple(muestra.positions)
+                if not finitos(*q) or not cercanas(prev, q, self.salto):
+                    raise ValueError(f"Salto articular o dato inválido en tramo {i}")
+                prev = q
+            if len(muestras) == 1:
+                # Un destino repetido se conserva como tramo, pero no se manda a ejecutar.
+                if not cercanas(inicio, prev, 1e-8):
+                    raise ValueError("Trayectoria de una sola muestra fuera del inicio")
+            else:
+                temporizar(muestras, 1. if escala_nativa else self.escala)
+            self._aplicar_articulaciones(estado, nombres, prev)
+            self._valido(estado, limite, cancelar)
+            tramos.append(TramoPlaneado(punto, nombres, inicio, prev, r.solution))
+        return tramos
+
+
+@contextmanager
+def abrir_moveit(datos, inclinacion):
+    import rclpy
+    from rclpy.node import Node
+    rclpy.init()
+    nodo = None
+    try:
+        nodo = Node("granprix_jetcobot_moveit")
+        yield PlanificadorMoveIt(nodo, datos, inclinacion)
+    finally:
+        if nodo is not None:
+            nodo.destroy_node()
+        rclpy.shutdown()
+
+
+class PuertoConTrayectorias:
+    """Ejecuta por el puerto autorizado las mismas trayectorias que aprobó MoveIt."""
+    def __init__(self, planificador, puerto_autorizado, caja):
+        if any(not callable(getattr(puerto_autorizado, n, None))
+               for n in ("estado_articular", "ejecutar_trayectoria", "abrir", "cerrar")):
+            raise ValueError("El puerto autorizado debe confirmar estado articular, trayectoria y pinza")
+        self.plan, self.puerto, self.caja = planificador, puerto_autorizado, caja
+        self._tramos, self._i, self._escena = [], 0, None
+
+    def _posicion_quieta(self, nombres, limite, cancelar):
+        comprobar_envio(limite - monotonic(), cancelar)
+        q = self.puerto.estado_articular(plazo_s=limite - monotonic(), cancelar=cancelar)
+        if not isinstance(q, dict) or any(n not in q or not finitos(q[n]) for n in nombres):
+            raise ValueError("El supervisor no confirmó posiciones recientes en reposo")
+        comprobar_envio(limite - monotonic(), cancelar)
+        return tuple(q[n] for n in nombres)
+
+    def validar_recorrido(self, puntos, *, plazo_s=None, cancelar=None):
+        self._tramos, self._i, self._escena = [], 0, None
+        plazo = self.plan.plazo if plazo_s is None else min(plazo_s, self.plan.plazo)
+        comprobar_envio(plazo, cancelar)
+        if not self.caja.validar_recorrido(puntos):
+            return False
+        limite = monotonic() + plazo
+        escena = self.plan.leer_escena(limite, cancelar)
+        estado = deepcopy(escena.robot_state)
+        nombres = self.plan.articulaciones
+        self.plan._aplicar_articulaciones(estado, nombres, self._posicion_quieta(nombres, limite, cancelar))
+        self._tramos = self.plan.planificar(estado, puntos, limite, cancelar)
+        self._escena = deepcopy(self.plan.geometria_escena(escena))
+        return True
+
+    def mover(self, punto, *, plazo_s=None, cancelar=None):
+        plazo = self.plan.plazo if plazo_s is None else plazo_s
+        comprobar_envio(plazo, cancelar)
+        limite = monotonic() + plazo
+        if self._i >= len(self._tramos) or punto != self._tramos[self._i].punto:
+            raise ValueError("El punto no corresponde al siguiente tramo planificado")
+        tramo = self._tramos[self._i]
+        escena = self.plan.leer_escena(limite, cancelar)
+        if self.plan.geometria_escena(escena) != self._escena:
+            raise ValueError("Cambió la escena después de planificar")
+        q = self._posicion_quieta(tramo.articulaciones, limite, cancelar)
+        if not cercanas(q, tramo.inicio, self.plan.tolerancia):
+            raise ValueError("El brazo se apartó del inicio de la trayectoria validada")
+        comprobar_envio(limite - monotonic(), cancelar)
+        if len(tramo.trayectoria.joint_trajectory.points) > 1:
+            if self.puerto.ejecutar_trayectoria(tramo.trayectoria, plazo_s=limite-monotonic(),
+                                               cancelar=cancelar) is not True:
+                raise RuntimeError("La trayectoria no se confirmó")
+        comprobar_envio(limite - monotonic(), cancelar)
+        if not cercanas(self._posicion_quieta(tramo.articulaciones, limite, cancelar),
+                        tramo.fin, self.plan.tolerancia):
+            raise RuntimeError("El brazo no confirmó el estado articular final")
+        self._i += 1
+        return True
+
+    def abrir(self, **opciones):
+        comprobar_envio(opciones.get("plazo_s"), opciones.get("cancelar"))
+        return self.puerto.abrir(**opciones)
+
+    def cerrar(self, **opciones):
+        comprobar_envio(opciones.get("plazo_s"), opciones.get("cancelar"))
+        return self.puerto.cerrar(**opciones)

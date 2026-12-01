@@ -96,15 +96,18 @@ def probar_movimiento(puerto, brazo, cro, dz_mm=10., pinza=False):
             try:
                 ok = operacion()
                 error = None
-            except Exception as e:  # la prueba continúa para ver qué más falla
+            except Exception as e:
                 ok, error = False, str(e)
         filas.append({"operacion": nombre, "ok": ok, "duracion_s": cro.vueltas[-1]["duracion_s"], "error": error})
+        return ok is True
     arriba = Punto(p0.x, p0.y, p0.z + dz_mm / 1000, p0.yaw, p0.rx, p0.ry)
-    paso(f"mover +{dz_mm:g} mm en z", lambda: puerto.mover(arriba))
-    paso("volver", lambda: puerto.mover(p0))
+    operaciones = [(f"mover +{dz_mm:g} mm en z", lambda: puerto.mover(arriba)),
+                   ("volver", lambda: puerto.mover(p0))]
     if pinza:
-        paso("abrir pinza", puerto.abrir)
-        paso("cerrar pinza (vacía)", puerto.cerrar_sin_pieza)
+        operaciones += [("abrir pinza", puerto.abrir), ("cerrar pinza (vacía)", puerto.cerrar_sin_pieza)]
+    for nombre, operacion in operaciones:
+        if not paso(nombre, operacion):
+            return filas, None
     c1 = brazo.leer_coords()
     residual = max(abs(a - b) for a, b in zip(c0[:3], c1[:3])) if c1 else None
     return filas, residual
@@ -121,15 +124,15 @@ def main(argv=None):
     p.add_argument("--zona-segura", action="store_true", help="confirma zona libre y brazo sujeto a mano")
     p.add_argument("--salida", type=Path, default=Path("experimentos/diagnostico_jetcobot.json"))
     a = p.parse_args(argv)
+    if a.mover and not a.zona_segura:
+        p.error("--mover exige --zona-segura")
     datos = json.loads(a.config.read_text(encoding="utf-8"))
     try:
         brazo = abrir_brazo(datos, a.puerto, a.baudios)
     except (ValueError, ImportError) as error:
         p.error(str(error))
     informe, criticos = diagnosticar(brazo, a.n)
-    if a.mover:
-        if not a.zona_segura:
-            p.error("--mover exige --zona-segura")
+    if a.mover and not criticos:
         from app_equipo.adaptador import PuertoConfirmado
         try:
             cfg, _ = cargar_config(a.config)

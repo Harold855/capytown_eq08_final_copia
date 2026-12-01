@@ -81,7 +81,8 @@ class EstacionTest(unittest.TestCase):
 
     def test_trayectoria_completa_revisada_antes_de_actuar(self):
         e = self.estrategia()
-        with patch.object(self.brazo, "validar_recorrido", wraps=self.brazo.validar_recorrido) as validar:
+        with patch.object(self.brazo, "validar_recorrido", autospec=True,
+                          side_effect=self.brazo.validar_recorrido) as validar:
             self.assertTrue(e.cambiar(CENTRO, "A").ok)
             self.assertEqual(validar.call_args.args[0], tuple(
                 action[1] for action in self.brazo.acciones if action[0] == "mover"))

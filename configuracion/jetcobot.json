@@ -4,6 +4,7 @@
   "clase": "MyCobot280",
   "modo_coords": 1,
   "velocidad": null,
+  "velocidad_max": 100,
   "tolerancia_pos_mm": null,
   "tolerancia_ang_deg": null,
   "pinza": {

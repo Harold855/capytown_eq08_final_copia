@@ -1,5 +1,6 @@
 """Brazo JetCobot real vía pymycobot: implementa BrazoBajoNivel y comprueba qué parte de la API existe."""
 import json
+from math import isfinite
 from pathlib import Path
 
 from app_equipo.adaptador import ConfigBrazo
@@ -41,6 +42,8 @@ class BrazoPyMyCobot:
         return {n: d for n, d in tabla.items() if not callable(getattr(self.mc, n, None))}
 
     def enviar_coords(self, coords, velocidad):
+        if not isfinite(velocidad) or not 1 <= velocidad <= 100:
+            raise ValueError("Velocidad fuera de 1–100")
         self.mc.send_coords(list(coords), int(velocidad), self.modo)
 
     def leer_coords(self):
@@ -54,6 +57,8 @@ class BrazoPyMyCobot:
         return None if v is None else bool(v)
 
     def enviar_pinza(self, valor, velocidad):
+        if not isfinite(valor) or not 0 <= valor <= 100 or not isfinite(velocidad) or not 1 <= velocidad <= 100:
+            raise ValueError("Valor de pinza o velocidad fuera de rango")
         self.mc.set_gripper_value(int(round(valor)), int(velocidad))
 
     def leer_pinza(self):
@@ -90,7 +95,7 @@ def config_desde_datos(datos):
                       tolerancia_ang_deg=datos["tolerancia_ang_deg"], pinza_abierta=pinza["abierta"],
                       pinza_vacia=pinza["vacia"], pinza_con_pieza=pinza["con_pieza"], tolerancia_pinza=pinza["tolerancia"],
                       area_m=tuple(tuple(r) for r in datos["area_m"]), inclinacion_deg=tuple(datos["inclinacion_deg"]),
-                      plazo_pinza_s=pinza.get("plazo_s", 3.))
+                      plazo_pinza_s=pinza.get("plazo_s", 3.), velocidad_max=datos.get("velocidad_max", 100))
     return cfg
 
 

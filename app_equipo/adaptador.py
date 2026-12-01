@@ -5,7 +5,7 @@ from time import monotonic, sleep
 from typing import Protocol
 
 from .geometria import angulo, finitos
-from .puerto import Interrumpido
+from .puerto import comprobar_envio
 
 
 class BrazoBajoNivel(Protocol):
@@ -39,8 +39,15 @@ class ConfigBrazo:
     estable_s: float = .15                # tiempo quieto y en posición para dar por terminado el movimiento
     periodo_s: float = .05
     plazo_pinza_s: float = 3.
+    velocidad_max: int = 100
 
     def __post_init__(self):
+        if (type(self.velocidad_max) is not int or not finitos(self.velocidad)
+                or not 1 <= self.velocidad <= self.velocidad_max <= 100):
+            raise ValueError("Velocidad fuera de 1–100 o del máximo autorizado")
+        if not all(finitos(v) and 0 <= v <= 100 for v in
+                   (self.pinza_abierta, self.pinza_vacia, self.pinza_con_pieza)):
+            raise ValueError("Las consignas y referencias de la pinza deben estar entre 0 y 100")
         valores = (self.velocidad, self.tolerancia_pos_mm, self.tolerancia_ang_deg, self.pinza_abierta,
                    self.pinza_vacia, self.pinza_con_pieza, self.tolerancia_pinza, self.estable_s, self.periodo_s,
                    self.plazo_pinza_s)
@@ -74,6 +81,7 @@ class PuertoConfirmado:
         return [p.x * 1000, p.y * 1000, p.z * 1000, rx, ry, p.yaw]
 
     def validar_recorrido(self, puntos):
+        """Filtro cartesiano del banco. La validación de trayectorias la aporta MoveIt."""
         try:
             for p in puntos:
                 self.coords_destino(p)
@@ -89,18 +97,19 @@ class PuertoConfirmado:
         limite = self.reloj() + plazo_s
         desde = None
         while True:
-            if cancelar is not None and cancelar.is_set():
+            try:
+                comprobar_envio(limite - self.reloj(), cancelar)
+                cumple = condicion()
+                comprobar_envio(limite - self.reloj(), cancelar)
+            except TimeoutError as error:
                 self._detener()
-                raise Interrumpido(f"Interrumpido mientras esperaba {que}")
-            if condicion():
-                desde = self.reloj() if desde is None else desde
-                if self.reloj() - desde >= self.cfg.estable_s:
-                    return
-            else:
-                desde = None
-            if self.reloj() >= limite:
+                raise TimeoutError(f"Venció el plazo esperando {que}") from error
+            except Exception:
                 self._detener()
-                raise TimeoutError(f"Venció el plazo esperando {que}")
+                raise
+            desde = (self.reloj() if desde is None else desde) if cumple else None
+            if desde is not None and self.reloj() - desde >= self.cfg.estable_s:
+                return
             self.esperar(min(self.cfg.periodo_s, max(limite - self.reloj(), 0.)))
 
     def _detener(self):
@@ -114,7 +123,14 @@ class PuertoConfirmado:
         destino = self.coords_destino(punto)
         if not self.validar_recorrido((punto,)):
             raise ValueError("Punto fuera del espacio validado del brazo")
-        self.brazo.enviar_coords(destino, self.cfg.velocidad)
+        plazo = self.cfg.plazo_pinza_s * 10 if plazo_s is None else plazo_s
+        comprobar_envio(plazo, cancelar)
+        inicio = self.reloj()
+        try:
+            self.brazo.enviar_coords(destino, self.cfg.velocidad)
+        except Exception:
+            self._detener()
+            raise
 
         def en_posicion():
             if self.brazo.en_movimiento() is not False:
@@ -123,21 +139,26 @@ class PuertoConfirmado:
             return (c is not None and len(c) == 6 and finitos(*c)
                     and hypot(*(c[i] - destino[i] for i in range(3))) <= self.cfg.tolerancia_pos_mm
                     and all(abs(angulo(c[i] - destino[i])) <= self.cfg.tolerancia_ang_deg for i in (3, 4, 5)))
-        self._esperar(en_posicion, self.cfg.plazo_pinza_s * 10 if plazo_s is None else plazo_s, cancelar,
-                      "llegar al punto")
+        self._esperar(en_posicion, plazo - (self.reloj() - inicio), cancelar, "llegar al punto")
         return True
 
     def _pinza(self, orden, alcanzado, plazo_s, cancelar, que):
-        self.brazo.enviar_pinza(orden, self.cfg.velocidad)
+        plazo = self.cfg.plazo_pinza_s if plazo_s is None else min(plazo_s, self.cfg.plazo_pinza_s)
+        comprobar_envio(plazo, cancelar)
+        inicio = self.reloj()
+        try:
+            self.brazo.enviar_pinza(orden, self.cfg.velocidad)
+        except Exception:
+            self._detener()
+            raise
 
         def quieta():
             return self.brazo.pinza_en_movimiento() is False and self.brazo.leer_pinza() is not None
-        plazo = self.cfg.plazo_pinza_s if plazo_s is None else min(plazo_s, self.cfg.plazo_pinza_s)
-        self._esperar(quieta, plazo, cancelar, que)
+        self._esperar(quieta, plazo - (self.reloj() - inicio), cancelar, que)
         return alcanzado(self.brazo.leer_pinza())
 
     def abrir(self, *, plazo_s=None, cancelar=None):
-        abierta = self._pinza(self.cfg.pinza_abierta, lambda v: abs(v - self.cfg.pinza_abierta) <= self.cfg.tolerancia_pinza,
+        abierta = self._pinza(self.cfg.pinza_abierta, lambda v: v is not None and abs(v - self.cfg.pinza_abierta) <= self.cfg.tolerancia_pinza,
                               plazo_s, cancelar, "abrir la pinza")
         if not abierta:
             raise RuntimeError("La pinza no quedó abierta")

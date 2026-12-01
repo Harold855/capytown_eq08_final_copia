@@ -61,8 +61,8 @@ class PuertoCronometrado:
         with self.cronometro.medir(etiqueta):
             return funcion(*args, **aceptados(funcion, **opciones))
 
-    def validar_recorrido(self, puntos):
-        return self._llamar("validar_recorrido", "validar", puntos)
+    def validar_recorrido(self, puntos, **opciones):
+        return self._llamar("validar_recorrido", "validar", puntos, **opciones)
 
     def mover(self, punto, **opciones):
         return self._llamar("mover", "mover", punto, **opciones)

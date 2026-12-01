@@ -99,7 +99,10 @@ class EstrategiaDeCambio:
                 return resultado(False, error="Pieza, acople o inventario inválido")
             pasos = planificar(self.mesa, self.estacion, self.ranura, local)
             puntos = tuple(p.punto for p in pasos if p.punto is not None)
-            if self.brazo.validar_recorrido(puntos) is not True:
+            validar = self.brazo.validar_recorrido
+            opciones = aceptados(validar, plazo_s=self.limite - (self.reloj() - inicio),
+                                 cancelar=self._cancelar)
+            if validar(puntos, **opciones) is not True:
                 return resultado(False, error="Trayectoria fuera del espacio validado")
             def comprobar_plazo():
                 if self._cancelar.is_set():

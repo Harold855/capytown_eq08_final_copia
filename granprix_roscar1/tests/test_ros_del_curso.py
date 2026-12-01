@@ -1,0 +1,116 @@
+"""Ejercita el adaptador con los mensajes y publicadores de un nodo inyectado."""
+import sys
+from types import SimpleNamespace
+import unittest
+from unittest.mock import Mock, patch
+
+from app_equipo.geometria import PoseDock
+from banco.tanda import Reloj
+from roscar.carrera import FalloDeCarrera, SolicitudNoEnviada
+from roscar.ros_del_curso import RosDelCurso
+
+
+class Twist:
+    def __init__(self):
+        self.linear = SimpleNamespace(x=0., y=0.)
+        self.angular = SimpleNamespace(z=0.)
+
+
+class RosDelCursoTest(unittest.TestCase):
+    def setUp(self):
+        self.reloj = Reloj()
+        self.nodo = Mock()
+        self.puente = Mock()
+        modulos = {"cv_bridge": SimpleNamespace(CvBridge=Mock()),
+                   "geometry_msgs.msg": SimpleNamespace(Twist=Twist),
+                   "nav_msgs.msg": SimpleNamespace(Odometry=object()),
+                   "rclpy.qos": SimpleNamespace(qos_profile_sensor_data=object()),
+                   "sensor_msgs.msg": SimpleNamespace(Image=object())}
+        conexion = dict(odom="/odom", imagen="/camara", entrada_mux="/mux/equipo",
+                        plazo_io_s=.75, plazo_intercambio_s=9., plazo_enlace_s=1.5,
+                        lineal_quieto_m_s=.01, angular_quieto_rad_s=.03)
+        vision = {"estaciones": {f"E{n}": {} for n in range(1, 5)}}
+        try:
+            with patch.dict(sys.modules, modulos), patch("roscar.vision.CamaraDock"):
+                self.io = RosDelCurso(self.nodo, 8, conexion, vision, lambda *_: self.puente, self.reloj)
+        except ModuleNotFoundError as error:
+            if error.name not in ("cv2", "numpy"):
+                raise
+            self.skipTest("Instalar las dependencias de visión")
+        self.io.actualizar_enlace(True)
+        self.io.actualizar_carrera("tanda", True, True, True)
+        self.io.actualizar_estacion("tanda", 2, "ESPERANDO")
+
+    def respuesta(self, identidad, historial_ordenado=True):
+        self.io.actualizar_resultado("tanda", 2, 8, False, None, identidad,
+                                     historial_ordenado=historial_ordenado)
+
+    def test_adaptador_captura_cambio_breve_y_descarta_duplicados(self):
+        def publicar(*_):
+            self.reloj.paso(.1)
+            self.io.actualizar_estacion("tanda", 2, "CAMBIANDO")
+            self.io.actualizar_estacion("tanda", 2, "ESPERANDO")
+            self.respuesta("id-1")
+        self.puente.publicar_solicitud.side_effect = publicar
+        primera = self.io.cambio_en_turno(2, PoseDock(0, 0, 0), "A")
+        self.assertFalse(primera.rechazo_previo_verificado)
+
+        def publicar_otra(*_):
+            self.reloj.paso(.1)
+            self.respuesta("id-1")
+            self.reloj.paso(.1)
+            self.respuesta("id-2")
+        self.puente.publicar_solicitud.side_effect = publicar_otra
+        segunda = self.io.cambio_en_turno(2, PoseDock(0, 0, 0), "A")
+        self.assertTrue(segunda.rechazo_previo_verificado)
+        self.assertAlmostEqual(segunda.instante, .3)
+
+    def mensaje(self, segundos, nanos=0):
+        return SimpleNamespace(header=SimpleNamespace(stamp=SimpleNamespace(sec=segundos, nanosec=nanos)))
+
+    def test_sello_cero_usa_la_hora_de_llegada(self):
+        self.reloj.paso(1.)
+        self.assertEqual(self.io._captura_local(self.mensaje(0), "imagen"), self.reloj())
+        self.assertEqual(self.io.descartes, {})
+
+    def test_sello_de_otro_reloj_se_descarta_y_se_cuenta(self):
+        self.nodo.get_clock.return_value.now.return_value.nanoseconds = 10 * 10**9
+        self.assertIsNone(self.io._captura_local(self.mensaje(3), "imagen"))
+        self.assertEqual(self.io.descartes, {"imagen": 1})
+        self.assertEqual(self.io._captura_local(self.mensaje(9, 9 * 10**8), "imagen"), self.reloj() - .1)
+
+    def test_modo_llegada_ignora_el_sello(self):
+        self.io._sellos_de = "llegada"
+        self.nodo.get_clock.return_value.now.return_value.nanoseconds = 10 * 10**9
+        self.assertEqual(self.io._captura_local(self.mensaje(3), "imagen"), self.reloj())
+
+    def test_fallo_de_vision_informa_los_descartes(self):
+        self.io.descartes = {"imagen": 4}
+        self.io._observador = Mock()
+        self.io._observador.observacion.side_effect = RuntimeError("sin cuadros")
+        with self.assertRaisesRegex(RuntimeError, r"descartados por sello: .+'imagen': 4"):
+            self.io.observacion(2, 0.)
+
+    def test_revocacion_inhibe_mando_y_permite_paro(self):
+        self.io.twist("/mux/equipo", .1, 0.)
+        self.io.actualizar_enlace(False)
+        with self.assertRaises(FalloDeCarrera):
+            self.io.twist("/mux/equipo", .1, 0.)
+        self.io.twist("/mux/equipo", 0., 0.)
+        self.io.actualizar_enlace(True)
+        self.assertFalse(self.io.estado().habilitado())
+        self.assertIsNone(self.io.estado_estacion(2))
+        with self.assertRaises(SolicitudNoEnviada):
+            self.io.cambio_en_turno(2, PoseDock(0, 0, 0), "A", sin_estado=True)
+        self.puente.publicar_solicitud.assert_not_called()
+
+    def test_reposo_usa_la_primera_de_dos_muestras_consecutivas(self):
+        self.reloj.paso(.3)
+        self.io._pose.extend([(.05, True), (.12, True), (.15, False), (.20, True), (.25, True)])
+        self.assertEqual(self.io.primer_movimiento_desde(.1), .15)
+        self.assertEqual(self.io.confirmado_quieto(.1), .20)
+
+    def test_tanda_nueva_no_autoriza_una_mision_anterior(self):
+        self.io.esperar_inicio(.5)
+        self.io.actualizar_carrera("otra", True, True, True)
+        self.assertFalse(self.io.estado().habilitado())

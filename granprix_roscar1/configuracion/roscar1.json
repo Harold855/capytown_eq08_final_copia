@@ -1,0 +1,36 @@
+{
+  "equipo": null,
+  "topico_equipo": null,
+  "sintonizacion": {
+    "velocidad_m_s": null,
+    "giro_rad_s": null,
+    "periodo_s": 0.05,
+    "ceros_parada": 3
+  },
+  "escalas": {
+    "cd": null,
+    "ca": null,
+    "alpha": null,
+    "paso_max": null
+  },
+  "acople": {
+    "ganancia": null,
+    "edad_tag_s": null,
+    "captura_m": null,
+    "captura_deg": null,
+    "giro_acople_max_deg": null,
+    "objetivo_m": 0.035,
+    "objetivo_deg": 5.0,
+    "max_correcciones": 3,
+    "espera_estacion_s": 3.0,
+    "espera_sin_estado_s": 0.25,
+    "permitir_sin_estado": false,
+    "reserva_s": {}
+  },
+  "docks_mapa": {
+    "1": null,
+    "2": null,
+    "3": null,
+    "4": null
+  }
+}

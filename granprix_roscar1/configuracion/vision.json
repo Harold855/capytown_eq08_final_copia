@@ -1,0 +1,34 @@
+{
+  "lado_m": null,
+  "K": null,
+  "dist": null,
+  "base_desde_camara": null,
+  "max_error_px": null,
+  "max_altura_m": 0.04,
+  "max_inclinacion_deg": 10.0,
+  "tamano_px": null,
+  "rafaga": {
+    "cuadros_min": 3,
+    "ventana_s": 0.25,
+    "dispersion_m": 0.012,
+    "dispersion_deg": 2.5
+  },
+  "estaciones": {
+    "E1": {
+      "id_tag": null,
+      "dock_desde_tag": null
+    },
+    "E2": {
+      "id_tag": null,
+      "dock_desde_tag": null
+    },
+    "E3": {
+      "id_tag": null,
+      "dock_desde_tag": null
+    },
+    "E4": {
+      "id_tag": null,
+      "dock_desde_tag": null
+    }
+  }
+}

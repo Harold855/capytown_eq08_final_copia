@@ -1,0 +1,2 @@
+-r requirements-vision.txt
+pydantic>=2.6,<3

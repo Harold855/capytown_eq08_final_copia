@@ -1,0 +1,64 @@
+{
+  "E1": {
+    "dock_en_base": null,
+    "cuna_en_carro": null,
+    "reposo": null,
+    "z_transito": null,
+    "entregas": [
+      null,
+      null,
+      null,
+      null
+    ],
+    "recepciones": []
+  },
+  "E2": {
+    "dock_en_base": null,
+    "cuna_en_carro": null,
+    "reposo": null,
+    "z_transito": null,
+    "entregas": [
+      null,
+      null,
+      null,
+      null
+    ],
+    "recepciones": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "E3": {
+    "dock_en_base": null,
+    "cuna_en_carro": null,
+    "reposo": null,
+    "z_transito": null,
+    "entregas": [
+      null,
+      null,
+      null,
+      null
+    ],
+    "recepciones": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "E4": {
+    "dock_en_base": null,
+    "cuna_en_carro": null,
+    "reposo": null,
+    "z_transito": null,
+    "entregas": [],
+    "recepciones": [
+      null,
+      null,
+      null,
+      null
+    ]
+  }
+}

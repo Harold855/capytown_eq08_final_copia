@@ -1,0 +1,12 @@
+{
+  "odom": "/odom",
+  "sellos": "origen",
+  "imagen": null,
+  "entrada_mux": null,
+  "plazo_io_s": 0.75,
+  "plazo_intercambio_s": 9.0,
+  "plazo_enlace_s": 1.5,
+  "plazo_inicio_s": 30.0,
+  "lineal_quieto_m_s": 0.01,
+  "angular_quieto_rad_s": 0.03
+}

@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GranPrix Delivery · Registro de tanda</title>
+<style>
+  :root { color-scheme: light; font-family: Inter, system-ui, sans-serif; color: #182737; background:#f4f7fa }
+  body { max-width: 68rem; margin: 3rem auto; padding: 0 1.25rem }
+  h1 { letter-spacing: -.04em; margin-bottom: .5rem }
+  p { color: #455b6e; margin: .6rem 0 1.2rem }
+  a { color: #095ba4 }
+  .tabla { overflow:auto; border:1px solid #ccd8e2; border-radius: .65rem; background: white }
+  table { border-collapse:collapse; width:100%; font-variant-numeric:tabular-nums }
+  th,td { text-align:left; padding:.8rem; border-bottom:1px solid #e4ebf1 }
+  th { background:#eaf1f7 }
+  tr:last-child td { border-bottom:none }
+  .aviso { color:#962f27 }
+  .vueltas { margin-bottom: 1.2rem }
+</style>
+<main>
+  <h1>GranPrix Delivery</h1>
+  <p id="estado" role="status">Esperando eventos de la tanda</p>
+  <p><a href="pits.csv">Pits en CSV</a> · <a href="eventos.jsonl">Registro de eventos</a></p>
+  <div class="tabla vueltas">
+    <table>
+      <thead><tr><th>Vuelta</th><th>Tiempo de vuelta</th><th>Acumulado</th></tr></thead>
+      <tbody id="vueltas"></tbody>
+    </table>
+  </div>
+  <div class="tabla">
+    <table>
+      <thead><tr><th>Vuelta</th><th>Estación</th><th>Freno a salida</th><th>Margen de 10 s</th>
+        <th>Visión</th><th>Espera</th><th>Intercambio</th><th>Estado</th></tr></thead>
+      <tbody id="pits"></tbody>
+    </table>
+  </div>
+</main>
+<script>
+const estado = document.querySelector('#estado');
+const tabla = document.querySelector('#pits');
+const filaVueltas = document.querySelector('#vueltas');
+const segundos = n => n == null ? '—' : n.toFixed(2) + ' s';
+async function actualizar() {
+  try {
+    const r = await fetch('eventos.jsonl', {cache:'no-store'});
+    if (!r.ok) throw new Error(r.status);
+    const eventos = (await r.text()).split('\n').slice(0, -1).filter(Boolean).map(JSON.parse);
+    const ultimo = eventos.at(-1);
+    if (!ultimo) return;
+    const vueltas = eventos.filter(e => e.evento === 'retorno_confirmado').length;
+    const fase = [...eventos].reverse().find(e => e.fase)?.fase ?? 'ESPERA';
+    estado.textContent = [ultimo.origen === 'banco' ? 'Banco simulado (tiempos virtuales, no son evidencia)' : 'Laboratorio',
+                          fase, vueltas + ' vueltas cerradas', ultimo.error].filter(Boolean).join(' · ');
+    const inicio = eventos.find(e => e.evento === 'freno_confirmado')?.instante;
+    let previo = inicio;
+    filaVueltas.replaceChildren(...eventos.filter(e => e.evento === 'retorno_confirmado').map(e => {
+      const tr = document.createElement('tr');
+      const valores = [e.vuelta, segundos(e.instante - previo), segundos(e.instante - inicio)];
+      previo = e.instante;
+      for (const v of valores) tr.insertCell().textContent = v;
+      return tr;
+    }));
+    tabla.replaceChildren(...eventos.filter(e => e.pit).map(({pit}) => {
+      const tr = document.createElement('tr');
+      if (!pit.completo || !pit.en_10s) tr.className = 'aviso';
+      const valores = [pit.vuelta, 'E'+pit.estacion, segundos(pit.duracion_s),
+        pit.duracion_s == null ? '—' : segundos(10 - pit.duracion_s),
+        segundos(pit.mediciones_s), segundos(pit.espera_estacion_s),
+        segundos(pit.fases_s.intercambiar), pit.error ?? pit.etapa];
+      for (const v of valores) tr.insertCell().textContent = v;
+      return tr;
+    }));
+  } catch (error) {
+    estado.textContent = 'Abra el tablero a través del servidor HTTP local del registro.';
+  } finally {
+    setTimeout(actualizar, 1500);
+  }
+}
+actualizar();
+</script>

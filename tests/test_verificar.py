@@ -94,6 +94,15 @@ class VerificarTest(unittest.TestCase):
             _, errores = verificar.revisar(carpeta)["ros.json"]
         self.assertTrue(any("difiere" in e for e in errores))
 
+    def test_reset_y_marcos_de_ros_json(self):
+        def ros(d):
+            d.update(reset="otro", marcos={"mapa": "map", "odom": "map", "base": "base_link"})
+        with con_carpeta({"ros.json": ros}) as carpeta:
+            _, errores = verificar.revisar(carpeta)["ros.json"]
+        texto = " ".join(errores)
+        self.assertIn("reset debe ser", texto)
+        self.assertIn("tres nombres distintos", texto)
+
     def test_tags_repetidos_se_rechazan(self):
         def vision(d):
             d["estaciones"]["E1"]["id_tag"] = d["estaciones"]["E2"]["id_tag"] = 3

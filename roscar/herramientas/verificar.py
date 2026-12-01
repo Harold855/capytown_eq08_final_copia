@@ -84,6 +84,12 @@ def invalidos_ros(d, roscar):
             errores.append(f"{clave} debe ser positivo")
     if d.get("sellos", "origen") not in ("origen", "llegada"):
         errores.append("sellos debe ser origen o llegada")
+    if d.get("reset", "tf") not in ("tf", "puente"):
+        errores.append("reset debe ser tf (publicamos map → odom) o puente")
+    marcos = d.get("marcos", {})
+    if (set(marcos) != {"mapa", "odom", "base"} or not all(isinstance(v, str) and v for v in marcos.values())
+            or len(set(marcos.values())) != 3):
+        errores.append("marcos necesita tres nombres distintos: mapa, odom y base")
     return errores
 
 

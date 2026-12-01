@@ -8,5 +8,12 @@
   "plazo_enlace_s": 1.5,
   "plazo_inicio_s": 30.0,
   "lineal_quieto_m_s": 0.01,
-  "angular_quieto_rad_s": 0.03
+  "angular_quieto_rad_s": 0.03,
+  "reset": "tf",
+  "verificar_tf": true,
+  "marcos": {
+    "mapa": "map",
+    "odom": "odom",
+    "base": "base_link"
+  }
 }

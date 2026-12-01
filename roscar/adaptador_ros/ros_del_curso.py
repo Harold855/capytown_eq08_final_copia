@@ -5,6 +5,7 @@ from threading import Condition, Event, Thread
 from time import monotonic
 
 from app_equipo.geometria import finitos
+from ..nucleo.navegacion import Marco
 from ..nucleo.plantilla import Estado
 from ..nucleo.seguimiento import Seguimiento
 from ..nucleo.tipos import FalloDeCarrera, SolicitudNoEnviada
@@ -61,6 +62,10 @@ class RosDelCurso:
         nodo.create_subscription(Odometry, conexion["odom"], self._odometria, qos_profile_sensor_data)
         nodo.create_subscription(Image, conexion["imagen"], self._imagen, qos_profile_sensor_data)
         self._puente = conectar_puente(nodo, self)
+        self._reset_tf = None
+        if conexion.get("reset", "tf") == "tf":
+            from .tf_mapa_odom import PublicadorMapaOdom
+            self._reset_tf = PublicadorMapaOdom(nodo, conexion["marcos"], verificar=conexion.get("verificar_tf", True))
 
     def _captura_local(self, msg, fuente):
         sello = msg.header.stamp
@@ -268,7 +273,16 @@ class RosDelCurso:
             with self._datos:
                 self._pendiente = self._respuesta = None
 
+    def _odom_en_reposo(self):
+        """Última odometría con el robot quieto (dos muestras seguidas), tal como la usa el reset."""
+        def leer():
+            if self._odom is not None and len(self._pose) >= 2 and all(q for _, q in list(self._pose)[-2:]):
+                return Marco(*self._odom[1:4])
+        return self._esperar(leer, self._plazo, "odometría en reposo")
+
     def aplicar_reset(self, pose):
+        if self._reset_tf is not None:
+            return self._reset_tf.aplicar(pose, self._odom_en_reposo(), self._plazo)
         futuro = self._puente.reset(pose)
         if futuro is None:
             return None

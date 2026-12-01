@@ -30,7 +30,7 @@ class RosDelCursoTest(unittest.TestCase):
                    "nav_msgs.msg": SimpleNamespace(Odometry=object()),
                    "rclpy.qos": SimpleNamespace(qos_profile_sensor_data=object()),
                    "sensor_msgs.msg": SimpleNamespace(Image=object())}
-        conexion = dict(odom="/odom", imagen="/camara", entrada_mux="/mux/equipo",
+        conexion = dict(odom="/odom", imagen="/camara", entrada_mux="/mux/equipo", reset="puente",
                         plazo_io_s=.75, plazo_intercambio_s=9., plazo_enlace_s=1.5,
                         lineal_quieto_m_s=.01, angular_quieto_rad_s=.03)
         vision = {"estaciones": {f"E{n}": {} for n in range(1, 5)}}
@@ -121,6 +121,21 @@ class RosDelCursoTest(unittest.TestCase):
         self.puente.publicar_carrito.reset_mock()
         self.io.publicar_carrito("evento", {"v": 1})
         self.puente.publicar_carrito.assert_called_once_with("evento", {"v": 1})
+
+    def test_reset_tf_usa_la_odometria_en_reposo(self):
+        from roscar.nucleo.navegacion import Marco
+        self.io._reset_tf = Mock()
+        self.io._reset_tf.aplicar.return_value = True
+        self.reloj.paso(.5)
+        self.io._pose.extend([(.3, False), (.4, True), (.45, True)])
+        self.io._odom = (.45, 1., 2., 30., 0., 0.)
+        self.assertTrue(self.io.aplicar_reset(Marco(2, 1, 40)))
+        pose_mapa, odom, _ = self.io._reset_tf.aplicar.call_args.args
+        self.assertEqual((pose_mapa, odom), (Marco(2, 1, 40), Marco(1., 2., 30.)))
+        self.io._pose.append((.5, False))  # se mueve: no se aplica el reset sobre una odometría en marcha
+        self.io._datos.wait = lambda t: self.reloj.paso(t)  # el reloj virtual avanza en cada espera
+        with self.assertRaises(TimeoutError):
+            self.io.aplicar_reset(Marco(2, 1, 40))
 
     def test_revocacion_inhibe_mando_y_permite_paro(self):
         self.io.twist("/mux/equipo", .1, 0.)

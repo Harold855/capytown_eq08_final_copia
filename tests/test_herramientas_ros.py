@@ -32,6 +32,12 @@ class PreflightTest(unittest.TestCase):
         self.assertIsNone(preflight.frecuencia([1.]))
         self.assertIsNone(preflight.frecuencia([1., 1.]))
 
+    def test_marcos_de_la_odometria(self):
+        marcos = {"mapa": "map", "odom": "odom", "base": "base_link"}
+        self.assertEqual(preflight.marcos_odometria("odom", "base_link", marcos), [])
+        self.assertEqual(preflight.marcos_odometria("/odom", "/base_link", marcos), [])
+        self.assertEqual(len(preflight.marcos_odometria("map", "base_footprint", marcos)), 2)
+
     def test_veredicto_avisa_de_sellos_y_frecuencia(self):
         self.assertTrue(preflight.veredicto("odom", 20., .01, 15, .75).startswith("ok"))
         self.assertTrue(preflight.veredicto("odom", None, None, 15, .75).startswith("FALLA"))
@@ -58,7 +64,8 @@ class ArranqueTest(unittest.TestCase):
     """Ejecuta main() de las herramientas contra un ROS sustituto para atrapar errores de cableado."""
     def conexion(self, d, mux="/mux/equipo"):
         ruta = Path(d) / "ros.json"
-        ruta.write_text(json.dumps({"odom": "/odom", "imagen": "/camara", "entrada_mux": mux, "plazo_io_s": .75}))
+        ruta.write_text(json.dumps({"odom": "/odom", "imagen": "/camara", "entrada_mux": mux, "plazo_io_s": .75,
+                                    "marcos": {"mapa": "map", "odom": "odom", "base": "base_link"}}))
         return ruta
 
     def test_preflight_con_odometria_y_sin_imagen(self):

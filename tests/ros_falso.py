@@ -38,7 +38,8 @@ class Robot:
         self.avanzar()
         q = Msg(x=0., y=0., z=sin(radians(self.yaw) / 2), w=cos(radians(self.yaw) / 2))
         ahora = monotonic()
-        return Msg(header=Msg(stamp=Msg(sec=int(ahora), nanosec=int((ahora % 1) * 1e9))),
+        return Msg(header=Msg(stamp=Msg(sec=int(ahora), nanosec=int((ahora % 1) * 1e9)), frame_id="odom"),
+                   child_frame_id="base_link",
                    pose=Msg(pose=Msg(position=Msg(x=self.x, y=self.y), orientation=q)),
                    twist=Msg(twist=Msg(linear=Msg(x=self.v, y=0.), angular=Msg(z=self.w))))
 

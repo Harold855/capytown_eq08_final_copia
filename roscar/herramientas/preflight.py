@@ -35,6 +35,16 @@ def completar_vision(ruta, datos, forzar=False):
     return cambiados
 
 
+def marcos_odometria(frame_id, hijo, marcos):
+    """La odometría debe expresarse en el marco odom y hablar de la base configurada."""
+    notas = []
+    if frame_id.lstrip("/") != marcos["odom"]:
+        notas.append(f"header.frame_id es '{frame_id}', se esperaba '{marcos['odom']}'")
+    if hijo.lstrip("/") != marcos["base"]:
+        notas.append(f"child_frame_id es '{hijo}', se esperaba '{marcos['base']}'")
+    return notas
+
+
 def veredicto(nombre, hz, edad, minimo_hz, plazo_s):
     if hz is None:
         return f"FALLA  {nombre}: no llegan mensajes"
@@ -65,13 +75,15 @@ def main(argv=None):
     rclpy.init(args=[])
     nodo = rclpy.create_node("preflight_roscar1")
     registros = {"odom": ([], []), "imagen": ([], [])}
-    info = []
+    info, marcos_vistos = [], []
 
     def escuchar(clave):
         def cb(m):
             llegada = monotonic()
             s = m.header.stamp
             registros[clave][0].append(llegada)
+            if clave == "odom" and not marcos_vistos:
+                marcos_vistos.append((m.header.frame_id, m.child_frame_id))
             if s.sec or s.nanosec:
                 registros[clave][1].append(nodo.get_clock().now().nanoseconds / 1e9 - (s.sec + s.nanosec / 1e9))
         return cb
@@ -95,6 +107,10 @@ def main(argv=None):
         linea = veredicto(f"{clave} {c[clave]}", frecuencia(llegadas), desfase(edades), minimo, c["plazo_io_s"])
         fallos += linea.startswith("FALLA")
         print(linea)
+    if marcos_vistos:
+        for nota in marcos_odometria(*marcos_vistos[0], c["marcos"]):
+            print("ATENCIÓN odom:", nota)
+            fallos += 1
     mux = c["entrada_mux"]
     if not mux:
         print("FALTA   entrada_mux: completar ros.json")

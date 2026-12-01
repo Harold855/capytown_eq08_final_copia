@@ -1,6 +1,6 @@
 import unittest
 
-from roscar.seguimiento import Seguimiento
+from roscar.nucleo.seguimiento import Seguimiento
 
 
 class SeguimientoTest(unittest.TestCase):

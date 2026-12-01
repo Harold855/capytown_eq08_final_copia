@@ -8,8 +8,9 @@ from pathlib import Path
 
 from app_equipo.estrategia import EstrategiaDeCambio
 from app_equipo.geometria import Mesa, PoseDock, Punto, angulo, rotar
-from roscar.carrera import Carrera, Lectura, Respuesta
-from roscar.navegacion import Escalas, Marco
+from roscar.nucleo.carrera import Carrera
+from roscar.nucleo.navegacion import Escalas, Marco
+from roscar.nucleo.tipos import Lectura, Respuesta
 from roscar.registro import RegistroTanda
 
 

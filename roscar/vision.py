@@ -6,7 +6,7 @@ from statistics import median
 import cv2
 import numpy as np
 from app_equipo.geometria import PoseDock, angulo, finitos
-from .carrera import Lectura
+from .nucleo.tipos import Lectura
 
 
 class PoseNoMedible(ValueError):

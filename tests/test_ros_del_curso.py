@@ -6,8 +6,8 @@ from unittest.mock import Mock, patch
 
 from app_equipo.geometria import PoseDock
 from banco.tanda import Reloj
-from roscar.carrera import FalloDeCarrera, SolicitudNoEnviada
-from roscar.ros_del_curso import RosDelCurso
+from roscar.nucleo.tipos import FalloDeCarrera, SolicitudNoEnviada
+from roscar.adaptador_ros.ros_del_curso import RosDelCurso
 
 
 class Twist:

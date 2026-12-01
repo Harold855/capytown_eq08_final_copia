@@ -1,9 +1,9 @@
 import unittest
 from banco.calibrar import estimar
 from banco.tanda import Reloj
-from roscar.movimiento import Ejecutor, Sintonizacion
-from roscar.navegacion import Escalas, Marco, Tramo
-from roscar.plantilla import Estado, Plantilla
+from roscar.nucleo.movimiento import Ejecutor, Sintonizacion
+from roscar.nucleo.navegacion import Escalas, Marco, Tramo
+from roscar.nucleo.plantilla import Estado, Plantilla
 
 
 class MovimientoTest(unittest.TestCase):
@@ -78,7 +78,7 @@ class MovimientoTest(unittest.TestCase):
     def test_plantilla_vuelve_a_comprobar_estacion_al_enviar(self):
         from unittest.mock import Mock
         from app_equipo.geometria import PoseDock
-        from roscar.carrera import FalloDeCarrera
+        from roscar.nucleo.tipos import FalloDeCarrera
         io = Mock()
         io.estado.return_value = Estado(True, True, True, True)
         io.estado_estacion.return_value = "CAMBIANDO"

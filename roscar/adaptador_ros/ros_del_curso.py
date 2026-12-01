@@ -4,9 +4,9 @@ from threading import Condition
 from time import monotonic
 
 from app_equipo.geometria import finitos
-from .carrera import FalloDeCarrera, SolicitudNoEnviada
-from .plantilla import Estado
-from .seguimiento import Seguimiento
+from ..nucleo.plantilla import Estado
+from ..nucleo.seguimiento import Seguimiento
+from ..nucleo.tipos import FalloDeCarrera, SolicitudNoEnviada
 
 
 class RosDelCurso:
@@ -17,7 +17,7 @@ class RosDelCurso:
         from nav_msgs.msg import Odometry
         from rclpy.qos import qos_profile_sensor_data
         from sensor_msgs.msg import Image
-        from .vision import CamaraDock, ObservadorAprilTag
+        from ..vision import CamaraDock, ObservadorAprilTag
 
         self.nodo, self.equipo, self.reloj = nodo, equipo, reloj
         self._cv, self._Twist = CvBridge(), Twist

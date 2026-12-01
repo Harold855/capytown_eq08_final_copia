@@ -4,8 +4,8 @@ from unittest.mock import patch
 
 from app_equipo.geometria import PoseDock
 from banco.tanda import Circuito
-from roscar.carrera import FalloDeCarrera, Lectura
-from roscar.navegacion import Marco
+from roscar.nucleo.tipos import FalloDeCarrera, Lectura
+from roscar.nucleo.navegacion import Marco
 
 
 class CarreraTest(unittest.TestCase):
@@ -161,7 +161,7 @@ class CarreraTest(unittest.TestCase):
                 self.assertTrue(b.frenado)
 
     def test_rechazo_previo_confirmado_se_reintenta_dos_veces(self):
-        from roscar.carrera import Respuesta
+        from roscar.nucleo.tipos import Respuesta
         original = self.b.intercambiar
         intentos = []
         def respuesta(estacion, pose, pieza):
@@ -177,7 +177,7 @@ class CarreraTest(unittest.TestCase):
         self.assertEqual(self.b.estaciones[1].ranura, 1)
 
     def test_se_agotan_dos_reenvios_sin_consumir_inventario(self):
-        from roscar.carrera import Respuesta
+        from roscar.nucleo.tipos import Respuesta
         def rechazo(estacion, *_):
             return Respuesta(estacion, self.b.equipo_prueba, self.b.reloj.paso(.1),
                              False, None, True)
@@ -201,7 +201,7 @@ class CarreraTest(unittest.TestCase):
         self.assertGreaterEqual(self.c.pits[0]["espera_estacion_s"], .25)
         self.assertIsNone(self.c.pits[0]["estado_al_pedir"])
 
-        from roscar.carrera import Respuesta
+        from roscar.nucleo.tipos import Respuesta
         b = Circuito()
         with (patch.object(b, "estado_estacion", return_value=None),
               patch.object(b, "intercambiar", side_effect=lambda n, *_: Respuesta(
@@ -218,7 +218,7 @@ class CarreraTest(unittest.TestCase):
         self.assertEqual(self.b.solicitudes, [])
 
     def test_solicitud_inhibida_localmente_reintenta_sin_contarla(self):
-        from roscar.carrera import SolicitudNoEnviada
+        from roscar.nucleo.tipos import SolicitudNoEnviada
         original = self.b.intercambiar
         def enviar(*args):
             if enviar_mock.call_count == 1:

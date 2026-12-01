@@ -1,7 +1,7 @@
 """Historial local de un intercambio. El llamador serializa los callbacks."""
 from dataclasses import dataclass
 
-from .carrera import Respuesta
+from .tipos import Respuesta
 
 
 @dataclass

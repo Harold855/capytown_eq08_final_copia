@@ -4,7 +4,8 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from app_equipo.geometria import finitos
-from .carrera import Carrera, Lectura, Respuesta, SolicitudNoEnviada
+from .carrera import Carrera
+from .tipos import Lectura, Respuesta, SolicitudNoEnviada
 from .movimiento import Ejecutor, Sintonizacion
 from .navegacion import Escalas, Marco
 

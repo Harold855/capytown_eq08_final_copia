@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 
 from banco.tanda import Circuito
-from roscar.carrera import FalloDeCarrera
+from roscar.nucleo.tipos import FalloDeCarrera
 from roscar.registro import RegistroTanda
 
 

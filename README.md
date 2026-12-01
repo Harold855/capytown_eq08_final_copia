@@ -54,12 +54,12 @@ Para probar en PC las poses que enseñe el equipo, añadir `--mesas configuracio
 
 ## Enlace con el ROS del laboratorio
 
-`RosDelCurso` publica `geometry_msgs/Twist` en la entrada verificada del mux, recibe `nav_msgs/Odometry` y `sensor_msgs/Image`, y ejecuta la visión de ráfaga. `roscar.laboratorio` mantiene los callbacks ROS en un ejecutor separado. Se necesita ROS 2 con `rclpy`, `cv_bridge` y los tipos instalados del puente del docente. Completar `configuracion/ros.json` con el tópico de imagen y la entrada efectiva del mux. `sellos` es `origen` (sello del mensaje, descartado fuera de `plazo_io_s`) o `llegada` (hora local de recepción) si los relojes difieren; un sello en cero usa la hora de llegada. Si la visión falla, el error informa cuántos mensajes se descartaron por sello.
+`RosDelCurso` publica `geometry_msgs/Twist` en la entrada verificada del mux, recibe `nav_msgs/Odometry` y `sensor_msgs/Image`, y ejecuta la visión de ráfaga. `roscar.adaptador_ros.laboratorio` mantiene los callbacks ROS en un ejecutor separado. Se necesita ROS 2 con `rclpy`, `cv_bridge` y los tipos instalados del puente del docente. Completar `configuracion/ros.json` con el tópico de imagen y la entrada efectiva del mux. `sellos` es `origen` (sello del mensaje, descartado fuera de `plazo_io_s`) o `llegada` (hora local de recepción) si los relojes difieren; un sello en cero usa la hora de llegada. Si la visión falla, el error informa cuántos mensajes se descartaron por sello.
 
 El módulo de enlace, que debe corresponder al puente del laboratorio, exporta `conectar(nodo, receptor)`. Sus callbacks llaman a `actualizar_carrera`, `actualizar_enlace`, `actualizar_estacion` y `actualizar_resultado` de `RosDelCurso`. El objeto devuelto implementa `publicar_solicitud(estacion, equipo, pose, trae)` y `reset(pose)`. El reset devuelve un futuro cuyo resultado sea el booleano confirmado, o `None` si el servicio no está disponible. Solo debe activarse `historial_ordenado=True` cuando el puente acredite la asociación del resultado y el orden y la continuidad de los estados desde el envío hasta la respuesta. Una lectura aislada de `ESPERANDO` no acredita ese historial.
 
 ```sh
-python -m roscar.laboratorio --puente modulo_del_laboratorio --registro resultados/pit_prueba
+python -m roscar.adaptador_ros.laboratorio --puente modulo_del_laboratorio --registro resultados/pit_prueba
 ```
 
 El lanzador espera fase activa, bandera verde, turno y enlace antes de ejecutar. La revisión pública del docente describe el puente local pero carece de sus mensajes y servicios instalados. El módulo de enlace y la prueba con robot y puente reales quedan pendientes de esa versión. [Arquitectura docente del carrito](https://github.com/codeplai/GranPrix/blob/main/docs/arquitectura/03-microros-pi5-carrito.md).

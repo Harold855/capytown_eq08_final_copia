@@ -5,8 +5,8 @@ import json
 from pathlib import Path
 from threading import Thread
 
-from .plantilla import preparar
-from .registro import RegistroTanda
+from ..nucleo.plantilla import preparar
+from ..registro import RegistroTanda
 from .ros_del_curso import RosDelCurso
 
 

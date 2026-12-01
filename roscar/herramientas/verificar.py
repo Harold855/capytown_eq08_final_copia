@@ -9,7 +9,7 @@ from roscar.nucleo.movimiento import Limites, Sintonizacion
 from roscar.nucleo.navegacion import Escalas, Marco
 
 ARCHIVOS = {"roscar": "roscar1.json", "ros": "ros.json", "vision": "vision.json", "mesas": "mesas.json",
-            "evidencia": "evidencia.json", "jetcobot": "jetcobot.json"}
+            "evidencia": "evidencia.json", "jetcobot": "jetcobot.json", "moveit": "moveit.json"}
 
 
 OPCIONALES = ("presupuesto.", "limites_articulares_deg", "puerto_serie", "baudios")  # topes sin medir no se vigilan; el resto lo da el diagnóstico o la línea de comandos
@@ -136,6 +136,17 @@ def invalidos_jetcobot(d):
     return []
 
 
+def invalidos_moveit(d):
+    if not all(isinstance(d[k], str) and d[k] for k in ("grupo", "base", "tcp", "envolvente_adjunta")) or not d["articulaciones"]:
+        return []   # todavía por completar: se informa como pendiente
+    try:
+        from jetcobot.moveit import validar_datos
+        validar_datos(d)
+    except (ValueError, KeyError, TypeError) as error:
+        return [f"moveit: {error}"]
+    return []
+
+
 def invalidos_mesas(d):
     errores = []
     for nombre, datos in d.items():
@@ -152,8 +163,11 @@ def revisar(carpeta):
                       "vision": invalidos_vision(datos["vision"]),
                       "mesas": invalidos_mesas(datos["mesas"]),
                       "evidencia": invalidos_evidencia(datos["evidencia"]),
-                      "jetcobot": invalidos_jetcobot(datos["jetcobot"])}
-    return {ARCHIVOS[k]: (list(pendientes(datos[k])), comprobaciones[k]) for k in ARCHIVOS}
+                      "jetcobot": invalidos_jetcobot(datos["jetcobot"]),
+                      "moveit": invalidos_moveit(datos["moveit"])}
+    sin_lista = {"moveit": ("articulaciones", "objetos_requeridos")}   # listas vacías: también faltan por completar
+    return {ARCHIVOS[k]: (list(pendientes(datos[k])) + [c for c in sin_lista.get(k, ()) if not datos[k][c]], comprobaciones[k])
+            for k in ARCHIVOS}
 
 
 def bloqueos(roscar, ros, vision):

@@ -123,3 +123,89 @@ class PlanificadorTest(unittest.TestCase):
         puerto.ejecutar_trayectoria.side_effect = ejecutar
         self.assertTrue(control.mover(PUNTO))
         self.assertEqual(puerto.ejecutar_trayectoria.call_count, 1)
+
+    def test_rechaza_antes_de_mover_si_las_trayectorias_no_caben_en_el_plazo(self):
+        self.m.geometria_escena = lambda e: deepcopy(e.world)
+        puerto = Mock()
+        puerto.estado_articular.side_effect = lambda **_: dict(zip(NOMBRES, self.escena.robot_state.joint_state.position))
+        caja = Mock()
+        caja.validar_recorrido.return_value = True
+        control = PuertoConTrayectorias(self.m, puerto, caja)
+        self.assertTrue(control.validar_recorrido((PUNTO, PUNTO), plazo_s=5.))
+        self.assertAlmostEqual(control.duracion_estimada_s, 2.0)      # dos trayectorias de 0,5 s a escala 0,5
+        self.m.reserva = 4.5
+        with self.assertRaisesRegex(ValueError, "duran 2.0 s.*no se mueve el brazo"):
+            control.validar_recorrido((PUNTO, PUNTO), plazo_s=5.)
+        self.assertEqual(control._tramos, [])
+        puerto.ejecutar_trayectoria.assert_not_called()
+
+    def test_duracion_ignora_tramos_de_una_sola_muestra(self):
+        from jetcobot.moveit import duracion_s
+        uno = NS(trayectoria=NS(joint_trajectory=NS(points=[muestra((0.,)*6, 0)])))
+        dos = NS(trayectoria=NS(joint_trajectory=NS(points=[muestra((0.,)*6, 0), muestra((.1,)*6, 1_500_000_000)])))
+        self.assertAlmostEqual(duracion_s([uno, dos, dos]), 3.0)
+        self.assertEqual(duracion_s([]), 0.)
+
+    def test_un_executor_ajeno_completa_el_futuro_sin_spin_once(self):
+        from time import monotonic
+        m = PlanificadorMoveIt.__new__(PlanificadorMoveIt)
+        cliente = Mock()
+        cliente.wait_for_service.return_value = True
+        cliente.call_async.return_value.done.side_effect = [False, False, True, True]
+        cliente.call_async.return_value.result.return_value = "listo"
+        espera = Mock()
+        spin = Mock()
+        m._servicios, m.nodo, m.girar = {"fk": (object(), cliente)}, object(), espera
+        with patch.dict(sys.modules, {"rclpy": NS(spin_once=spin)}):
+            self.assertEqual(m._servicio("fk", "p", monotonic() + 1, None), "listo")
+        self.assertEqual(espera.call_count, 2)
+        spin.assert_not_called()
+
+
+class ContextoRosTest(unittest.TestCase):
+    """abrir_moveit no debe inicializar ni cerrar un contexto que no es suyo."""
+    def abrir(self, ok, nodo=None):
+        from jetcobot import moveit
+        rclpy = NS(ok=lambda: ok, init=Mock(), shutdown=Mock())
+        creado = Mock()
+        modulos = {"rclpy": rclpy, "rclpy.node": NS(Node=Mock(return_value=creado))}
+        with patch.dict(sys.modules, modulos), patch.object(moveit, "PlanificadorMoveIt") as plan:
+            with moveit.abrir_moveit({}, (0., 0.), nodo) as p:
+                self.assertIs(p, plan.return_value)
+        return rclpy, creado
+
+    def test_sin_contexto_lo_inicia_y_lo_cierra(self):
+        rclpy, creado = self.abrir(False)
+        rclpy.init.assert_called_once()
+        rclpy.shutdown.assert_called_once()
+        creado.destroy_node.assert_called_once()
+
+    def test_con_contexto_ajeno_solo_crea_y_destruye_su_nodo(self):
+        rclpy, creado = self.abrir(True)
+        rclpy.init.assert_not_called()
+        rclpy.shutdown.assert_not_called()
+        creado.destroy_node.assert_called_once()
+
+    def test_con_nodo_ajeno_no_destruye_nada(self):
+        nodo = Mock()
+        rclpy, creado = self.abrir(True, nodo)
+        nodo.destroy_node.assert_not_called()
+        creado.destroy_node.assert_not_called()
+        rclpy.shutdown.assert_not_called()
+
+
+class DatosTest(unittest.TestCase):
+    def test_validar_datos(self):
+        import json
+        from pathlib import Path
+        from jetcobot.moveit import validar_datos
+        plantilla = json.loads((Path(__file__).resolve().parents[1] / "configuracion/moveit.json").read_text())
+        with self.assertRaises(ValueError):
+            validar_datos(plantilla)         # sin completar
+        listo = {**plantilla, "grupo": "g", "base": "b", "tcp": "t", "envolvente_adjunta": "e",
+                 "articulaciones": [f"j{i}" for i in range(6)], "objetos_requeridos": ["mesa"]}
+        validar_datos(listo)
+        for cambio in ({"articulaciones": ["j"] * 6}, {"escala_velocidad": 1.5}, {"plazo_s": 0}, {"reserva_s": -1}):
+            with self.assertRaises(ValueError):
+                validar_datos({**listo, **cambio})
+

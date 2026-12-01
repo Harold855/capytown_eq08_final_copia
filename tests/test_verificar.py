@@ -132,6 +132,25 @@ class VerificarTest(unittest.TestCase):
         self.assertNotIn("puerto_serie", falta)
         self.assertIn("pinza.con_pieza", falta)
 
+    def test_moveit_json_pendiente_y_validado_al_completarlo(self):
+        with con_carpeta() as carpeta:
+            falta, errores = verificar.revisar(carpeta)["moveit.json"]
+        self.assertEqual(errores, [])
+        self.assertIn("grupo", falta)
+        self.assertIn("articulaciones", falta)
+
+        def listo(d):
+            d.update(grupo="g", base="b", tcp="t", envolvente_adjunta="e", objetos_requeridos=["mesa"],
+                     articulaciones=[f"j{i}" for i in range(6)])
+
+        def mal(d):
+            listo(d)
+            d["escala_velocidad"] = 2.
+        with con_carpeta({"moveit.json": listo}) as carpeta:
+            self.assertEqual(verificar.revisar(carpeta)["moveit.json"], ([], []))
+        with con_carpeta({"moveit.json": mal}) as carpeta:
+            self.assertTrue(verificar.revisar(carpeta)["moveit.json"][1])
+
     def test_tags_repetidos_se_rechazan(self):
         def vision(d):
             d["estaciones"]["E1"]["id_tag"] = d["estaciones"]["E2"]["id_tag"] = 3

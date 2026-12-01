@@ -75,13 +75,32 @@ def cuaternion(punto, inclinacion):
     return o.x, o.y, o.z, o.w
 
 
+CLAVES = ("grupo", "base", "tcp", "envolvente_adjunta")
+
+
+def validar_datos(datos):
+    """Comprueba configuracion/moveit.json sin ROS; lanza ValueError si falta algo por completar o medir."""
+    numeros = [datos[k] for k in ("paso_m", "salto_max_rad", "escala_velocidad", "plazo_s", "tolerancia_articular_rad")]
+    reserva = datos.get("reserva_s", 0.)
+    articulaciones = datos["articulaciones"]
+    if (not all(isinstance(datos[k], str) and datos[k].strip() for k in CLAVES)
+            or not datos["objetos_requeridos"] or len(articulaciones) != 6 or len(set(articulaciones)) != 6
+            or not finitos(*numeros, reserva) or min(numeros) <= 0 or reserva < 0 or datos["escala_velocidad"] > 1):
+        raise ValueError("Completar el grupo, TCP, articulaciones, escena y parámetros de MoveIt")
+
+
 class PlanificadorMoveIt:
-    def __init__(self, nodo, datos, inclinacion):
+    reserva = 0.   # segundos que se reservan al ejecutar para la pinza
+    girar = None   # función(timeout_s) que deja avanzar a un executor ajeno; sin ella se usa rclpy.spin_once
+
+    def __init__(self, nodo, datos, inclinacion, girar=None):
         from geometry_msgs.msg import Pose
         from moveit_msgs.msg import PlanningSceneComponents
         from moveit_msgs.srv import (GetCartesianPath, GetPlanningScene, GetPositionFK, GetPositionIK,
                                      GetStateValidity)
 
+        validar_datos(datos)
+        self.girar, self.reserva = girar, datos.get("reserva_s", 0.)
         self.nodo, self.inclinacion, self.pose = nodo, inclinacion, Pose
         self.grupo, self.base, self.tcp = (datos[k] for k in ("grupo", "base", "tcp"))
         self.objetos = frozenset(datos["objetos_requeridos"])
@@ -89,11 +108,6 @@ class PlanificadorMoveIt:
         self.articulaciones = tuple(datos["articulaciones"])
         self.paso_m, self.salto, self.escala, self.plazo, self.tolerancia = (
             datos[k] for k in ("paso_m", "salto_max_rad", "escala_velocidad", "plazo_s", "tolerancia_articular_rad"))
-        limites = self.paso_m, self.salto, self.escala, self.plazo, self.tolerancia
-        if (not all(isinstance(v, str) and v.strip() for v in (self.grupo, self.base, self.tcp, self.envolvente))
-                or not self.objetos or len(self.articulaciones) != 6 or len(set(self.articulaciones)) != 6
-                or not finitos(*limites) or min(limites) <= 0 or self.escala > 1):
-            raise ValueError("Completar el grupo, TCP, articulaciones, escena y parámetros de MoveIt")
         self._componentes = (PlanningSceneComponents.ROBOT_STATE |
                             PlanningSceneComponents.ROBOT_STATE_ATTACHED_OBJECTS |
                             PlanningSceneComponents.WORLD_OBJECT_GEOMETRY |
@@ -126,7 +140,10 @@ class PlanificadorMoveIt:
             while not futuro.done():
                 restante = limite - monotonic()
                 comprobar_envio(restante, cancelar)
-                rclpy.spin_once(self.nodo, timeout_sec=min(.05, restante))
+                if self.girar is not None:
+                    self.girar(min(.05, restante))
+                else:
+                    rclpy.spin_once(self.nodo, timeout_sec=min(.05, restante))
             comprobar_envio(limite - monotonic(), cancelar)
             return futuro.result()
         finally:
@@ -242,18 +259,38 @@ class PlanificadorMoveIt:
 
 
 @contextmanager
-def abrir_moveit(datos, inclinacion):
+def abrir_moveit(datos, inclinacion, nodo=None, girar=None):
+    """Planificador sobre `nodo` (si se da) o sobre un nodo propio. Solo inicia y cierra rclpy si lo inició él.
+
+    Dentro de un proceso con su propio executor, pasar `nodo` y `girar` (p. ej. time.sleep): el futuro lo
+    completa ese executor y aquí no se llama a spin_once."""
     import rclpy
     from rclpy.node import Node
-    rclpy.init()
-    nodo = None
+    inicio = propio = False
+    creado = None
     try:
-        nodo = Node("granprix_jetcobot_moveit")
-        yield PlanificadorMoveIt(nodo, datos, inclinacion)
+        if not rclpy.ok():
+            rclpy.init()
+            inicio = True
+        if nodo is None:
+            nodo = creado = Node("granprix_jetcobot_moveit")
+        yield PlanificadorMoveIt(nodo, datos, inclinacion, girar)
     finally:
-        if nodo is not None:
-            nodo.destroy_node()
-        rclpy.shutdown()
+        if creado is not None:
+            creado.destroy_node()
+        if inicio:
+            rclpy.shutdown()
+
+
+def duracion_s(tramos):
+    """Segundos que tardará en ejecutarse la secuencia planificada (suma del tiempo final de cada trayectoria)."""
+    total = 0.
+    for t in tramos:
+        puntos = t.trayectoria.joint_trajectory.points
+        if len(puntos) > 1:
+            u = puntos[-1].time_from_start
+            total += u.sec + u.nanosec / 1e9
+    return total
 
 
 class PuertoConTrayectorias:
@@ -264,6 +301,7 @@ class PuertoConTrayectorias:
             raise ValueError("El puerto autorizado debe confirmar estado articular, trayectoria y pinza")
         self.plan, self.puerto, self.caja = planificador, puerto_autorizado, caja
         self._tramos, self._i, self._escena = [], 0, None
+        self.duracion_estimada_s = None
 
     def _posicion_quieta(self, nombres, limite, cancelar):
         comprobar_envio(limite - monotonic(), cancelar)
@@ -275,16 +313,25 @@ class PuertoConTrayectorias:
 
     def validar_recorrido(self, puntos, *, plazo_s=None, cancelar=None):
         self._tramos, self._i, self._escena = [], 0, None
-        plazo = self.plan.plazo if plazo_s is None else min(plazo_s, self.plan.plazo)
+        self.duracion_estimada_s = None
+        disponible = self.plan.plazo if plazo_s is None else plazo_s
+        plazo = min(disponible, self.plan.plazo)
         comprobar_envio(plazo, cancelar)
         if not self.caja.validar_recorrido(puntos):
             return False
-        limite = monotonic() + plazo
+        inicio = monotonic()
+        limite = inicio + plazo
         escena = self.plan.leer_escena(limite, cancelar)
         estado = deepcopy(escena.robot_state)
         nombres = self.plan.articulaciones
         self.plan._aplicar_articulaciones(estado, nombres, self._posicion_quieta(nombres, limite, cancelar))
-        self._tramos = self.plan.planificar(estado, puntos, limite, cancelar)
+        tramos = self.plan.planificar(estado, puntos, limite, cancelar)
+        self.duracion_estimada_s = duracion_s(tramos)
+        restante = disponible - (monotonic() - inicio)
+        if self.duracion_estimada_s + self.plan.reserva > restante:
+            raise ValueError(f"Las trayectorias planificadas duran {self.duracion_estimada_s:.1f} s (más {self.plan.reserva:g} s de pinza) "
+                             f"y a la maniobra le quedan {restante:.1f} s: no se mueve el brazo")
+        self._tramos = tramos
         self._escena = deepcopy(self.plan.geometria_escena(escena))
         return True
 

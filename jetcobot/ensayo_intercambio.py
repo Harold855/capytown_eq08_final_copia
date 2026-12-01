@@ -13,7 +13,8 @@ from app_equipo.cronometro import Cronometro, PuertoCronometrado
 from app_equipo.estrategia import EstrategiaDeCambio, INTERCAMBIOS
 from app_equipo.geometria import PoseDock, cargar_mesa, finitos
 from banco.tanda import BrazoBanco, Reloj, mesa_ficticia
-from .brazo import cargar_config
+from .brazo import abrir_brazo, cargar_config
+from .comprobar_modelo import modelo_valido
 from .editor_mesas import revisar_estacion
 from .moveit import PuertoConTrayectorias, abrir_moveit
 
@@ -24,9 +25,15 @@ def ensayar(estacion, ranura, pose, mesa, puerto, plazo, reloj=monotonic):
                                    ranura, plazo, reloj)
     pieza, _ = INTERCAMBIOS[estacion]
     resultado = estrategia.cambiar(pose, pieza)
+    tabla = cronometro.tabla(plazo)
+    validar = next((v["duracion_s"] for v in tabla if v["nombre"] == "validar"), None)
+    avisos = []
+    if validar is not None and validar > .25 * plazo:
+        avisos.append(f"validar_recorrido consumió {validar:.2f} s ({validar / plazo:.0%} del plazo del brazo)")
     return {"estacion": estacion, "ranura": ranura + 1, "pieza_inicial": pieza, "pose": asdict(pose),
             "resultado": asdict(resultado), "plazo_brazo_s": plazo,
-            "requiere_revision": estrategia.requiere_revision, "operaciones": cronometro.tabla(plazo),
+            "requiere_revision": estrategia.requiere_revision, "operaciones": tabla,
+            "validacion_s": validar, "duracion_estimada_s": getattr(puerto, "duracion_estimada_s", None), "avisos": avisos,
             "pasos_confirmados": [{"t_s": t, **asdict(p)} for p,t in estrategia.ultimo_registro]}
 
 
@@ -49,9 +56,21 @@ def main(argv=None):
     p.add_argument("--mesas", type=Path, help="JSON con poses medidas")
     p.add_argument("--config", type=Path, default=Path("configuracion/jetcobot.json"))
     p.add_argument("--moveit", type=Path, default=Path("configuracion/moveit.json"))
-    p.add_argument("--puerto-supervisor", help="Módulo con abrir_puerto(nodo, estación) autorizado")
+    p.add_argument("--puerto-supervisor", help="HIPÓTESIS, no es la API oficial: módulo con abrir_puerto(nodo, estación) que "
+                   "ofrezca estado_articular y ejecutar_trayectoria")
+    p.add_argument("--brazo-directo", action="store_true", help="ensayo físico con PuertoConfirmado sobre el brazo (sin supervisor ni MoveIt)")
+    p.add_argument("--zona-segura", action="store_true", help="confirma zona libre, carro en el dock y paro a mano")
+    p.add_argument("--puerto-serie")
+    p.add_argument("--baudios", type=int)
+    p.add_argument("--modelo", type=Path, default=Path("experimentos/modelo_moveit.json"))
+    p.add_argument("--sin-modelo", action="store_true", help="usar MoveIt sin haber comprobado el modelo contra el firmware")
     args = p.parse_args(argv)
-    if args.puerto_supervisor and args.pose is None:
+    fisico = bool(args.puerto_supervisor or args.brazo_directo)
+    if args.puerto_supervisor and args.brazo_directo:
+        p.error("--puerto-supervisor y --brazo-directo son excluyentes")
+    if args.brazo_directo and not args.zona_segura:
+        p.error("--brazo-directo mueve el brazo: exige --zona-segura")
+    if fisico and args.pose is None:
         p.error("Indicar la pose medida del carro para el ensayo físico")
     pose = PoseDock(*(args.pose or (0., 0., 0.)))
     if not pose.en_tolerancia() or not finitos(args.plazo_s) or args.plazo_s <= 0:
@@ -62,13 +81,21 @@ def main(argv=None):
         datos = json.loads(args.mesas.read_text(encoding="utf-8")) if args.mesas else None
         mesa = cargar_mesa(datos[f"E{args.estacion}"], args.estacion) if datos is not None else mesa_ficticia()
         with ExitStack() as pila:
-            if args.puerto_supervisor:
+            if fisico:
                 if datos is None:
                     raise ValueError("El ensayo físico necesita --mesas con mediciones reales")
-                cfg, _ = cargar_config(args.config)
+                cfg, cdatos = cargar_config(args.config)
                 pendientes, errores, _ = revisar_estacion(datos, args.estacion, cfg)
                 if pendientes or errores:
                     raise ValueError("Mesa incompleta o incoherente: " + ", ".join(pendientes + errores))
+            if args.brazo_directo:
+                puerto = PuertoConfirmado(abrir_brazo(cdatos, args.puerto_serie, args.baudios), cfg)
+                origen, reloj = "laboratorio_directo", monotonic
+            elif args.puerto_supervisor:
+                if not args.sin_modelo:
+                    valido, motivo = modelo_valido(args.modelo, args.moveit, args.config)
+                    if not valido:
+                        raise ValueError(motivo + " (o --sin-modelo, sabiendo que no se ha comprobado el modelo)")
                 fabrica = import_module(args.puerto_supervisor).abrir_puerto
                 opciones = json.loads(args.moveit.read_text(encoding="utf-8"))
                 plan = pila.enter_context(abrir_moveit(opciones, cfg.inclinacion_deg))
@@ -85,6 +112,8 @@ def main(argv=None):
     r = informe["resultado"]
     print(f"{origen} E{args.estacion} ranura {args.ranura}: {r['t_cambio']:.3f} s "
           f"· {'intercambio confirmado' if r['ok'] else r['error']}")
+    for aviso in informe["avisos"]:
+        print("ATENCIÓN:", aviso)
     return 0 if r["ok"] else 1
 
 

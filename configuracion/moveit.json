@@ -10,6 +10,7 @@
   "escala_velocidad": 0.15,
   "tolerancia_articular_rad": 0.02,
   "plazo_s": 20.0,
+  "reserva_s": 2.0,
   "servicios": {
     "escena": "/get_planning_scene",
     "ik": "/compute_ik",

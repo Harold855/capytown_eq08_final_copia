@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 from threading import Thread
 
+from ..herramientas.verificar import bloqueos
 from ..nucleo.plantilla import preparar
 from ..registro import RegistroTanda
 from .ros_del_curso import RosDelCurso
@@ -19,12 +20,13 @@ def main():
     p.add_argument("--registro", required=True, type=Path)
     p.add_argument("--vueltas", type=int, choices=range(1, 5), default=4)
     args = p.parse_args()
-    conectar = import_module(args.puente).conectar
     carro, vision, conexion = (json.loads(f.read_text(encoding="utf-8"))
                                for f in (args.roscar, args.vision, args.conexion))
-    if (not carro["topico_equipo"] or carro["topico_equipo"] != conexion["entrada_mux"]
-            or type(carro["equipo"]) is not int or carro["equipo"] <= 0):
-        p.error("Completar el número de equipo y la entrada verificada de twist_mux")
+    faltas = bloqueos(carro, conexion, vision)
+    if faltas:
+        p.error("Configuración incompleta o incoherente (revisar con python -m roscar.herramientas.verificar):\n  "
+                + "\n  ".join(faltas))
+    conectar = import_module(args.puente).conectar
 
     import rclpy
     from rclpy.executors import SingleThreadedExecutor

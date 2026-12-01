@@ -32,6 +32,19 @@ python -m pip install "./vendor/granprix/pc-race[dev]"
 python -m pytest -q vendor/granprix/pc-race/tests/contrato
 ```
 
+## Orden de trabajo en laboratorio (ROSCar 1)
+
+Todas las herramientas se ejecutan desde la raíz del repositorio con `python -m roscar.herramientas.<nombre>`.
+
+1. `verificar --parcial` lista lo que falta medir en `configuracion/` y detecta valores incoherentes (por ejemplo `entrada_mux` distinta de `topico_equipo`, docks repetidos o tags duplicados). Sin `--parcial` falla mientras haya `null`. `roscar.adaptador_ros.laboratorio` aplica la misma revisión antes de mover el robot.
+2. `preflight` mide, durante unos segundos, la frecuencia y el desfase de reloj de `/odom` y de la imagen, que la entrada del mux tenga suscriptor y que nadie más publique en ella. Con `--camera-info <tópico> --escribir-vision` guarda `K`, `dist` y `tamano_px` en `vision.json` sin pisar valores ya medidos (`--forzar` los sobrescribe).
+3. `caracterizar --sesion <nombre>` guía los ensayos de recta y giro, alternando el sentido. Tras cada movimiento pide el valor medido con cinta o transportador y lo guarda en `experimentos/caracterizacion.csv` junto con la odometría. Al terminar imprime `cd` y `ca` (total y por sentido). Fijar antes `velocidad_m_s` y `giro_rad_s`, o pasarlos con `--velocidad` y `--giro-rad-s`; los ensayos se limitan a 1 m y 180°.
+4. `ver_tag <estación>` imprime la pose en vivo del carro respecto al dock y, al final, media, desviación y cuántas observaciones caen dentro de 4 cm y 6°. Sirve para comprobar signos de las transformaciones y la repetibilidad de la visión antes de acoplar.
+5. `roscar.adaptador_ros.laboratorio` ejecuta la tanda y escribe `eventos.jsonl`, `pits.csv` y el tablero.
+6. `resumen resultados/*/pits.csv` calcula por estación la mediana, el p95 y el máximo de cada fase, los pits fuera de 10 s, los que quedaron sin reset, los rechazos y una `reserva_s` sugerida (p95 de intercambio, confirmación y salida con margen).
+
+La parte con ROS de estas herramientas se probó contra un `rclpy` sustituto (`tests/ros_falso.py`), no con ROS real.
+
 ## JetCobot · trabajo de estación
 
 1. En `configuracion/mesas.json` se enseña cada mesa por separado. Cada punto es `[x_m, y_m, z_m, yaw_deg]`. `dock_en_base` expresa la pose ideal del origen del carro en la base del brazo. `cuna_en_carro` expresa el punto de agarre de la pieza en el marco del ROSCar 1. Las ranuras de entrega y recepción se expresan directamente en el marco del brazo. Medir con el TCP y la inclinación de herramienta que se usarán en carrera.

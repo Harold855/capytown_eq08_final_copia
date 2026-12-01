@@ -1,0 +1,86 @@
+"""Revisión de configuraciones antes del laboratorio."""
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+from roscar.herramientas import verificar
+
+ROOT = Path(__file__).resolve().parents[1] / "configuracion"
+
+
+def con_carpeta(cambios=None):
+    """Copia las configuraciones y aplica cambios {archivo: funcion(dict)}."""
+    carpeta = TemporaryDirectory()
+    for nombre in verificar.ARCHIVOS.values():
+        datos = json.loads((ROOT / nombre).read_text(encoding="utf-8"))
+        if cambios and nombre in cambios:
+            cambios[nombre](datos)
+        (Path(carpeta.name) / nombre).write_text(json.dumps(datos), encoding="utf-8")
+    return carpeta
+
+
+def completar_roscar(d):
+    d.update(equipo=1, topico_equipo="/mux/equipo")
+    d["sintonizacion"].update(velocidad_m_s=.1, giro_rad_s=.5)
+    d["escalas"].update(cd=1., ca=1., alpha=.3, paso_max=.05)
+    d["acople"].update(ganancia=.8, edad_tag_s=.5, captura_m=.25, captura_deg=35, giro_acople_max_deg=120)
+    d["docks_mapa"] = {"1": [0, 0, 0], "2": [1, 0, 0], "3": [1, 1, 90], "4": [0, 1, 180]}
+
+
+class VerificarTest(unittest.TestCase):
+    def test_lo_entregado_esta_pendiente_pero_no_invalido(self):
+        with con_carpeta() as carpeta:
+            resultado = verificar.revisar(carpeta)
+        for falta, mal in resultado.values():
+            self.assertEqual(mal, [])
+        self.assertIn("escalas.cd", resultado["roscar1.json"][0])
+        self.assertIn("entrada_mux", resultado["ros.json"][0])
+
+    def test_bloqueos_incluye_pendientes_e_invalidos(self):
+        datos = {k: json.loads((ROOT / f).read_text(encoding="utf-8")) for k, f in verificar.ARCHIVOS.items()}
+        bloqueos = verificar.bloqueos(datos["roscar"], datos["ros"], datos["vision"])
+        self.assertIn("falta roscar1.escalas.cd", bloqueos)
+        self.assertIn("falta ros.entrada_mux", bloqueos)
+        self.assertFalse(any("mesas" in b for b in bloqueos))
+
+    def test_sin_parcial_los_null_fallan(self):
+        with con_carpeta() as carpeta:
+            self.assertEqual(verificar.main(["--carpeta", carpeta, "--parcial"]), 0)
+            self.assertEqual(verificar.main(["--carpeta", carpeta]), 1)
+
+    def test_roscar_completo_es_valido(self):
+        with con_carpeta({"roscar1.json": completar_roscar}) as carpeta:
+            falta, mal = verificar.revisar(carpeta)["roscar1.json"]
+        self.assertEqual((falta, mal), ([], []))
+
+    def test_detecta_valores_incoherentes(self):
+        def mal(d):
+            completar_roscar(d)
+            d["topico_equipo"] = "/cmd_vel"
+            d["acople"]["captura_m"] = .01
+            d["docks_mapa"]["2"] = [0, 0, 0]
+        with con_carpeta({"roscar1.json": mal}) as carpeta:
+            _, errores = verificar.revisar(carpeta)["roscar1.json"]
+        texto = " ".join(errores)
+        self.assertIn("twist_mux", texto)
+        self.assertIn("acople", texto)
+        self.assertIn("docks coinciden", texto)
+
+    def test_mux_debe_coincidir_con_el_topico_del_equipo(self):
+        def ros(d):
+            d["entrada_mux"] = "/otro/mux"
+        with con_carpeta({"roscar1.json": completar_roscar, "ros.json": ros}) as carpeta:
+            _, errores = verificar.revisar(carpeta)["ros.json"]
+        self.assertTrue(any("difiere" in e for e in errores))
+
+    def test_tags_repetidos_se_rechazan(self):
+        def vision(d):
+            d["estaciones"]["E1"]["id_tag"] = d["estaciones"]["E2"]["id_tag"] = 3
+        with con_carpeta({"vision.json": vision}) as carpeta:
+            _, errores = verificar.revisar(carpeta)["vision.json"]
+        self.assertIn("un mismo id_tag", " ".join(errores))
+
+
+if __name__ == "__main__":
+    unittest.main()

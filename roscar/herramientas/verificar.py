@@ -1,0 +1,141 @@
+"""Revisa que las configuraciones estén completas y sean coherentes."""
+import argparse
+import json
+from pathlib import Path
+
+from app_equipo.geometria import cargar_mesa
+from roscar.nucleo.carrera import Carrera
+from roscar.nucleo.movimiento import Sintonizacion
+from roscar.nucleo.navegacion import Escalas, Marco
+
+ARCHIVOS = {"roscar": "roscar1.json", "ros": "ros.json", "vision": "vision.json", "mesas": "mesas.json"}
+
+
+def pendientes(valor, ruta=""):
+    """Rutas de los campos todavía en null."""
+    if valor is None:
+        yield ruta
+    elif isinstance(valor, dict):
+        for clave, v in valor.items():
+            yield from pendientes(v, f"{ruta}.{clave}" if ruta else clave)
+    elif isinstance(valor, list):
+        for i, v in enumerate(valor):
+            yield from pendientes(v, f"{ruta}[{i}]")
+
+
+def completo(valor):
+    return not any(True for _ in pendientes(valor))
+
+
+def _intentar(descripcion, construir):
+    try:
+        construir()
+    except (ValueError, TypeError, KeyError) as error:
+        return [f"{descripcion}: {error}"]
+    return []
+
+
+def invalidos_roscar(d):
+    errores = []
+    equipo = d["equipo"]
+    if equipo is not None and (type(equipo) is not int or equipo <= 0):
+        errores.append("equipo debe ser un entero positivo")
+    topico = d["topico_equipo"]
+    if topico is not None and (not topico.startswith("/") or topico.rstrip("/") == "/cmd_vel"):
+        errores.append("topico_equipo debe ser la entrada del equipo en twist_mux, no /cmd_vel")
+    if completo(d["sintonizacion"]):
+        errores += _intentar("sintonizacion", lambda: Sintonizacion(**d["sintonizacion"]))
+    if completo(d["escalas"]):
+        errores += _intentar("escalas", lambda: Escalas(**d["escalas"]))
+    docks = None
+    if completo(d["docks_mapa"]):
+        try:
+            docks = {int(n): Marco(*p) for n, p in d["docks_mapa"].items()}
+        except (ValueError, TypeError) as error:
+            errores.append(f"docks_mapa: {error}")
+        else:
+            if len({(m.x, m.y) for m in docks.values()}) != 4:
+                errores.append("docks_mapa: dos docks coinciden")
+    if docks and completo(d["escalas"]) and completo(d["acople"]):
+        errores += _intentar("acople", lambda: Carrera(None, equipo or 1, docks, Escalas(**d["escalas"]), **d["acople"]))
+    return errores
+
+
+def invalidos_ros(d, roscar):
+    errores = []
+    for clave in ("odom", "imagen", "entrada_mux"):
+        if d[clave] is not None and not str(d[clave]).startswith("/"):
+            errores.append(f"{clave} debe empezar por /")
+    if d["entrada_mux"] and roscar["topico_equipo"] and d["entrada_mux"] != roscar["topico_equipo"]:
+        errores.append("entrada_mux difiere de topico_equipo en roscar1.json")
+    for clave in ("plazo_io_s", "plazo_intercambio_s", "plazo_enlace_s", "plazo_inicio_s",
+                  "lineal_quieto_m_s", "angular_quieto_rad_s"):
+        if not isinstance(d[clave], (int, float)) or d[clave] <= 0:
+            errores.append(f"{clave} debe ser positivo")
+    if d.get("sellos", "origen") not in ("origen", "llegada"):
+        errores.append("sellos debe ser origen o llegada")
+    return errores
+
+
+def invalidos_vision(d):
+    errores = []
+    ids = [e["id_tag"] for e in d["estaciones"].values() if e["id_tag"] is not None]
+    if len(set(ids)) != len(ids):
+        errores.append("estaciones: un mismo id_tag en dos docks")
+    for nombre, datos in d["estaciones"].items():
+        base = {k: v for k, v in d.items() if k not in ("estaciones", "rafaga")}
+        if completo(base) and completo(datos):
+            try:
+                from roscar.vision import CamaraDock
+            except ModuleNotFoundError:
+                return errores + ["Instalar numpy y opencv para validar la cámara"]
+            errores += _intentar(f"vision.{nombre}", lambda: CamaraDock(**(base | datos)))
+    return errores
+
+
+def invalidos_mesas(d):
+    errores = []
+    for nombre, datos in d.items():
+        if completo(datos):
+            errores += _intentar(nombre, lambda: cargar_mesa(datos, int(nombre[1:])))
+    return errores
+
+
+def revisar(carpeta):
+    """Devuelve {archivo: (pendientes, invalidos)}."""
+    datos = {k: json.loads((Path(carpeta) / f).read_text(encoding="utf-8")) for k, f in ARCHIVOS.items()}
+    comprobaciones = {"roscar": invalidos_roscar(datos["roscar"]),
+                      "ros": invalidos_ros(datos["ros"], datos["roscar"]),
+                      "vision": invalidos_vision(datos["vision"]),
+                      "mesas": invalidos_mesas(datos["mesas"])}
+    return {ARCHIVOS[k]: (list(pendientes(datos[k])), comprobaciones[k]) for k in ARCHIVOS}
+
+
+def bloqueos(roscar, ros, vision):
+    """Pendientes e inválidos que impiden correr la carrera (las mesas del brazo no cuentan)."""
+    mensajes = [f"falta {origen}.{ruta}" for origen, d in (("roscar1", roscar), ("ros", ros), ("vision", vision))
+                for ruta in pendientes(d)]
+    return mensajes + invalidos_roscar(roscar) + invalidos_ros(ros, roscar) + invalidos_vision(vision)
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--carpeta", default="configuracion")
+    p.add_argument("--parcial", action="store_true", help="los null no cuentan como fallo")
+    a = p.parse_args(argv)
+    resultado = revisar(a.carpeta)
+    hay_pendientes = hay_invalidos = False
+    for archivo, (falta, mal) in resultado.items():
+        estado = "completo" if not falta and not mal else f"{len(falta)} por medir, {len(mal)} inválidos"
+        print(f"{archivo}: {estado}")
+        for ruta in falta:
+            print(f"   falta  {ruta}")
+        for error in mal:
+            print(f"   MAL    {error}")
+        hay_pendientes |= bool(falta)
+        hay_invalidos |= bool(mal)
+    return 1 if hay_invalidos or (hay_pendientes and not a.parcial) else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

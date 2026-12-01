@@ -3,6 +3,9 @@ from app_equipo.estrategia import INTERCAMBIOS
 from .tipos import FalloDeCarrera, SolicitudNoEnviada
 
 
+FASES_PIT = ("acoplar", "esperar", "intercambiar", "confirmar", "salir")
+
+
 class Pit:
     """Submáquina de Fase.PIT. Cada acción produce el evento que habilita la siguiente."""
     TRANSICIONES = {
@@ -30,6 +33,11 @@ class Pit:
             finally:
                 tiempos = self.fila["fases_s"]
                 tiempos[estado] = tiempos.get(estado, 0.) + (self.c.reloj() - inicio)
+                tope = self.c.fases_s.get(estado)
+                if tope is not None and tiempos[estado] > tope:
+                    self.fila.setdefault("excesos_s", {})[estado] = tiempos[estado] - tope
+                    self.c.evento("fase_excedida", estado_pit=estado, vuelta=self.vuelta,
+                                  estacion=self.estacion, exceso_s=tiempos[estado] - tope)
             self.c.evento(evento, estado_pit=estado, vuelta=self.vuelta, estacion=self.estacion)
             estado = self.TRANSICIONES[estado][evento]
         self.c.evento("pit_registrado", pit=self.fila)
@@ -57,7 +65,7 @@ class Pit:
         c.permiso()
         fila["etapa"] = "intercambio solicitado"
         envio = c.reloj()
-        if envio >= self.freno + 10 - c.reserva_s.get(estacion, 0.):
+        if envio >= self.freno + c.pit_s - c.reserva_s.get(estacion, 0.):
             raise FalloDeCarrera("Presupuesto insuficiente para iniciar el intercambio")
         entrada, salida = INTERCAMBIOS[estacion]
         fila["solicitudes"] += 1
@@ -121,6 +129,6 @@ class Pit:
         orden = c.reloj()
         salida_real = c.marca(c.puerto.iniciar_tramo(self.tramo), orden)
         duracion = salida_real - self.freno
-        fila.update(salida=salida_real, duracion_s=duracion, en_10s=duracion <= 10,
+        fila.update(salida=salida_real, duracion_s=duracion, en_10s=duracion <= c.pit_s,
                     completo=reset, etapa="en marcha" if reset else "en marcha sin reset")
         return "movimiento_observado"

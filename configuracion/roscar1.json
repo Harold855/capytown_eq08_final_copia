@@ -7,6 +7,10 @@
     "periodo_s": 0.05,
     "ceros_parada": 3
   },
+  "limites": {
+    "lineal_max_m_s": null,
+    "angular_max_rad_s": null
+  },
   "escalas": {
     "cd": null,
     "ca": null,
@@ -26,6 +30,16 @@
     "espera_sin_estado_s": 0.25,
     "permitir_sin_estado": false,
     "reserva_s": {}
+  },
+  "presupuesto": {
+    "pit_s": 10.0,
+    "presupuesto_fases_s": {
+      "acoplar": null,
+      "esperar": null,
+      "intercambiar": null,
+      "confirmar": null,
+      "salir": null
+    }
   },
   "docks_mapa": {
     "1": null,

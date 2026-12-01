@@ -1,6 +1,7 @@
 """Resume pits.csv de una o varias tandas: tiempos por estación y fase, fallos y reserva_s sugerida."""
 import argparse
 import csv
+import json
 from math import ceil
 from statistics import median
 
@@ -63,6 +64,17 @@ def resumir(filas):
     return salida
 
 
+def presupuesto_sugerido(filas, margen=1.15, pit_s=10.):
+    """Tope por fase = p95 observado × margen. Si la suma excede el pit, el diseño no cabe en el presupuesto."""
+    fases = {}
+    for nombre in FASES:
+        s = estadistica([numero(f.get(nombre)) for f in filas])
+        if s:
+            fases[nombre[:-2]] = round(s["p95"] * margen, 2)
+    total = round(sum(fases.values()), 2)
+    return {"presupuesto_fases_s": fases, "suma_s": total, "pit_s": pit_s, "cabe": total <= pit_s}
+
+
 def imprimir(r):
     print(f"{r['pits']} pits, {len(r['fallidos'])} fallidos")
     print("est  pits  >10s  sin_reset  rechazos  duración(med/p95/max)   reserva_s sugerida")
@@ -80,8 +92,12 @@ def imprimir(r):
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("pits_csv", nargs="+")
+    p.add_argument("--presupuesto", action="store_true", help="proponer topes por fase para roscar1.json")
     a = p.parse_args(argv)
-    imprimir(resumir(leer(a.pits_csv)))
+    filas = leer(a.pits_csv)
+    imprimir(resumir(filas))
+    if a.presupuesto:
+        print(json.dumps({"presupuesto": presupuesto_sugerido(filas)}, indent=2))
 
 
 if __name__ == "__main__":

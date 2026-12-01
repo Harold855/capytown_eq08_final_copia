@@ -187,6 +187,35 @@ class CarreraTest(unittest.TestCase):
         self.assertEqual(enviar.call_count, 3)
         self.assertEqual(self.b.estaciones[1].ranura, 0)
 
+    def test_tope_por_fase_se_registra_sin_abortar(self):
+        eventos = []
+        c = self.b.carrera(registro=eventos.append, presupuesto_fases_s={"intercambiar": 3., "acoplar": 5.})
+        c.ejecutar(1)
+        excedidos = [e for e in eventos if e["evento"] == "fase_excedida"]
+        self.assertEqual({e["estado_pit"] for e in excedidos}, {"intercambiar"})
+        self.assertTrue(all(e["exceso_s"] > 0 for e in excedidos))
+        self.assertIn("intercambiar", c.pits[1]["excesos_s"])
+        self.assertNotIn("excesos_s", c.pits[0])
+
+    def test_topes_invalidos_o_que_suman_mas_que_el_pit(self):
+        for fases in ({"salir": 0}, {"otra": 1.}, {"acoplar": 6., "intercambiar": 6.}):
+            with self.assertRaises(ValueError):
+                self.b.carrera(presupuesto_fases_s=fases)
+        self.b.carrera(presupuesto_fases_s={"acoplar": None, "intercambiar": 4.})
+        self.b.carrera(pit_s=6., presupuesto_fases_s={"intercambiar": 6.})
+
+    def test_acople_aborta_si_el_pit_ya_agoto_su_presupuesto(self):
+        def lento(orden):
+            self.b.reloj.paso(1.)
+        with patch.object(self.b, "ajustar", lento), self.assertRaisesRegex(FalloDeCarrera, "durante el acople"):
+            self.b.carrera(pit_s=.8).ejecutar(1)
+
+    def test_pit_s_define_el_cumplimiento(self):
+        c = self.b.carrera(pit_s=3.)
+        c.ejecutar(1)
+        self.assertEqual([p["en_10s"] for p in c.pits], [p["duracion_s"] <= 3. for p in c.pits])
+        self.assertIn(False, [p["en_10s"] for p in c.pits])
+
     def test_sin_estado_no_solicita_por_defecto(self):
         with patch.object(self.b, "estado_estacion", return_value=None):
             with self.assertRaisesRegex(FalloDeCarrera, "ESPERANDO"):

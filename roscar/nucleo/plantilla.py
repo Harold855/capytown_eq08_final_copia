@@ -6,7 +6,7 @@ from typing import Protocol
 from app_equipo.geometria import finitos
 from .carrera import Carrera
 from .tipos import Lectura, Respuesta, SolicitudNoEnviada
-from .movimiento import Ejecutor, Sintonizacion
+from .movimiento import Ejecutor, Limites, Sintonizacion
 from .navegacion import Escalas, Marco
 
 
@@ -115,9 +115,9 @@ def preparar(io, datos, entrada_mux_verificada, registro=None):
     """La entrada autorizada se obtiene de la configuración real del mux del curso."""
     s = Sintonizacion(**datos["sintonizacion"])
     motor = Ejecutor(io.twist, lambda: io.estado().habilitado(), s,
-                     datos["topico_equipo"], entrada_mux_verificada)
+                     datos["topico_equipo"], entrada_mux_verificada, limites=Limites(**datos["limites"]))
     docks = {int(n): Marco(*p) for n, p in datos["docks_mapa"].items()}
     acople = datos["acople"]
     puerto = Plantilla(io, motor, acople.get("permitir_sin_estado", False))
     return Carrera(puerto, datos["equipo"], docks, Escalas(**datos["escalas"]),
-                   registro=registro, **acople)
+                   registro=registro, **acople, **datos.get("presupuesto", {}))

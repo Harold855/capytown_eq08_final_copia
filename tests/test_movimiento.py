@@ -1,7 +1,7 @@
 import unittest
 from banco.calibrar import estimar
 from banco.tanda import Reloj
-from roscar.nucleo.movimiento import Ejecutor, Sintonizacion
+from roscar.nucleo.movimiento import Ejecutor, Limites, Sintonizacion
 from roscar.nucleo.navegacion import Escalas, Marco, Tramo
 from roscar.nucleo.plantilla import Estado, Plantilla
 
@@ -21,6 +21,24 @@ class MovimientoTest(unittest.TestCase):
         for ruta, aprobada in [(None,None),("/cmd_vel","/cmd_vel"),("/x","/y"),("x","x")]:
             with self.assertRaises(ValueError):
                 self.crear(ruta, aprobada)
+
+    def test_limites_rechazan_sintonizacion_y_mandos_excesivos(self):
+        publicar = lambda t, v, w: self.ordenes.append((v, w))
+        with self.assertRaises(ValueError):
+            Ejecutor(publicar, lambda: True, Sintonizacion(.4, 1., .05), "/mux/equipo", "/mux/equipo",
+                     limites=Limites(.3, 1.))
+        motor = Ejecutor(publicar, lambda: True, Sintonizacion(.1, 1., .05), "/mux/equipo", "/mux/equipo",
+                         self.reloj, self.reloj.paso, limites=Limites(.3, 1.))
+        list(motor.pulsos(0, .1))
+        self.assertTrue(self.ordenes)
+        self.ordenes.clear()
+        for lineal, angular in ((.31, 0.), (0., -1.2)):
+            with self.assertRaises(ValueError):
+                motor._enviar(lineal, angular)
+        self.assertEqual(self.ordenes, [])
+        for malo in ((0, 1), (.3, 0), (float("nan"), 1)):
+            with self.assertRaises(ValueError):
+                Limites(*malo)
 
     def test_revocar_permiso_emite_cero(self):
         it = self.motor.pulsos(-90, 1.)

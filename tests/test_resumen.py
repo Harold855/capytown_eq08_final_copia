@@ -27,6 +27,15 @@ class ResumenTest(unittest.TestCase):
         self.assertGreater(e2["reserva_s_sugerida"], e2["fases"]["intercambiar_s"]["max"])
         self.assertLess(e2["reserva_s_sugerida"], 10)
 
+    def test_presupuesto_sugerido_suma_y_avisa_si_no_cabe(self):
+        filas = [{"acoplar_s": "2", "esperar_s": "1", "intercambiar_s": "5", "confirmar_s": ".5", "salir_s": ".2"}]
+        r = resumen.presupuesto_sugerido(filas)
+        self.assertEqual(r["presupuesto_fases_s"]["intercambiar"], 5.75)
+        self.assertEqual(r["suma_s"], 10.0)
+        self.assertTrue(r["cabe"])
+        self.assertFalse(resumen.presupuesto_sugerido(filas, margen=1.5)["cabe"])
+        self.assertEqual(resumen.presupuesto_sugerido([{"acoplar_s": ""}])["presupuesto_fases_s"], {})
+
     def test_percentil_con_pocos_datos_es_el_maximo(self):
         self.assertEqual(resumen.percentil([1, 5, 3], 95), 5)
         self.assertIsNone(resumen.percentil([], 95))

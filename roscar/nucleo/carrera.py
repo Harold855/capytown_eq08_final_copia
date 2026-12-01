@@ -5,7 +5,7 @@ from time import monotonic, sleep
 
 from app_equipo.geometria import TOLERANCIA_DEG, TOLERANCIA_M, finitos
 from .navegacion import Escalas, corregir
-from .pit import Pit
+from .pit import FASES_PIT, Pit
 from .tipos import FalloDeCarrera, PuertoCarro
 
 
@@ -31,7 +31,7 @@ class Carrera:
                  ganancia, edad_tag_s, captura_m, captura_deg, giro_acople_max_deg, reloj=monotonic,
                  *, objetivo_m=.035, objetivo_deg=5., max_correcciones=3,
                  espera_estacion_s=3., espera_sin_estado_s=.25, permitir_sin_estado=False,
-                 reserva_s=None, esperar=sleep, registro=None):
+                 reserva_s=None, esperar=sleep, registro=None, pit_s=10., presupuesto_fases_s=None):
         if (type(equipo) is not int or equipo <= 0 or set(docks) != {1, 2, 3, 4}
                 or not finitos(ganancia, edad_tag_s, captura_m, captura_deg, giro_acople_max_deg)
                 or not 0 < ganancia <= 1 or edad_tag_s <= 0
@@ -53,9 +53,16 @@ class Carrera:
         self.max_correcciones = max_correcciones
         self.espera_estacion_s, self.esperar = espera_estacion_s, esperar
         self.espera_sin_estado_s, self.permitir_sin_estado = espera_sin_estado_s, permitir_sin_estado
+        self.pit_s = pit_s
         self.reserva_s = {int(n): v for n, v in (reserva_s or {}).items()}
-        if any(n not in docks or not finitos(v) or not 0 <= v < 10 for n, v in self.reserva_s.items()):
+        if not finitos(pit_s) or pit_s <= 0 or any(
+                n not in docks or not finitos(v) or not 0 <= v < pit_s for n, v in self.reserva_s.items()):
             raise ValueError("Reserva por estación fuera del presupuesto de pit")
+        # Tope por fase; las fases sin medir (null) no se vigilan.
+        self.fases_s = {k: v for k, v in (presupuesto_fases_s or {}).items() if v is not None}
+        if (not set(self.fases_s) <= set(FASES_PIT) or not finitos(*self.fases_s.values())
+                or any(v <= 0 for v in self.fases_s.values()) or sum(self.fases_s.values()) > pit_s):
+            raise ValueError("Los topes por fase deben ser positivos y sumar a lo sumo el presupuesto del pit")
         self.registro, self.fase = registro, Fase.ESPERA
         self.pieza = None
 
@@ -138,6 +145,8 @@ class Carrera:
                 raise FalloDeCarrera("Fuera de la zona de captura enseñada")
             if fila["correcciones"] == self.max_correcciones:
                 raise FalloDeCarrera("Acople agotado")
+            if "freno" in fila and self.reloj() >= fila["freno"] + self.pit_s:
+                raise FalloDeCarrera("Presupuesto del pit agotado durante el acople")
             self.permiso()
             orden = corregir(pose, self.escalas, self.ganancia, objetivo_m)
             if max(abs(orden.giro_inicial_deg), abs(orden.giro_final_deg)) > self.giro_acople_max_deg:
@@ -151,7 +160,7 @@ class Carrera:
     def pose_lista_para_solicitar(self, estacion, pose, fila):
         inicio = self.reloj()
         limite = min(inicio + self.espera_estacion_s,
-                     fila["freno"] + 10 - self.reserva_s.get(estacion, 0.))
+                     fila["freno"] + self.pit_s - self.reserva_s.get(estacion, 0.))
         fila["etapa"] = "esperando estación"
         refrescar = False
         hubo_estado = False

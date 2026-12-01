@@ -10,7 +10,7 @@ from time import monotonic, sleep
 
 from app_equipo.geometria import angulo
 from banco.calibrar import estimar
-from roscar.nucleo.movimiento import Ejecutor, Sintonizacion
+from roscar.nucleo.movimiento import Ejecutor, Limites, Sintonizacion
 
 CAMPOS = ("robot", "sesion", "tipo", "comandado", "medido", "odom", "hora")
 MAX_RECTA_M, MAX_GIRO_DEG = 1.0, 180.
@@ -93,6 +93,8 @@ def main(argv=None):
     p.add_argument("--giro-deg", type=float, default=90.)
     p.add_argument("--velocidad", type=float, help="m/s; por defecto roscar1.json")
     p.add_argument("--giro-rad-s", type=float, help="rad/s; por defecto roscar1.json")
+    p.add_argument("--limite-lineal", type=float, help="m/s; por defecto limites de roscar1.json")
+    p.add_argument("--limite-angular", type=float, help="rad/s; por defecto limites de roscar1.json")
     p.add_argument("--roscar", type=Path, default=Path("configuracion/roscar1.json"))
     p.add_argument("--conexion", type=Path, default=Path("configuracion/ros.json"))
     p.add_argument("--salida", type=Path, default=Path("experimentos/caracterizacion.csv"))
@@ -103,8 +105,11 @@ def main(argv=None):
         sint = Sintonizacion(a.velocidad or s["velocidad_m_s"], a.giro_rad_s or s["giro_rad_s"],
                              s["periodo_s"], s["ceros_parada"])
         ensayos = plan(a.n, a.recta_m, a.giro_deg)
+        lim = carro["limites"]
+        limites = Limites(a.limite_lineal or lim["lineal_max_m_s"], a.limite_angular or lim["angular_max_rad_s"])
+        limites.validar(sint)
     except (TypeError, ValueError) as error:
-        p.error(f"{error}. Fijar velocidad y giro con --velocidad y --giro-rad-s o en roscar1.json")
+        p.error(f"{error}. Fijar velocidad, giro y límites con las opciones o en roscar1.json")
     topico = conexion["entrada_mux"]
     if not topico:
         p.error("Completar entrada_mux en ros.json")
@@ -139,7 +144,7 @@ def main(argv=None):
         m.linear.x, m.angular.z = float(lineal), float(angular)
         publicador.publish(m)
 
-    ejecutor = Ejecutor(publicar, lambda: True, sint, topico, topico)
+    ejecutor = Ejecutor(publicar, lambda: True, sint, topico, topico, limites=limites)
     try:
         sesion(ejecutor, leer_pose, input, escritor_csv(a.salida), a.sesion, ensayos)
     finally:

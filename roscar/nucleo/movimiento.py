@@ -20,10 +20,25 @@ class Sintonizacion:
             raise ValueError("Falta sintonización del ROSCar 1")
 
 
+@dataclass(frozen=True)
+class Limites:
+    """Velocidades máximas del ROSCar 1 que nunca se superan, ni siquiera por un mando erróneo."""
+    lineal_max_m_s: float
+    angular_max_rad_s: float
+
+    def __post_init__(self):
+        if not finitos(self.lineal_max_m_s, self.angular_max_rad_s) or min(self.lineal_max_m_s, self.angular_max_rad_s) <= 0:
+            raise ValueError("Falta fijar los límites de velocidad del ROSCar 1")
+
+    def validar(self, s):
+        if s.velocidad_m_s > self.lineal_max_m_s or s.giro_rad_s > self.angular_max_rad_s:
+            raise ValueError("La sintonización supera los límites de velocidad")
+
+
 class Ejecutor:
     """La salida inyectada escribe exclusivamente a la entrada de equipo del mux."""
     def __init__(self, publicar, autorizado, sintonizacion, topico, entrada_mux_equipo,
-                 reloj=monotonic, esperar=sleep):
+                 reloj=monotonic, esperar=sleep, limites=None):
         if (not isinstance(topico, str) or not topico.startswith("/")
                 or topico != entrada_mux_equipo or topico.rstrip("/") == "/cmd_vel"
                 or topico.endswith("/") or "//" in topico):
@@ -31,7 +46,17 @@ class Ejecutor:
         self.publicar, self.autorizado = publicar, autorizado
         self.s, self.reloj, self.esperar = sintonizacion, reloj, esperar
         self.topico = topico
+        self.limites = limites
+        if limites is not None:
+            limites.validar(sintonizacion)
         self.ultimo_freno = None
+
+    def _enviar(self, lineal, angular):
+        lim = self.limites
+        if lim is not None and (abs(lineal) > lim.lineal_max_m_s * (1 + 1e-9)
+                                or abs(angular) > lim.angular_max_rad_s * (1 + 1e-9)):
+            raise ValueError("Mando por encima del límite de velocidad")
+        self.publicar(self.topico, lineal, angular)
 
     def detener(self):
         self.ultimo_freno = None
@@ -68,7 +93,7 @@ class Ejecutor:
                 while self.reloj() < fin:
                     if self.autorizado() is not True:
                         raise RuntimeError("Movimiento inhibido")
-                    self.publicar(self.topico, *velocidades)
+                    self._enviar(*velocidades)
                     yield
                     pendiente = fin - self.reloj()
                     if pendiente > 0:

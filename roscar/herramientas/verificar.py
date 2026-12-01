@@ -5,16 +5,20 @@ from pathlib import Path
 
 from app_equipo.geometria import cargar_mesa
 from roscar.nucleo.carrera import Carrera
-from roscar.nucleo.movimiento import Sintonizacion
+from roscar.nucleo.movimiento import Limites, Sintonizacion
 from roscar.nucleo.navegacion import Escalas, Marco
 
 ARCHIVOS = {"roscar": "roscar1.json", "ros": "ros.json", "vision": "vision.json", "mesas": "mesas.json"}
 
 
+OPCIONALES = ("presupuesto.",)  # los topes por fase sin medir simplemente no se vigilan
+
+
 def pendientes(valor, ruta=""):
-    """Rutas de los campos todavía en null."""
+    """Rutas de los campos obligatorios todavía en null."""
     if valor is None:
-        yield ruta
+        if not ruta.startswith(OPCIONALES):
+            yield ruta
     elif isinstance(valor, dict):
         for clave, v in valor.items():
             yield from pendientes(v, f"{ruta}.{clave}" if ruta else clave)
@@ -45,6 +49,12 @@ def invalidos_roscar(d):
         errores.append("topico_equipo debe ser la entrada del equipo en twist_mux, no /cmd_vel")
     if completo(d["sintonizacion"]):
         errores += _intentar("sintonizacion", lambda: Sintonizacion(**d["sintonizacion"]))
+    if completo(d["limites"]):
+        errores += _intentar("limites", lambda: Limites(**d["limites"]))
+        if completo(d["sintonizacion"]):
+            errores += _intentar("sintonizacion", lambda: Limites(**d["limites"]).validar(Sintonizacion(**d["sintonizacion"])))
+    errores += _intentar("presupuesto", lambda: Carrera(None, 1, {n: Marco(n, 0, 0) for n in range(1, 5)},
+                         Escalas(1, 1, .5, .1), 1., .5, .25, 35, 120, **d["presupuesto"]))
     if completo(d["escalas"]):
         errores += _intentar("escalas", lambda: Escalas(**d["escalas"]))
     docks = None

@@ -73,6 +73,17 @@ class ArranqueTest(unittest.TestCase):
         self.assertIn("FALLA  imagen /camara: no llegan mensajes", texto)
         self.assertIn("mux /mux/equipo: 1 suscriptores", texto)
 
+    def test_caracterizar_exige_limites_y_los_respeta(self):
+        from contextlib import redirect_stderr
+        import io
+        from roscar.herramientas import caracterizar
+        with TemporaryDirectory() as d:
+            base = ["--sesion", "s", "--velocidad", "1", "--giro-rad-s", "3", "--salida", str(Path(d) / "c.csv"),
+                    "--conexion", str(self.conexion(d))]
+            for extra in ([], ["--limite-lineal", ".5", "--limite-angular", "3.5"]):
+                with self.assertRaises(SystemExit), redirect_stderr(io.StringIO()):
+                    caracterizar.main(base + extra)
+
     def test_caracterizar_ejecuta_una_sesion_completa(self):
         from contextlib import redirect_stdout
         import io
@@ -83,7 +94,7 @@ class ArranqueTest(unittest.TestCase):
         with TemporaryDirectory() as d, ros_falso(Robot()), redirect_stdout(io.StringIO()) as salida, \
                 patch("builtins.input", lambda _="": next(respuestas)):
             csv_ruta = Path(d) / "c.csv"
-            caracterizar.main(["--sesion", "s1", "--n", "1", "--recta-m", ".5", "--giro-deg", "90",
+            caracterizar.main(["--limite-lineal", "1.2", "--limite-angular", "3.5", "--sesion", "s1", "--n", "1", "--recta-m", ".5", "--giro-deg", "90",
                                "--velocidad", "1", "--giro-rad-s", "3", "--salida", str(csv_ruta),
                                "--conexion", str(self.conexion(d))])
             filas = csv_ruta.read_text(encoding="utf-8").splitlines()

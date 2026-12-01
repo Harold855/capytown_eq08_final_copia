@@ -23,6 +23,7 @@ def con_carpeta(cambios=None):
 def completar_roscar(d):
     d.update(equipo=1, topico_equipo="/mux/equipo")
     d["sintonizacion"].update(velocidad_m_s=.1, giro_rad_s=.5)
+    d["limites"].update(lineal_max_m_s=.3, angular_max_rad_s=1.)
     d["escalas"].update(cd=1., ca=1., alpha=.3, paso_max=.05)
     d["acople"].update(ganancia=.8, edad_tag_s=.5, captura_m=.25, captura_deg=35, giro_acople_max_deg=120)
     d["docks_mapa"] = {"1": [0, 0, 0], "2": [1, 0, 0], "3": [1, 1, 90], "4": [0, 1, 180]}
@@ -66,6 +67,25 @@ class VerificarTest(unittest.TestCase):
         self.assertIn("twist_mux", texto)
         self.assertIn("acople", texto)
         self.assertIn("docks coinciden", texto)
+
+    def test_sintonizacion_no_puede_superar_los_limites(self):
+        def mal(d):
+            completar_roscar(d)
+            d["sintonizacion"]["velocidad_m_s"] = .5
+        with con_carpeta({"roscar1.json": mal}) as carpeta:
+            _, errores = verificar.revisar(carpeta)["roscar1.json"]
+        self.assertTrue(any("límites" in e for e in errores))
+
+    def test_topes_por_fase_son_opcionales_pero_no_pueden_sumar_mas_que_el_pit(self):
+        with con_carpeta({"roscar1.json": completar_roscar}) as carpeta:
+            self.assertEqual(verificar.revisar(carpeta)["roscar1.json"], ([], []))
+
+        def mal(d):
+            completar_roscar(d)
+            d["presupuesto"]["presupuesto_fases_s"].update(acoplar=6., intercambiar=6.)
+        with con_carpeta({"roscar1.json": mal}) as carpeta:
+            _, errores = verificar.revisar(carpeta)["roscar1.json"]
+        self.assertTrue(any("presupuesto" in e for e in errores))
 
     def test_mux_debe_coincidir_con_el_topico_del_equipo(self):
         def ros(d):

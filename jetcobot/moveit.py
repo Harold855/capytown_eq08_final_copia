@@ -62,11 +62,25 @@ def pose_ros(punto, inclinacion, tipo):
     return p
 
 
+class _Pose:
+    def __init__(self):
+        self.position = type("P", (), {})()
+        self.orientation = type("O", (), {})()
+
+
+def cuaternion(punto, inclinacion):
+    """(x, y, z, w) con el que se envía `punto` a MoveIt: la misma convención que usan IK y caminos cartesianos."""
+    p = pose_ros(punto, inclinacion, _Pose)
+    o = p.orientation
+    return o.x, o.y, o.z, o.w
+
+
 class PlanificadorMoveIt:
     def __init__(self, nodo, datos, inclinacion):
         from geometry_msgs.msg import Pose
         from moveit_msgs.msg import PlanningSceneComponents
-        from moveit_msgs.srv import GetCartesianPath, GetPlanningScene, GetPositionIK, GetStateValidity
+        from moveit_msgs.srv import (GetCartesianPath, GetPlanningScene, GetPositionFK, GetPositionIK,
+                                     GetStateValidity)
 
         self.nodo, self.inclinacion, self.pose = nodo, inclinacion, Pose
         self.grupo, self.base, self.tcp = (datos[k] for k in ("grupo", "base", "tcp"))
@@ -88,7 +102,7 @@ class PlanificadorMoveIt:
                             PlanningSceneComponents.OCTOMAP |
                             PlanningSceneComponents.TRANSFORMS)
         servicios = {"escena": GetPlanningScene, "ik": GetPositionIK, "tramo": GetCartesianPath,
-                     "estado": GetStateValidity}
+                     "estado": GetStateValidity, "fk": GetPositionFK}
         self._servicios = {k: (tipo, nodo.create_client(tipo, datos["servicios"][k]))
                            for k, tipo in servicios.items()}
 
@@ -134,6 +148,23 @@ class PlanificadorMoveIt:
             raise ValueError("Faltan objetos de la estación o la envolvente adjunta de pinza y pieza")
         posiciones(escena.robot_state, self.articulaciones)
         return escena
+
+    def fk_tcp(self, escena, q, limite, cancelar=None):
+        """Pose del TCP según el modelo para las articulaciones `q` (rad): ((x, y, z) en m, (x, y, z, w))."""
+        estado = deepcopy(escena.robot_state)
+        self._aplicar_articulaciones(estado, self.articulaciones, tuple(q))
+        req = self._peticion("fk")
+        req.header.frame_id = self.base
+        req.fk_link_names = [self.tcp]
+        req.robot_state = estado
+        r = self._servicio("fk", req, limite, cancelar)
+        if r.error_code.val != 1 or len(r.pose_stamped) != 1:
+            raise ValueError("MoveIt no calculó la cinemática directa del TCP")
+        p = r.pose_stamped[0]
+        if p.header.frame_id not in ("", self.base):
+            raise ValueError(f"La cinemática directa llegó en el marco {p.header.frame_id}, no en {self.base}")
+        o = p.pose.orientation
+        return (p.pose.position.x, p.pose.position.y, p.pose.position.z), (o.x, o.y, o.z, o.w)
 
     def _valido(self, estado, limite, cancelar):
         req = self._peticion("estado")

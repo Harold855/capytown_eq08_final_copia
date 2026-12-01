@@ -14,6 +14,7 @@
     "escena": "/get_planning_scene",
     "ik": "/compute_ik",
     "tramo": "/compute_cartesian_path",
-    "estado": "/check_state_validity"
+    "estado": "/check_state_validity",
+    "fk": "/compute_fk"
   }
 }

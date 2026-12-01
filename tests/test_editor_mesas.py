@@ -8,10 +8,13 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from app_equipo.adaptador import ConfigBrazo
+from app_equipo.adaptador import ConfigBrazo, PuertoConfirmado
 from app_equipo.estrategia import planificar
 from app_equipo.geometria import PoseDock, Punto, cargar_mesa
+from banco.tanda import Reloj
 from jetcobot import editor_mesas as ed
+from jetcobot.brazo import BrazoPyMyCobot
+from tests.brazo_simulado import BrazoSimulado, McFalso
 
 CFG = ConfigBrazo(velocidad=30, tolerancia_pos_mm=2., tolerancia_ang_deg=2., pinza_abierta=100., pinza_vacia=0.,
                   pinza_con_pieza=30., tolerancia_pinza=5., area_m=((-.3, .3), (-.3, .3), (-.2, .25)),
@@ -155,6 +158,79 @@ class SecuenciaTest(unittest.TestCase):
         self.assertEqual(ed.clave([100.04, -50.06, 20, -180, 0, 90]), "100.0,-50.1,20.0,-180.0,0.0,90.0")
 
 
+class VerificacionTest(unittest.TestCase):
+    def montar(self, **kw):
+        reloj = Reloj()
+        sim = BrazoSimulado(reloj, velocidad_mm_s=200., **kw)
+        brazo = BrazoPyMyCobot(McFalso(sim))
+        return reloj, sim, brazo, PuertoConfirmado(brazo, CFG, reloj, reloj.paso)
+
+    def test_verifica_cada_punto_y_guarda_angulos_y_error(self):
+        reloj, sim, brazo, puerto = self.montar()
+        mesa = cargar_mesa(datos_completos()["E1"], 1)
+        puntos = ed.puntos_unicos(ed.puntos_de_secuencia(mesa, 1, ranuras=(0,)))
+        guardados, articulares = [], {}
+        hechos, fallos = ed.verificar_en_brazo(puerto, brazo, 1, puntos, articulares, lambda d: guardados.append(json.dumps(d)),
+                                               ahora=lambda: __import__("datetime").datetime(2026, 12, 1), avisar=lambda *_: None)
+        self.assertEqual((hechos, fallos), (len(puntos), []))
+        reg = articulares["E1"]
+        self.assertEqual(len(reg), len(puntos))
+        un = next(iter(reg.values()))
+        self.assertEqual(len(un["angulos"]), 6)
+        self.assertLess(un["error_mm"], 2.)
+        self.assertEqual(len(guardados), len(puntos))   # se guarda tras cada punto
+        # con todo verificado, la revisión articular no tiene objeciones
+        self.assertEqual(ed.revisar_articulares(articulares, 1, puntos, puerto), [])
+
+    def test_sin_verificar_o_con_error_se_informa(self):
+        reloj, sim, brazo, puerto = self.montar()
+        puntos = ed.puntos_unicos(ed.puntos_de_secuencia(cargar_mesa(datos_completos()["E1"], 1), 1, ranuras=(0,)))
+        problemas = ed.revisar_articulares({}, 1, puntos, puerto)
+        self.assertEqual(len(problemas), len(puntos))
+        self.assertTrue(problemas[0].startswith("sin verificar"))
+        k = ed.clave(puerto.coords_destino(puntos[0][1]))
+        malo = {"E1": {k: {"angulos": [0] * 6, "error_mm": 5., "error_deg": 0., "hora": "x"}}}
+        self.assertTrue(any("error de 5.0 mm" in p for p in ed.revisar_articulares(malo, 1, puntos[:1], puerto)))
+        limite = {"E1": {k: {"angulos": [167.] + [0] * 5, "error_mm": 0., "error_deg": 0., "hora": "x"}}}
+        self.assertTrue(any("cerca de su límite" in p for p in ed.revisar_articulares(limite, 1, puntos[:1], puerto, [(-168, 168)] * 6)))
+
+    def test_se_detiene_en_el_primer_fallo_y_conserva_lo_hecho(self):
+        reloj, sim, brazo, puerto = self.montar()
+        puntos = ed.puntos_unicos(ed.puntos_de_secuencia(cargar_mesa(datos_completos()["E1"], 1), 1, ranuras=(0,)))
+        articulares = {}
+        orig = brazo.enviar_coords
+        cuenta = {"n": 0}
+
+        def enviar(c, v):
+            cuenta["n"] += 1
+            if cuenta["n"] == 3:
+                sim.atascado = True
+            orig(c, v)
+        brazo.enviar_coords = enviar
+        hechos, fallos = ed.verificar_en_brazo(puerto, brazo, 1, puntos, articulares, lambda d: None, plazo_s=1., avisar=lambda *_: None)
+        self.assertEqual(hechos, 2)
+        self.assertEqual(len(fallos), 1)
+        self.assertIn("Venció el plazo", fallos[0])
+        self.assertEqual(len(articulares["E1"]), 2)
+        self.assertGreaterEqual(sim.detenciones, 1)
+
+    def test_si_el_brazo_llega_pero_no_devuelve_angulos(self):
+        reloj, sim, brazo, puerto = self.montar()
+        puntos = ed.puntos_unicos(ed.puntos_de_secuencia(cargar_mesa(datos_completos()["E1"], 1), 1, ranuras=(0,)))[:1]
+        brazo.leer_angulos = lambda: None
+        hechos, fallos = ed.verificar_en_brazo(puerto, brazo, 1, puntos, {}, lambda d: None, avisar=lambda *_: None)
+        self.assertEqual(hechos, 0)
+        self.assertIn("no devolvió", fallos[0])
+
+    def test_una_articulacion_en_el_limite_detiene_la_verificacion(self):
+        reloj, sim, brazo, puerto = self.montar()
+        puntos = ed.puntos_unicos(ed.puntos_de_secuencia(cargar_mesa(datos_completos()["E1"], 1), 1, ranuras=(0,)))
+        hechos, fallos = ed.verificar_en_brazo(puerto, brazo, 1, puntos, {}, lambda d: None, avisar=lambda *_: None,
+                                               limites=[(-1., 100.)] + [(-500., 500.)] * 5)
+        self.assertEqual(hechos, 1)
+        self.assertIn("límite", fallos[0])
+
+
 class AsistenteTest(unittest.TestCase):
     def test_teclear_saltar_y_repetir_ante_error(self):
         d = vacios()
@@ -239,25 +315,108 @@ class LineaDeComandosTest(unittest.TestCase):
         with TemporaryDirectory() as t:
             tmp = Path(t)
             self.preparar(tmp)
-            codigo, texto = self.ejecutar(tmp, "revisar", "1")
+            codigo, texto = self.ejecutar(tmp, "revisar", "1", "--sin-articular", "--sin-trayectorias")
             self.assertEqual(codigo, 0)
             salida = tmp/"rutas.json"
             with patch.object(ed, "abrir_moveit", abrir), patch.object(ed, "abrir_brazo") as hardware:
-                codigo, texto = self.ejecutar(tmp, "verificar", "2", "--ranuras", "1", "--salida", str(salida))
+                codigo, texto = self.ejecutar(tmp, "planificar", "2", "--ranuras", "1", "--salida", str(salida), "--sin-modelo")
             hardware.assert_not_called()
             self.assertEqual(codigo, 0, texto)
-            caso = json.loads(salida.read_text())["casos"][0]
+            self.assertIn("modelo de MoveIt sin comprobar", texto)
+            caso = json.loads(salida.read_text())["estaciones"]["E2"]["casos"][0]
             self.assertTrue(caso["ok"])
             self.assertEqual(len(caso["tramos"]), 13)
 
-    def test_verificar_exige_poses_completas(self):
+    def test_planificar_exige_poses_completas(self):
         with TemporaryDirectory() as t:
             tmp = Path(t)
             self.preparar(tmp, vacios())
             with patch.object(ed, "abrir_moveit") as moveit:
-                codigo, _ = self.ejecutar(tmp, "verificar", "1")
+                codigo, _ = self.ejecutar(tmp, "planificar", "1", "--sin-modelo")
             self.assertNotEqual(codigo, 0)
             moveit.assert_not_called()
+
+    def test_revisar_exige_verificacion_fisica_y_planificacion(self):
+        with TemporaryDirectory() as t:
+            tmp = Path(t)
+            self.preparar(tmp)
+            codigo, texto = self.ejecutar(tmp, "revisar", "1")
+            self.assertEqual(codigo, 1)
+            self.assertIn("ARTICULAR sin verificar", texto)
+            self.assertIn("TRAYECTORIA sin planificar", texto)
+            codigo, texto = self.ejecutar(tmp, "revisar", "1", "--sin-articular")
+            self.assertEqual((codigo, "ARTICULAR" in texto), (1, False))
+            self.assertEqual(self.ejecutar(tmp, "revisar", "1", "--sin-articular", "--sin-trayectorias")[0], 0)
+
+    def test_revisar_acepta_la_planificacion_vigente_y_rechaza_la_vieja(self):
+        with TemporaryDirectory() as t:
+            tmp = Path(t)
+            self.preparar(tmp)
+            datos = datos_completos()
+            mesa = cargar_mesa(datos["E1"], 1)
+            casos = [{"caso": et, "ok": True, "tramos": []} for et, _ in ed.secuencias(mesa, 1, (0, 1, 2, 3), False)]
+            informe = {"estaciones": {"E1": {"huella": ed.huella_estacion(datos, 1), "casos": casos}}}
+            (tmp / "rutas.json").write_text(json.dumps(informe))
+            args = ("revisar", "1", "--sin-articular", "--trayectorias", str(tmp / "rutas.json"))
+            self.assertEqual(self.ejecutar(tmp, *args)[0], 0)
+            casos[2]["ok"] = False
+            (tmp / "rutas.json").write_text(json.dumps(informe))
+            codigo, texto = self.ejecutar(tmp, *args)
+            self.assertEqual(codigo, 1)
+            self.assertIn("TRAYECTORIA sin planificar: ranura 3", texto)
+            casos[2]["ok"] = True
+            informe["estaciones"]["E1"]["huella"] = "otra"
+            (tmp / "rutas.json").write_text(json.dumps(informe))
+            self.assertIn("las poses cambiaron", self.ejecutar(tmp, *args)[1])
+
+    def test_planificar_exige_el_modelo_comprobado(self):
+        from jetcobot.comprobar_modelo import huella
+        with TemporaryDirectory() as t:
+            tmp = Path(t)
+            self.preparar(tmp)
+            with patch.object(ed, "abrir_moveit") as moveit:
+                codigo, _ = self.ejecutar(tmp, "planificar", "1", "--modelo", str(tmp / "modelo.json"))
+            self.assertNotEqual(codigo, 0)
+            moveit.assert_not_called()
+
+            @contextmanager
+            def abrir(*_):
+                yield SimpleNamespace(leer_escena=lambda *_: None, resolver_reposo=lambda *_: "i", plazo=5,
+                                      planificar=lambda i, puntos, _: [SimpleNamespace(punto=p, articulaciones=("a",), inicio=(0.,), fin=(.1,)) for p in puntos])
+            (tmp / "modelo.json").write_text(json.dumps({"ok": True, "huella": huella(tmp / "moveit.json", tmp / "c.json")}))
+            with patch.object(ed, "abrir_moveit", abrir):
+                codigo, texto = self.ejecutar(tmp, "planificar", "1", "--modelo", str(tmp / "modelo.json"), "--salida", str(tmp / "r.json"))
+            self.assertEqual(codigo, 0, texto)
+            self.assertNotIn("sin comprobar", texto)
+
+    def test_planificar_varias_estaciones_no_se_pisan(self):
+        @contextmanager
+        def abrir(*_):
+            yield SimpleNamespace(leer_escena=lambda *_: None, resolver_reposo=lambda *_: "i", plazo=5,
+                                  planificar=lambda i, puntos, _: [SimpleNamespace(punto=p, articulaciones=("a",), inicio=(0.,), fin=(.1,)) for p in puntos])
+        with TemporaryDirectory() as t:
+            tmp = Path(t)
+            self.preparar(tmp)
+            with patch.object(ed, "abrir_moveit", abrir):
+                for e in ("1", "2"):
+                    self.ejecutar(tmp, "planificar", e, "--ranuras", "1", "--sin-modelo", "--salida", str(tmp / "r.json"))
+            self.assertEqual(sorted(json.loads((tmp / "r.json").read_text())["estaciones"]), ["E1", "E2"])
+
+    def test_verificar_fisico_mueve_el_brazo_y_deja_que_revisar_pase(self):
+        with TemporaryDirectory() as t:
+            tmp = Path(t)
+            self.preparar(tmp)
+            self.assertNotEqual(self.ejecutar(tmp, "verificar", "1")[0], 0)   # sin --zona-segura
+            reloj = Reloj()
+            sim = BrazoSimulado(reloj, velocidad_mm_s=300.)
+            brazo = BrazoPyMyCobot(McFalso(sim))
+            with patch.object(ed, "abrir_brazo", lambda *a: brazo), \
+                    patch.object(ed, "PUERTO", lambda b, c: PuertoConfirmado(b, c, reloj, reloj.paso)):
+                codigo, texto = self.ejecutar(tmp, "verificar", "1", "--zona-segura")
+                self.assertEqual(codigo, 0, texto)
+                self.assertIn("sin fallos", texto)
+                codigo, texto = self.ejecutar(tmp, "revisar", "1", "--sin-trayectorias")
+            self.assertEqual((codigo, "ARTICULAR" in texto), (0, False), texto)
 
     def test_cuna_desde_tcp_invierte_la_transformacion_de_mesa(self):
         with TemporaryDirectory() as t:

@@ -1,5 +1,7 @@
 """Introduce y verifica las poses de configuracion/mesas.json y las convierte en configuraciones articulares verificadas."""
 import argparse
+from datetime import datetime
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -10,6 +12,7 @@ from app_equipo.adaptador import PuertoConfirmado
 from app_equipo.estrategia import INTERCAMBIOS, planificar
 from app_equipo.geometria import PoseDock, Punto, angulo, cargar_mesa, formatear, rotar
 from .brazo import abrir_brazo, cargar_config
+from .comprobar_modelo import modelo_valido
 from .moveit import abrir_moveit
 
 MARGEN_ARTICULAR_DEG = 3.
@@ -182,6 +185,65 @@ def cerca(angulos, limites, margen=MARGEN_ARTICULAR_DEG):
     return [i + 1 for i, (a, (lo, hi)) in enumerate(zip(angulos, limites)) if a - lo < margen or hi - a < margen]
 
 
+def puntos_unicos(puntos):
+    """La verificación física no necesita repetir un punto ya alcanzado: conserva el primer orden."""
+    vistos, salida = set(), []
+    for etiqueta, punto in puntos:
+        if punto not in vistos:
+            vistos.add(punto)
+            salida.append((etiqueta, punto))
+    return salida
+
+
+def verificar_en_brazo(puerto, brazo, estacion, puntos, articulares, guardar_articulares, plazo_s=15., ahora=datetime.now,
+                       limites=None, avisar=print):
+    """Mueve el brazo a cada punto (en orden), lee dónde quedó y qué ángulos tiene, y lo guarda.
+
+    Se detiene en el primer fallo (el brazo no llegó, el firmware rechazó el punto, ángulo en el límite).
+    Devuelve (verificados, fallos)."""
+    reg = articulares.setdefault(f"E{estacion}", {})
+    hechos, fallos = 0, []
+    for etiqueta, punto in puntos:
+        destino = puerto.coords_destino(punto)
+        k = clave(destino)
+        try:
+            puerto.mover(punto, plazo_s=plazo_s)
+        except (TimeoutError, RuntimeError, ValueError) as error:
+            fallos.append(f"{etiqueta} [{k}]: {error}")
+            break
+        c, a = brazo.leer_coords(), brazo.leer_angulos()
+        if c is None or a is None:
+            fallos.append(f"{etiqueta} [{k}]: el brazo llegó pero no devolvió coordenadas o ángulos")
+            break
+        error_mm = sum((c[i] - destino[i]) ** 2 for i in range(3)) ** .5
+        error_deg = max(abs(angulo(c[i] - destino[i])) for i in (3, 4, 5))
+        reg[k] = {"angulos": a, "error_mm": round(error_mm, 2), "error_deg": round(error_deg, 2),
+                  "hora": ahora().isoformat(timespec="seconds")}
+        guardar_articulares(articulares)
+        hechos += 1
+        avisar(f"  ok {etiqueta}: error {error_mm:.1f} mm, {error_deg:.1f}°, ángulos {[round(v, 1) for v in a]}")
+        if limites and cerca(a, limites):
+            fallos.append(f"{etiqueta} [{k}]: articulación {cerca(a, limites)} a menos de {MARGEN_ARTICULAR_DEG:g}° de su límite")
+            break
+    return hechos, fallos
+
+
+def huella_estacion(datos, estacion):
+    """Hash de las poses de una estación: una planificación vale solo para estas poses."""
+    return hashlib.sha256(json.dumps(datos[f"E{estacion}"], sort_keys=True).encode()).hexdigest()
+
+
+def revisar_trayectorias(informe, estacion, esperados, huella):
+    """Qué casos de la secuencia no están planificados en MoveIt con las poses actuales."""
+    reg = informe.get("estaciones", {}).get(f"E{estacion}")
+    if reg is None:
+        return ["sin planificar: ejecutar editor_mesas planificar"]
+    if reg.get("huella") != huella:
+        return ["las poses cambiaron después de planificar: repetir editor_mesas planificar"]
+    buenos = {c["caso"] for c in reg["casos"] if c["ok"]}
+    return [f"sin planificar: {e}" for e in esperados if e not in buenos]
+
+
 # ----------------------------------------------------------------------------- interfaz
 def tabla_poses(datos, estacion):
     filas = []
@@ -245,6 +307,9 @@ def main(argv=None):
     r = sub.add_parser("revisar", help="comprueba las poses y si la secuencia tiene configuraciones articulares verificadas")
     r.add_argument("estacion", type=int, choices=range(1, 5), nargs="?")
     r.add_argument("--extremos", action="store_true", help="exige también el dock a ±4 cm y ±6°")
+    r.add_argument("--sin-articular", action="store_true", help="no exige la verificación física con el brazo")
+    r.add_argument("--sin-trayectorias", action="store_true", help="no exige la planificación en MoveIt 2")
+    r.add_argument("--trayectorias", type=Path, default=Path("experimentos/mesas_trayectorias.json"))
     i = sub.add_parser("introducir", help="pone una pose tecleada")
     i.add_argument("estacion", type=int, choices=range(1, 5))
     i.add_argument("nombre")
@@ -257,11 +322,21 @@ def main(argv=None):
     a.add_argument("estacion", type=int, choices=range(1, 5))
     a.add_argument("--desde-brazo", action="store_true", help="Enter captura la pose actual del brazo")
     a.add_argument("--soltar-torque", action="store_true", help="suelta el torque para guiar el brazo a mano (puede caer)")
-    v = sub.add_parser("verificar", help="planifica la secuencia completa en MoveIt 2 y exporta el resultado")
+    pl = sub.add_parser("planificar", help="planifica la secuencia completa en MoveIt 2 y exporta el resultado (el brazo no se mueve)")
+    pl.add_argument("estacion", type=int, choices=range(1, 5))
+    pl.add_argument("--extremos", action="store_true")
+    pl.add_argument("--ranuras", type=int, nargs="+", choices=range(1, 5), default=[1, 2, 3, 4])
+    pl.add_argument("--salida", type=Path, default=Path("experimentos/mesas_trayectorias.json"))
+    pl.add_argument("--modelo", type=Path, default=Path("experimentos/modelo_moveit.json"))
+    pl.add_argument("--sin-modelo", action="store_true", help="planifica sin haber comprobado el modelo contra el firmware")
+    v = sub.add_parser("verificar", help="mueve el brazo por la secuencia y guarda los ángulos de cada punto")
     v.add_argument("estacion", type=int, choices=range(1, 5))
     v.add_argument("--extremos", action="store_true")
     v.add_argument("--ranuras", type=int, nargs="+", choices=range(1, 5), default=[1, 2, 3, 4])
-    v.add_argument("--salida", type=Path, default=Path("experimentos/mesas_trayectorias.json"))
+    v.add_argument("--plazo-s", type=float, default=15.)
+    v.add_argument("--zona-segura", action="store_true")
+    v.add_argument("--puerto")
+    v.add_argument("--baudios", type=int)
     args = p.parse_args(argv)
     datos = json.loads(args.mesas.read_text(encoding="utf-8"))
 
@@ -321,18 +396,36 @@ def main(argv=None):
             for t in avisos:
                 print("   aviso  ", t)
             mal |= bool(pend or errores)
-            if not pend and not errores and cfg is not None and articulares:
-                puntos = puntos_de_secuencia(cargar_mesa(datos[f"E{e}"], e), e, extremos=args.extremos)
-                for t in revisar_articulares(articulares, e, puntos, PUERTO(None, cfg), limites, cfg.tolerancia_pos_mm, cfg.tolerancia_ang_deg):
-                    print("   ARTICULAR", t)
+            if not pend and not errores and cfg is not None:
+                mesa = cargar_mesa(datos[f"E{e}"], e)
+                if not args.sin_articular:
+                    puntos = puntos_unicos(puntos_de_secuencia(mesa, e, extremos=args.extremos))
+                    for t in revisar_articulares(articulares, e, puntos, PUERTO(None, cfg), limites, cfg.tolerancia_pos_mm, cfg.tolerancia_ang_deg):
+                        print("   ARTICULAR", t)
+                        mal = True
+                if not args.sin_trayectorias:
+                    informe = json.loads(args.trayectorias.read_text(encoding="utf-8")) if args.trayectorias.is_file() else {}
+                    esperados = [et for et, _ in secuencias(mesa, e, (0, 1, 2, 3), args.extremos)]
+                    for t in revisar_trayectorias(informe, e, esperados, huella_estacion(datos, e)):
+                        print("   TRAYECTORIA", t)
+                        mal = True
             elif cfg is None:
-                print("   aviso   jetcobot.json incompleto: no se pueden comprobar el área ni las configuraciones articulares")
+                print("   ERROR   jetcobot.json incompleto: no se pueden comprobar el área ni las configuraciones articulares")
+                mal = True
         return 1 if mal else 0
     if cfg is None:
         p.error("Completar jetcobot.json antes de comprobar la mesa")
     pend, errores, _ = revisar_estacion(datos, args.estacion, cfg)
     if pend or errores:
         p.error("Corrige primero las poses: " + "; ".join([f"falta {n}" for n in pend] + errores))
+    if args.orden == "verificar":
+        return verificar_fisico(p, args, datos, cfg, cdatos, articulares, limites)
+    if not args.sin_modelo:
+        valido, motivo = modelo_valido(args.modelo, args.moveit, args.config)
+        if not valido:
+            p.error(motivo + ". Con --sin-modelo se planifica igualmente, pero el resultado no demuestra nada sobre el brazo real")
+    else:
+        print("ATENCIÓN: modelo de MoveIt sin comprobar contra el firmware")
     mesa = cargar_mesa(datos[f"E{args.estacion}"], args.estacion)
     puerto = PUERTO(None, cfg)
     casos = []
@@ -358,8 +451,31 @@ def main(argv=None):
     except (ValueError, RuntimeError, KeyError, ImportError, OSError) as error:
         p.error(str(error))
     args.salida.parent.mkdir(parents=True, exist_ok=True)
-    guardar(args.salida, {"origen": "moveit2_planificacion", "estacion": args.estacion, "casos": casos})
+    informe = json.loads(args.salida.read_text(encoding="utf-8")) if args.salida.is_file() else {}
+    informe["origen"] = "moveit2_planificacion"
+    informe.setdefault("estaciones", {})[f"E{args.estacion}"] = {
+        "hora": datetime.now().isoformat(timespec="seconds"), "huella": huella_estacion(datos, args.estacion), "casos": casos}
+    guardar(args.salida, informe)
     return 0 if casos and all(c["ok"] for c in casos) else 1
+
+
+def verificar_fisico(p, args, datos, cfg, cdatos, articulares, limites):
+    """Mueve el brazo por la secuencia (cinemática inversa del firmware) y guarda ángulos y error residual."""
+    if not args.zona_segura:
+        p.error("verificar mueve el brazo por la mesa y el dock: exige --zona-segura (zona libre, carro en el dock, paro a mano)")
+    try:
+        brazo = abrir_brazo(cdatos, args.puerto, args.baudios)
+    except (ValueError, ImportError) as error:
+        p.error(str(error))
+    mesa = cargar_mesa(datos[f"E{args.estacion}"], args.estacion)
+    puntos = puntos_unicos(puntos_de_secuencia(mesa, args.estacion, tuple(n - 1 for n in args.ranuras), args.extremos))
+    print(f"{len(puntos)} puntos por verificar en E{args.estacion}")
+    hechos, fallos = verificar_en_brazo(PUERTO(brazo, cfg), brazo, args.estacion, puntos, articulares,
+                                        lambda d: guardar(args.articulares, d), args.plazo_s, limites=limites)
+    print(f"{hechos} puntos verificados", "con fallos:" if fallos else "sin fallos")
+    for f in fallos:
+        print("FALLA", f)
+    return 1 if fallos else 0
 
 
 if __name__ == "__main__":

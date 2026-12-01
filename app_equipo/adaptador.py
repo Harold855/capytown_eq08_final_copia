@@ -66,7 +66,8 @@ class PuertoConfirmado:
         self.brazo, self.cfg, self.reloj, self.esperar = brazo, config, reloj, esperar
 
     # -- validación previa a cualquier movimiento
-    def _coords(self, p):
+    def coords_destino(self, p):
+        """[x, y, z] en mm y [rx, ry, rz] en grados que se envían al brazo para este punto."""
         rx, ry = (p.rx, p.ry) if p.rx is not None else (self.cfg.inclinacion_deg or (None, None))
         if rx is None:
             raise ValueError("El punto no trae inclinación y el brazo no tiene una configurada")
@@ -75,7 +76,7 @@ class PuertoConfirmado:
     def validar_recorrido(self, puntos):
         try:
             for p in puntos:
-                self._coords(p)
+                self.coords_destino(p)
                 if not all(lo <= v <= hi for v, (lo, hi) in zip((p.x, p.y, p.z), self.cfg.area_m)):
                     return False
         except ValueError:
@@ -110,7 +111,7 @@ class PuertoConfirmado:
 
     # -- operaciones
     def mover(self, punto, *, plazo_s=None, cancelar=None):
-        destino = self._coords(punto)
+        destino = self.coords_destino(punto)
         if not self.validar_recorrido((punto,)):
             raise ValueError("Punto fuera del espacio validado del brazo")
         self.brazo.enviar_coords(destino, self.cfg.velocidad)
@@ -141,6 +142,11 @@ class PuertoConfirmado:
         if not abierta:
             raise RuntimeError("La pinza no quedó abierta")
         return True
+
+    def cerrar_sin_pieza(self, *, plazo_s=None, cancelar=None):
+        """Para diagnóstico: True si la pinza llegó a la lectura de vacía (no hay nada entre los dedos)."""
+        return self._pinza(self.cfg.pinza_vacia, lambda v: v is not None and abs(v - self.cfg.pinza_vacia) <= self.cfg.tolerancia_pinza,
+                           plazo_s, cancelar, "cerrar la pinza vacía")
 
     def cerrar(self, *, plazo_s=None, cancelar=None):
         """True solo si la lectura final corresponde a la pieza sostenida (ni vacía ni desconocida)."""

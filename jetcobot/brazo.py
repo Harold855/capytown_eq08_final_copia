@@ -1,0 +1,106 @@
+"""Brazo JetCobot real vía pymycobot: implementa BrazoBajoNivel y comprueba qué parte de la API existe."""
+import json
+from pathlib import Path
+
+from app_equipo.adaptador import ConfigBrazo
+
+# Métodos de pymycobot que usan las herramientas; el diagnóstico informa cuáles tiene el firmware instalado.
+API = {
+    "get_coords": "leer coordenadas [x, y, z, rx, ry, rz]", "get_angles": "leer ángulos articulares",
+    "send_coords": "mover a coordenadas", "send_angles": "mover a ángulos", "is_moving": "saber si se mueve",
+    "stop": "detener el movimiento", "get_gripper_value": "leer la pinza", "set_gripper_value": "ordenar la pinza",
+    "is_gripper_moving": "saber si la pinza se mueve", "release_all_servos": "soltar torque (enseñar a mano)",
+    "focus_all_servos": "recuperar torque",
+}
+API_OPCIONAL = {
+    "get_joint_min_angle": "límite articular inferior", "get_joint_max_angle": "límite articular superior",
+    "get_servo_voltages": "voltaje de los servos", "get_servo_temps": "temperatura de los servos",
+    "get_robot_status": "estado del robot", "get_system_version": "versión del sistema",
+}
+
+
+def lectura(valor, n=None):
+    """pymycobot devuelve -1, None o listas vacías cuando no pudo leer: eso es None aquí."""
+    if valor is None or isinstance(valor, (int, float)) or (hasattr(valor, "__len__") and not len(valor)):
+        return None
+    if n is not None and len(valor) != n:
+        return None
+    return [float(v) for v in valor]
+
+
+def escalar(valor):
+    return None if valor is None or valor in (-1, "-1") else valor
+
+
+class BrazoPyMyCobot:
+    def __init__(self, mc, modo_coords=1):
+        self.mc, self.modo = mc, modo_coords
+
+    def faltan(self, opcional=False):
+        tabla = API_OPCIONAL if opcional else API
+        return {n: d for n, d in tabla.items() if not callable(getattr(self.mc, n, None))}
+
+    def enviar_coords(self, coords, velocidad):
+        self.mc.send_coords(list(coords), int(velocidad), self.modo)
+
+    def leer_coords(self):
+        return lectura(self.mc.get_coords(), 6)
+
+    def leer_angulos(self):
+        return lectura(self.mc.get_angles(), 6)
+
+    def en_movimiento(self):
+        v = escalar(self.mc.is_moving())
+        return None if v is None else bool(v)
+
+    def enviar_pinza(self, valor, velocidad):
+        self.mc.set_gripper_value(int(round(valor)), int(velocidad))
+
+    def leer_pinza(self):
+        v = escalar(self.mc.get_gripper_value())
+        return None if v is None else float(v)
+
+    def pinza_en_movimiento(self):
+        v = escalar(self.mc.is_gripper_moving())
+        return None if v is None else bool(v)
+
+    def detener(self):
+        self.mc.stop()
+
+    def soltar_torque(self):
+        self.mc.release_all_servos()
+
+    def recuperar_torque(self):
+        self.mc.focus_all_servos()
+
+
+def cargar_config(ruta):
+    """(ConfigBrazo, datos) desde configuracion/jetcobot.json; falla indicando qué falta medir."""
+    datos = json.loads(Path(ruta).read_text(encoding="utf-8"))
+    return config_desde_datos(datos), datos
+
+
+def config_desde_datos(datos):
+    pinza = datos["pinza"]
+    faltan = [k for k in ("velocidad", "tolerancia_pos_mm", "tolerancia_ang_deg", "area_m", "inclinacion_deg") if datos.get(k) is None]
+    faltan += [f"pinza.{k}" for k in ("abierta", "vacia", "con_pieza", "tolerancia") if pinza.get(k) is None]
+    if faltan:
+        raise ValueError("Completar en jetcobot.json: " + ", ".join(faltan))
+    cfg = ConfigBrazo(velocidad=datos["velocidad"], tolerancia_pos_mm=datos["tolerancia_pos_mm"],
+                      tolerancia_ang_deg=datos["tolerancia_ang_deg"], pinza_abierta=pinza["abierta"],
+                      pinza_vacia=pinza["vacia"], pinza_con_pieza=pinza["con_pieza"], tolerancia_pinza=pinza["tolerancia"],
+                      area_m=tuple(tuple(r) for r in datos["area_m"]), inclinacion_deg=tuple(datos["inclinacion_deg"]),
+                      plazo_pinza_s=pinza.get("plazo_s", 3.))
+    return cfg
+
+
+def abrir_brazo(datos, puerto=None, baudios=None):
+    """Conecta con pymycobot. Devuelve el BrazoPyMyCobot; el módulo se importa aquí para poder probar sin él."""
+    puerto, baudios = puerto or datos.get("puerto_serie"), baudios or datos.get("baudios")
+    if not puerto or not baudios:
+        raise ValueError("Indicar el puerto serie y los baudios (--puerto, --baudios o jetcobot.json)")
+    import pymycobot
+    clase = getattr(pymycobot, datos.get("clase", "MyCobot280"), None)
+    if clase is None:
+        raise ValueError(f"pymycobot no tiene la clase {datos.get('clase')}")
+    return BrazoPyMyCobot(clase(puerto, int(baudios)), datos.get("modo_coords", 1))

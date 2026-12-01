@@ -1,0 +1,19 @@
+{
+  "puerto_serie": null,
+  "baudios": null,
+  "clase": "MyCobot280",
+  "modo_coords": 1,
+  "velocidad": null,
+  "tolerancia_pos_mm": null,
+  "tolerancia_ang_deg": null,
+  "pinza": {
+    "abierta": null,
+    "vacia": null,
+    "con_pieza": null,
+    "tolerancia": null,
+    "plazo_s": 3.0
+  },
+  "area_m": null,
+  "inclinacion_deg": null,
+  "limites_articulares_deg": null
+}

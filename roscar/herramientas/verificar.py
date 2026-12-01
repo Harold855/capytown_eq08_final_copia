@@ -9,10 +9,10 @@ from roscar.nucleo.movimiento import Limites, Sintonizacion
 from roscar.nucleo.navegacion import Escalas, Marco
 
 ARCHIVOS = {"roscar": "roscar1.json", "ros": "ros.json", "vision": "vision.json", "mesas": "mesas.json",
-            "evidencia": "evidencia.json"}
+            "evidencia": "evidencia.json", "jetcobot": "jetcobot.json"}
 
 
-OPCIONALES = ("presupuesto.",)  # los topes por fase sin medir simplemente no se vigilan
+OPCIONALES = ("presupuesto.", "limites_articulares_deg", "puerto_serie", "baudios")  # topes sin medir no se vigilan; el resto lo da el diagnóstico o la línea de comandos
 
 
 def pendientes(valor, ruta=""):
@@ -122,6 +122,20 @@ def invalidos_evidencia(d):
     return errores
 
 
+def invalidos_jetcobot(d):
+    if not completo({k: v for k, v in d.items() if k not in ("limites_articulares_deg", "puerto_serie", "baudios")}):
+        return []
+    try:
+        from jetcobot.brazo import config_desde_datos
+        config_desde_datos(d)
+    except (ValueError, TypeError, KeyError) as error:
+        return [f"jetcobot: {error}"]
+    lim = d["limites_articulares_deg"]
+    if lim is not None and (len(lim) != 6 or any(len(r) != 2 or r[0] >= r[1] for r in lim)):
+        return ["limites_articulares_deg necesita seis pares [min, max]"]
+    return []
+
+
 def invalidos_mesas(d):
     errores = []
     for nombre, datos in d.items():
@@ -137,7 +151,8 @@ def revisar(carpeta):
                       "ros": invalidos_ros(datos["ros"], datos["roscar"]),
                       "vision": invalidos_vision(datos["vision"]),
                       "mesas": invalidos_mesas(datos["mesas"]),
-                      "evidencia": invalidos_evidencia(datos["evidencia"])}
+                      "evidencia": invalidos_evidencia(datos["evidencia"]),
+                      "jetcobot": invalidos_jetcobot(datos["jetcobot"])}
     return {ARCHIVOS[k]: (list(pendientes(datos[k])), comprobaciones[k]) for k in ARCHIVOS}
 
 

@@ -63,3 +63,27 @@ class BrazoSimulado:
         self.detenciones += 1
         self._destino = self._posicion()
         self._origen, self._dur = list(self._destino), 0.
+
+
+class McFalso:
+    """Objeto con los nombres de pymycobot sobre un BrazoSimulado: -1 cuando no hay lectura."""
+    def __init__(self, sim, con_limites=True, faltan=()):
+        self.sim, self._faltan = sim, set(faltan)
+        if con_limites:
+            self.limites = [(-168., 168.), (-135., 135.), (-150., 150.), (-145., 145.), (-165., 165.), (-180., 180.)]
+            self.get_joint_min_angle = lambda i: self.limites[i - 1][0]
+            self.get_joint_max_angle = lambda i: self.limites[i - 1][1]
+
+    def __getattr__(self, nombre):
+        tabla = {
+            "get_coords": lambda: self.sim.leer_coords() or -1, "get_angles": lambda: self.sim.leer_angulos() or -1,
+            "send_coords": lambda c, v, m: self.sim.enviar_coords(c, v), "send_angles": lambda a, v: None,
+            "is_moving": lambda: -1 if self.sim.en_movimiento() is None else int(self.sim.en_movimiento()),
+            "stop": self.sim.detener,
+            "get_gripper_value": lambda: -1 if self.sim.leer_pinza() is None else int(self.sim.leer_pinza()),
+            "set_gripper_value": lambda v, s: self.sim.enviar_pinza(v, s),
+            "is_gripper_moving": lambda: -1 if self.sim.pinza_en_movimiento() is None else int(self.sim.pinza_en_movimiento()),
+            "release_all_servos": lambda: None, "focus_all_servos": lambda: None}
+        if nombre in tabla and nombre not in self._faltan:
+            return tabla[nombre]
+        raise AttributeError(nombre)

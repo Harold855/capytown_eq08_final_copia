@@ -112,6 +112,26 @@ class VerificarTest(unittest.TestCase):
             _, errores = verificar.revisar(carpeta)["evidencia.json"]
         self.assertEqual(len(errores), 3)
 
+    def test_jetcobot_json_se_valida_cuando_esta_completo(self):
+        def completo(d):
+            d.update(velocidad=30, tolerancia_pos_mm=2., tolerancia_ang_deg=2., area_m=[[-.3, .3], [-.3, .3], [-.2, .25]],
+                     inclinacion_deg=[-180., 0.])
+            d["pinza"].update(abierta=100., vacia=0., con_pieza=30., tolerancia=5.)
+
+        def mal(d):
+            completo(d)
+            d["pinza"]["con_pieza"] = 2.    # indistinguible de vacía
+        with con_carpeta({"jetcobot.json": completo}) as carpeta:
+            self.assertEqual(verificar.revisar(carpeta)["jetcobot.json"], ([], []))
+        with con_carpeta({"jetcobot.json": mal}) as carpeta:
+            _, errores = verificar.revisar(carpeta)["jetcobot.json"]
+        self.assertTrue(any("indistinguibles" in e for e in errores))
+        with con_carpeta() as carpeta:   # lo entregado: pendiente pero sin errores
+            falta, errores = verificar.revisar(carpeta)["jetcobot.json"]
+        self.assertEqual(errores, [])
+        self.assertNotIn("puerto_serie", falta)
+        self.assertIn("pinza.con_pieza", falta)
+
     def test_tags_repetidos_se_rechazan(self):
         def vision(d):
             d["estaciones"]["E1"]["id_tag"] = d["estaciones"]["E2"]["id_tag"] = 3

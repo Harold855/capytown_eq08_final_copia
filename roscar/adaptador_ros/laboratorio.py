@@ -41,17 +41,21 @@ def main():
         if not hasattr(io._puente, "publicar_carrito"):
             p.error("El módulo del puente debe ofrecer publicar_carrito(canal, carga) para evento, vuelta y telemetria")
         comunicador = Comunicador(carro["equipo"], io.publicar_carrito)
-        registro = combinar(RegistroTanda(args.registro, "laboratorio"), comunicador.escuchar)
+        tanda = RegistroTanda(args.registro, "laboratorio")
+        io.mensajes = tanda.mensaje
+        sumideros = [tanda, comunicador.escuchar] + ([io._evidencia.escuchar] if io._evidencia else [])
+        registro = combinar(*sumideros)
         carrera = preparar(io, carro, conexion["entrada_mux"], registro=registro)
         executor.add_node(nodo)
         hilo = Thread(target=executor.spin, name="callbacks_ros")
         hilo.start()
         io.iniciar_telemetria(comunicador)
+        io.iniciar_sensores(tanda)
         io.esperar_inicio(conexion["plazo_inicio_s"])
         carrera.ejecutar(args.vueltas)
     finally:
         if hilo is not None:
-            io.detener_telemetria()
+            io.detener()
         executor.shutdown()
         if hilo is not None:
             hilo.join()

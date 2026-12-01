@@ -27,6 +27,8 @@ class RegistroTest(unittest.TestCase):
             self.assertAlmostEqual(float(filas[0]["mediciones_s"]), .12)
             self.assertGreater(float(filas[0]["intercambiar_s"]), 1)
             self.assertTrue((ruta/"index.html").is_file())
+            for nombre in ("vueltas.csv", "intervenciones.csv", "mensajes.csv", "sensores.csv", "estado.json"):
+                self.assertTrue((ruta/nombre).is_file(), nombre)
 
     def test_registra_pit_frustrado_sin_tiempo_de_salida(self):
         with TemporaryDirectory(dir=Path.cwd()) as tmp:

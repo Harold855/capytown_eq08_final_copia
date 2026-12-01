@@ -30,7 +30,7 @@ class RosDelCursoTest(unittest.TestCase):
                    "nav_msgs.msg": SimpleNamespace(Odometry=object()),
                    "rclpy.qos": SimpleNamespace(qos_profile_sensor_data=object()),
                    "sensor_msgs.msg": SimpleNamespace(Image=object())}
-        conexion = dict(odom="/odom", imagen="/camara", entrada_mux="/mux/equipo", reset="puente",
+        conexion = dict(odom="/odom", imagen="/camara", entrada_mux="/mux/equipo", reset="puente", publicar_evidencia=False,
                         plazo_io_s=.75, plazo_intercambio_s=9., plazo_enlace_s=1.5,
                         lineal_quieto_m_s=.01, angular_quieto_rad_s=.03)
         vision = {"estaciones": {f"E{n}": {} for n in range(1, 5)}}
@@ -112,7 +112,7 @@ class RosDelCursoTest(unittest.TestCase):
         com.telemetria.side_effect = lambda pose, **kw: enviados.append((pose, kw))
         self.io.iniciar_telemetria(com, .2)
         time.sleep(.5)
-        self.io.detener_telemetria()
+        self.io.detener()
         self.assertTrue(enviados)
         self.assertEqual(enviados[0][0]["x"], 1.)
         self.assertEqual(enviados[0][1]["velocidad"], .1)
@@ -136,6 +136,51 @@ class RosDelCursoTest(unittest.TestCase):
         self.io._datos.wait = lambda t: self.reloj.paso(t)  # el reloj virtual avanza en cada espera
         with self.assertRaises(TimeoutError):
             self.io.aplicar_reset(Marco(2, 1, 40))
+
+    def test_mensajes_rx_y_tx_llegan_al_registro_sin_repetirse(self):
+        recibidos = []
+        self.io.mensajes = lambda d, t, c: recibidos.append((d, t, c))
+        self.io.actualizar_carrera("tanda", True, True, True)      # sin cambios: no repite
+        self.io.actualizar_carrera("tanda", True, False, True)     # bandera roja
+        self.io.actualizar_estacion("tanda", 2, "CAMBIANDO")
+        topicos = [(d, t) for d, t, _ in recibidos]
+        self.assertIn(("rx", "granprix/carrera/bandera"), topicos)
+        self.assertIn(("rx", "granprix/estacion/2/estado"), topicos)
+        banderas = [c["bandera"] for _, t, c in recibidos if t == "granprix/carrera/bandera"]
+        self.assertEqual(banderas, ["verde", "roja"])  # la repetición sin cambios no se registra
+        self.io.publicar_carrito("evento", {"v": 1})
+        self.assertEqual(recibidos[-1][:2], ("tx", "granprix/eq08/evento"))
+
+    def test_un_fallo_del_registro_no_afecta_al_control(self):
+        def roto(*_):
+            raise OSError("disco lleno")
+        self.io.mensajes = roto
+        self.io.actualizar_estacion("tanda", 2, "LISTA")
+        self.assertEqual(self.io.fallos_mensajes, 1)
+        self.assertEqual(self.io.estado_estacion(2), "LISTA")
+
+    def test_sensores_a_10_hz_con_imu_y_bateria_opcionales(self):
+        import time
+        self.io._odom = (self.reloj(), 1., 2., 30., .1, 0.)
+        self.io._imu = (self.reloj(), .1, .2, 9.8, .01)
+        self.io._bateria = (self.reloj(), 80.)
+        filas = []
+        registro = Mock(pared=lambda: 123., sensor=filas.append)
+        self.io.iniciar_sensores(registro, .02)
+        time.sleep(.2)
+        self.io.detener()
+        self.assertGreaterEqual(len(filas), 3)
+        self.assertEqual({k: filas[0][k] for k in ("x", "th_deg", "az", "bateria")}, {"x": 1., "th_deg": 30., "az": 9.8, "bateria": 80.})
+
+    def test_sensores_sin_imu_dejan_esas_columnas_fuera(self):
+        import time
+        self.io._odom = (self.reloj(), 1., 2., 30., .1, 0.)
+        filas = []
+        self.io.iniciar_sensores(Mock(pared=lambda: 1., sensor=filas.append), .02)
+        time.sleep(.1)
+        self.io.detener()
+        self.assertNotIn("ax", filas[0])
+        self.assertNotIn("bateria", filas[0])
 
     def test_revocacion_inhibe_mando_y_permite_paro(self):
         self.io.twist("/mux/equipo", .1, 0.)

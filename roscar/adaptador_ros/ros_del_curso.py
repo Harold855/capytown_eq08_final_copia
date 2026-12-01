@@ -27,7 +27,9 @@ class RosDelCurso:
         self._pose = deque(maxlen=128)
         self._imagenes = deque(maxlen=30)
         self._sellos = {}
-        self._odom, self._parar_telemetria = None, Event()
+        self._odom, self._parar, self._imu, self._bateria = None, Event(), None, None
+        self.mensajes, self.fallos_mensajes, self._ultimo_msg = None, 0, {}
+        self.fallos_lazos = {}
         self._tanda, self._condiciones, self._enlace = None, (False, False, False), None
         self._tanda_admitida = None
         self._estaciones, self._ids = {}, set()
@@ -62,10 +64,55 @@ class RosDelCurso:
         nodo.create_subscription(Odometry, conexion["odom"], self._odometria, qos_profile_sensor_data)
         nodo.create_subscription(Image, conexion["imagen"], self._imagen, qos_profile_sensor_data)
         self._puente = conectar_puente(nodo, self)
+        self._suscribir_sensores(nodo, conexion, qos_profile_sensor_data)
+        self._evidencia = None
+        if conexion.get("publicar_evidencia", True):
+            from .publicaciones import PublicacionesEvidencia
+            self._evidencia = PublicacionesEvidencia(nodo)
         self._reset_tf = None
         if conexion.get("reset", "tf") == "tf":
             from .tf_mapa_odom import PublicadorMapaOdom
             self._reset_tf = PublicadorMapaOdom(nodo, conexion["marcos"], verificar=conexion.get("verificar_tf", True))
+
+    def _suscribir_sensores(self, nodo, conexion, qos):
+        """IMU y batería son opcionales: sin tópico configurado, sensores.csv deja esas columnas vacías."""
+        if conexion.get("imu"):
+            from sensor_msgs.msg import Imu
+            nodo.create_subscription(Imu, conexion["imu"], self._recibir_imu, qos)
+        if conexion.get("bateria"):
+            tipo = conexion.get("bateria_tipo", "BatteryState")
+            if tipo == "BatteryState":
+                from sensor_msgs.msg import BatteryState as Tipo
+                leer = lambda m: m.percentage
+            elif tipo == "UInt16":
+                from std_msgs.msg import UInt16 as Tipo
+                leer = lambda m: float(m.data)
+            else:
+                raise ValueError("bateria_tipo debe ser BatteryState o UInt16")
+            nodo.create_subscription(Tipo, conexion["bateria"], lambda m: self._recibir_bateria(leer(m)), qos)
+
+    def _recibir_imu(self, m):
+        a, g = m.linear_acceleration, m.angular_velocity
+        if finitos(a.x, a.y, a.z, g.z):
+            with self._datos:
+                self._imu = (self.reloj(), a.x, a.y, a.z, g.z)
+
+    def _recibir_bateria(self, valor):
+        if finitos(valor):
+            with self._datos:
+                self._bateria = (self.reloj(), valor)
+
+    def _msg(self, direccion, topico, carga, solo_cambios=False):
+        """Entrega un mensaje al registro (mensajes.csv y estado del tablero); nunca afecta al control."""
+        if self.mensajes is None:
+            return
+        if solo_cambios and self._ultimo_msg.get(topico) == carga:
+            return
+        self._ultimo_msg[topico] = carga
+        try:
+            self.mensajes(direccion, topico, carga)
+        except Exception:
+            self.fallos_mensajes += 1
 
     def _captura_local(self, msg, fuente):
         sello = msg.header.stamp
@@ -110,6 +157,8 @@ class RosDelCurso:
                 self._estaciones.clear()
                 self._invalidar_seguimiento()
             self._tanda, self._condiciones = tanda, (en_carrera, verde, turno)
+            self._msg("rx", "granprix/carrera/bandera", {"bandera": "verde" if verde else "roja"}, True)
+            self._msg("rx", f"granprix/eq{self.equipo:02d}/turno", {"autorizado": turno}, True)
             if not self.estado().habilitado():
                 self._invalidar_seguimiento()
             self._datos.notify_all()
@@ -122,6 +171,7 @@ class RosDelCurso:
                 self._condiciones = (False, False, False)
                 self._invalidar_seguimiento()
             self._enlace = self.reloj() if conectado is True else None
+            self._msg("rx", "granprix/enlace", {"conectado": conectado is True}, True)
             self._datos.notify_all()
 
     def _invalidar_seguimiento(self):
@@ -133,6 +183,7 @@ class RosDelCurso:
             if tanda != self._tanda or tanda is None:
                 return
             self._estaciones[estacion] = estado
+            self._msg("rx", f"granprix/estacion/{estacion}/estado", {"estado": estado}, True)
             if self._pendiente is not None and estacion == self._pendiente.estacion:
                 self._pendiente.actualizar(estado)
             self._datos.notify_all()
@@ -152,34 +203,61 @@ class RosDelCurso:
             completo = (historial_ordenado is True and identificador is not None
                         and self.estado().habilitado())
             self._respuesta = p.resultado(self.reloj(), ok, pieza, completo)
+            self._msg("rx", f"granprix/estacion/{estacion}/resultado", {"equipo": equipo, "ok": ok, "pieza_dejo": pieza})
             self._datos.notify_all()
 
     def publicar_carrito(self, canal, carga):
         """Entrega al puente oficial un mensaje del carrito (evento, vuelta o telemetria)."""
+        self._msg("tx", f"granprix/eq{self.equipo:02d}/{canal}", carga)
         self._puente.publicar_carrito(canal, carga)
+
+    def _lazo(self, nombre, periodo_s, accion):
+        def correr():
+            while not self._parar.wait(periodo_s):
+                try:
+                    accion()
+                except Exception:
+                    self.fallos_lazos[nombre] = self.fallos_lazos.get(nombre, 0) + 1
+        hilo = Thread(target=correr, name=nombre, daemon=True)
+        hilo.start()
+        return hilo
+
+    def _odom_fresca(self):
+        with self._datos:
+            o = self._odom
+        return o if o is not None and self.reloj() - o[0] <= self._plazo else None
 
     def iniciar_telemetria(self, comunicador, periodo_s=.25):
         """Publica la pose y la velocidad a ≤ 5 Hz; Race Control da por offline al carro tras 3 s sin telemetría."""
         if not finitos(periodo_s) or periodo_s < .2:
             raise ValueError("La telemetría no puede superar 5 Hz")
-        self._parar_telemetria.clear()
-        self.fallos_telemetria = 0
+        self._parar.clear()
 
-        def lazo():
-            while not self._parar_telemetria.wait(periodo_s):
+        def enviar():
+            o = self._odom_fresca()
+            if o is not None:
                 with self._datos:
-                    o = self._odom
-                if o is None or self.reloj() - o[0] > self._plazo:
-                    continue
-                try:
-                    comunicador.telemetria({"x": o[1], "y": o[2], "yaw_deg": o[3]}, velocidad=o[4])
-                except Exception:
-                    self.fallos_telemetria += 1
-        self._hilo_telemetria = Thread(target=lazo, name="telemetria", daemon=True)
-        self._hilo_telemetria.start()
+                    bateria = None if self._bateria is None else self._bateria[1]
+                comunicador.telemetria({"x": o[1], "y": o[2], "yaw_deg": o[3]}, bateria=bateria, velocidad=o[4])
+        self._lazo("telemetria", periodo_s, enviar)
 
-    def detener_telemetria(self):
-        self._parar_telemetria.set()
+    def iniciar_sensores(self, registro, periodo_s=.1):
+        """Una fila de sensores.csv cada `periodo_s` (10 Hz por defecto) con odometría, IMU y batería."""
+        self._parar.clear()
+
+        def anotar():
+            o = self._odom_fresca()
+            if o is None:
+                return
+            with self._datos:
+                imu, bat = self._imu, self._bateria
+            registro.sensor(dict(ts=registro.pared(), x=o[1], y=o[2], th_deg=o[3], v=o[4], w=o[5],
+                                 **({"ax": imu[1], "ay": imu[2], "az": imu[3], "gz": imu[4]} if imu else {}),
+                                 **({"bateria": bat[1]} if bat else {})))
+        self._lazo("sensores", periodo_s, anotar)
+
+    def detener(self):
+        self._parar.set()
 
     def estado(self):
         with self._datos:
@@ -246,7 +324,10 @@ class RosDelCurso:
 
     def observacion(self, estacion, desde):
         try:
-            return self._observador.observacion(estacion, desde)
+            lectura = self._observador.observacion(estacion, desde)
+            if self._evidencia is not None:
+                self._evidencia.tag_pose(estacion, lectura.pose)
+            return lectura
         except Exception as error:
             if self.descartes:  # relojes desfasados o sello fuera de plazo
                 raise type(error)(f"{error}. Mensajes descartados por sello: {self.descartes}") from error
@@ -262,6 +343,9 @@ class RosDelCurso:
             self._pendiente = Seguimiento(estacion, self.equipo, self.reloj(), estado)
             self._respuesta = None
             # La publicación del puente es breve. Los callbacks entran al salir del candado.
+            self._msg("tx", f"granprix/estacion/{estacion}/solicitud",
+                      {"equipo": self.equipo, "dock": estacion, "pose": {"dx": pose.dx, "dy": pose.dy, "dth": pose.dth},
+                       "pieza_trae": trae})
             try:
                 self._puente.publicar_solicitud(estacion, self.equipo, pose, trae)
             except Exception:

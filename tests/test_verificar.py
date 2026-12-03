@@ -136,7 +136,7 @@ class VerificarTest(unittest.TestCase):
         with con_carpeta() as carpeta:
             falta, errores = verificar.revisar(carpeta)["moveit.json"]
         self.assertEqual(errores, [])
-        for pendiente in ("tcp", "envolvente_adjunta", "objetos_requeridos", "velocidad_articular_rad_s"):
+        for pendiente in ("envolvente_adjunta", "objetos_requeridos", "velocidad_articular_rad_s"):  # tcp ya se midió (03/12)
             self.assertIn(pendiente, falta)
         self.assertNotIn("grupo", falta)         # grupo, base y articulaciones vienen del modelo del fabricante
 

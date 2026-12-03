@@ -114,6 +114,10 @@ El tablero tiene seis bloques y se actualiza cada 0,5 s: Control, Cronometraje (
 
 Para probar en PC las poses que enseñe el equipo, añadir `--mesas configuracion/mesas.json` al ensayo de estación. Para la primera sesión física conviene empezar por E1 con una cuna fija a la altura medida del ROSCar 1. E2 y E3 permiten cronometrar después la maniobra doble completa. El plazo del brazo lo define el supervisor. El objetivo de 10 s corresponde al pit entero.
 
+### Plan de medición del TCP
+
+`python -m jetcobot.plan_poses_tcp --inicio <6 ángulos de diagnostico>` imprime la lista de órdenes de `control_articular` (una estrella de ±18° por articulación, 12 movimientos, 13 poses) que cumple lo que exige `ajustar_tcp` (≥8 poses, ≥15° por articulación) sin liberar torque, y omite las que no dejen margen de 5° a los límites. No mueve el brazo; cada orden pide su confirmación. Al final, `ajustar_tcp resultados/tcp/*.csv`. Con datos sintéticos (también con ruido de 0,1°/0,1 mm) la estrella recupera el TCP y la convención; con el brazo real lo dirá `ajustar_tcp`.
+
 ### J12 en dry-run
 
 `python -m jetcobot.pick_place_tablero plantillas/j12_poses.json` comprueba y presenta el guion del primer Pick & Place sin conectar con el brazo: poses completas, margen a los límites, saltos entre poses (tope 45°), tramos verticales y orden de la pinza. Con la plantilla sin rellenar solo informa de lo pendiente. No ejecuta nada; el ensayo físico exige el checklist de `plantillas/checklist_laboratorio.md`.

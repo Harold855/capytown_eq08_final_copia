@@ -1,0 +1,11 @@
+{
+  "_aviso": "Medidas MUY aproximadas dadas a mano, en cm, desde el centro de la base del JetCobot. Son distancias, no coordenadas: ningún código las lee. No sustituyen las poses de mesas.json, que se enseñan con el brazo.",
+  "ejes": "+X hacia la zona de recogida, +Y hacia el lado izquierdo (POV cámara del JetCobot)",
+  "cuadro_cm": {"ancho": 5, "largo": 5},
+  "base_a_zona_recogida_cm": 21.5,
+  "altura_pinza_cm": {"desde_centro_base": 17.5, "desde_piso_en_posicion_default": 45},
+  "lado_izquierdo_cm": {"1": 16, "2": 16, "3": 18, "4": 24, "R_rojo": 26, "B_azul": 24, "G_verde": 24, "Y_amarillo": 28},
+  "lado_derecho_cm": {"figura_azul": 24, "figura_roja": 26, "figura_verde": 24, "figura_gris": 28},
+  "dudas": ["los cuadros 1 y 2 a la misma distancia (16) no pueden estar en una columna recta con X creciente: confirmar si es distancia radial o solo Y",
+            "no se indica a qué altura ni en qué marco (base_link o mesa) se midió cada distancia"]
+}

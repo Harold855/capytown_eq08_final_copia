@@ -18,8 +18,8 @@ from collections import deque
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from threading import Lock
-from time import monotonic
+from threading import Event, Lock, Thread
+from time import monotonic, sleep
 from urllib.parse import parse_qs, urlparse
 
 from jetcobot.brazo import BrazoPyMyCobot, abrir_brazo
@@ -151,6 +151,65 @@ class Panel:
             self.anotar(f"Pinza: {accion}")
 
 
+class Camara:
+    """Vídeo en vivo de una fuente de OpenCV (índice, archivo o URL). Solo muestra: no detecta ni decide nada."""
+    def __init__(self, fuente, abrir=None, intervalo_s=.1):
+        self.fuente = int(fuente) if str(fuente).isdigit() else fuente
+        self.abrir, self.intervalo = abrir or self._abrir_cv2, intervalo_s
+        self.jpeg, self.error, self.parar, self._t = None, None, Event(), 0.
+        self.hilo = Thread(target=self._bucle, daemon=True)
+
+    def _abrir_cv2(self, fuente):
+        import cv2
+        cap = cv2.VideoCapture(fuente)
+
+        class Envoltura:
+            def read(_):
+                ok, img = cap.read()
+                if not ok:
+                    return None
+                ok, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 70])
+                return buf.tobytes() if ok else None
+
+            def close(_):
+                cap.release()
+        return Envoltura() if cap.isOpened() else None
+
+    def iniciar(self):
+        self.hilo.start()
+        return self
+
+    def _bucle(self):
+        while not self.parar.is_set():
+            try:
+                cap = self.abrir(self.fuente)
+            except ImportError:
+                self.error = "Instalar opencv (requirements-vision.txt)"
+                return
+            if cap is None:
+                self.error = "No se pudo abrir la cámara"
+                self.parar.wait(2.)
+                continue
+            while not self.parar.is_set():
+                try:
+                    jpeg = cap.read()
+                except Exception as e:
+                    jpeg, self.error = None, f"Lectura fallida: {e}"
+                if jpeg is None:
+                    self.jpeg, self.error = None, self.error or "Sin imagen"
+                    break
+                self.jpeg, self.error, self._t = jpeg, None, monotonic()
+                self.parar.wait(self.intervalo)
+            cap.close()
+            self.parar.wait(1.)
+
+    def estado(self):
+        return {"activa": self.jpeg is not None and monotonic() - self._t < 3., "error": self.error}
+
+    def detener(self):
+        self.parar.set()
+
+
 class McSimulado:
     """Lo mínimo de pymycobot para probar el panel sin brazo: 20 °/s por articulación y pinza instantánea."""
     def __init__(self, reloj=monotonic):
@@ -191,7 +250,7 @@ class McSimulado:
         return 0
 
 
-def manejador(panel, token):
+def manejador(panel, token, camara=None):
     class H(BaseHTTPRequestHandler):
         def log_message(self, *_):
             pass
@@ -209,15 +268,35 @@ def manejador(panel, token):
             dado = self.headers.get("X-Token") or parse_qs(url.query).get("t", [""])[0]
             return secrets.compare_digest(dado, token)
 
+        def _video(self):
+            if camara is None:
+                return self._responder(404, '{"error": "sin cámara"}')
+            self.send_response(200)
+            self.send_header("Content-Type", "multipart/x-mixed-replace; boundary=f")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            ultimo = None
+            try:
+                while not camara.parar.is_set():
+                    jpeg = camara.jpeg
+                    if jpeg is not None and jpeg is not ultimo:
+                        ultimo = jpeg
+                        self.wfile.write(b"--f\r\nContent-Type: image/jpeg\r\nContent-Length: %d\r\n\r\n" % len(jpeg) + jpeg + b"\r\n")
+                    sleep(.05)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+
         def do_GET(self):
             url = urlparse(self.path)
             if not self._autorizado(url):
                 return self._responder(403, '{"error": "token"}')
             if url.path == "/":
                 return self._responder(200, HTML.read_text(encoding="utf-8"), "text/html")
+            if url.path == "/camara.mjpg":
+                return self._video()
             if url.path == "/api/estado":
                 try:
-                    return self._responder(200, json.dumps(panel.estado()))
+                    return self._responder(200, json.dumps({**panel.estado(), "camara": camara.estado() if camara else None}))
                 except Exception as e:      # lectura fallida: el panel debe seguir vivo
                     return self._responder(500, json.dumps({"error": f"Lectura fallida: {e}"}))
             self._responder(404, '{"error": "no existe"}')
@@ -256,6 +335,7 @@ def main(argv=None):
     p.add_argument("--simulado", action="store_true", help="sin brazo")
     p.add_argument("--zona-segura", action="store_true", help="exigido con brazo real: zona libre y paro a mano")
     p.add_argument("--poses", type=Path, default=Path("experimentos/poses_panel.json"))
+    p.add_argument("--camara", help="fuente de vídeo opcional: índice (0), archivo o URL de la cámara que se quiera ver; solo muestra")
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--web-puerto", type=int, default=8081)
     a = p.parse_args(argv)
@@ -267,7 +347,8 @@ def main(argv=None):
     except (ValueError, ImportError, OSError) as e:
         p.error(str(e))
     panel, token = Panel(brazo, datos, a.simulado, ruta_poses=a.poses), secrets.token_urlsafe(16)
-    servidor = ThreadingHTTPServer((a.host, a.web_puerto), manejador(panel, token))
+    camara = Camara(a.camara).iniciar() if a.camara else None
+    servidor = ThreadingHTTPServer((a.host, a.web_puerto), manejador(panel, token, camara))
     print(f"Panel {'SIMULADO' if a.simulado else 'REAL'}: http://{a.host}:{a.web_puerto}/?t={token}")
     if a.host not in ("127.0.0.1", "localhost"):
         print("ATENCIÓN: escucha fuera de este equipo; el token es la única barrera y viaja sin cifrar")
@@ -276,6 +357,8 @@ def main(argv=None):
     except KeyboardInterrupt:
         pass
     finally:
+        if camara:
+            camara.detener()
         servidor.server_close()
     return 0
 

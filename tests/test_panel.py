@@ -158,6 +158,44 @@ class ServidorTest(unittest.TestCase):
         self.assertEqual(self.llamar("/api/articulacion", {"joint": "uno"})[0], 400)
 
 
+class CamaraTest(unittest.TestCase):
+    def test_transmite_fotogramas_y_exige_token(self):
+        class Falsa:
+            n = 0
+
+            def read(self):
+                Falsa.n += 1
+                return b"\xff\xd8jpeg%d\xff\xd9" % Falsa.n
+
+            def close(self):
+                pass
+        cam = pn.Camara("0", abrir=lambda f: Falsa(), intervalo_s=.01).iniciar()
+        self.addCleanup(cam.detener)
+        panel, _, _ = montar()
+        srv = pn.ThreadingHTTPServer(("127.0.0.1", 0), pn.manejador(panel, "tok", cam))
+        Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        base = f"http://127.0.0.1:{srv.server_address[1]}"
+        with self.assertRaises(urllib.error.HTTPError) as e:
+            urllib.request.urlopen(base + "/camara.mjpg")
+        self.assertEqual(e.exception.code, 403)
+        with urllib.request.urlopen(base + "/camara.mjpg?t=tok") as r:
+            self.assertIn("multipart/x-mixed-replace", r.headers["Content-Type"])
+            self.assertIn(b"image/jpeg", r.read(200))
+        req = urllib.request.Request(base + "/api/estado", headers={"X-Token": "tok"})
+        self.assertTrue(json.load(urllib.request.urlopen(req))["camara"]["activa"])
+
+    def test_sin_imagen_informa_el_error(self):
+        cam = pn.Camara(0, abrir=lambda f: None).iniciar()
+        self.addCleanup(cam.detener)
+        for _ in range(100):
+            if cam.error:
+                break
+            pn.sleep(.01)
+        self.assertEqual((cam.estado()["activa"], cam.error), (False, "No se pudo abrir la cámara"))
+
+
 class ArranqueTest(unittest.TestCase):
     def test_brazo_real_exige_zona_segura(self):
         with self.assertRaises(SystemExit):

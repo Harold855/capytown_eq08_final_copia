@@ -22,6 +22,7 @@ select,input[type=number]{font:inherit;padding:6px;border-radius:6px;border:1px 
 </style></head><body><main>
 <section><div class="fila"><h1>JetCobot · EQ01</h1><span id="modo" class="tag">…</span><span id="mov" class="tag">…</span></div>
 <div class="fila" id="xyz"><span>X <b id="cx" class="g">–</b> mm</span><span>Y <b id="cy" class="g">–</b> mm</span><span>Z <b id="cz" class="g">–</b> mm</span><span id="cr" class="tag"></span></div></section>
+<section id="cam" hidden><h2>Cámara</h2><img id="img" alt="Cámara" style="width:100%;border-radius:6px;background:#000"><div id="camerr" class="tag"></div></section>
 <section><button id="parar">PARAR</button></section>
 <section><h2>Armado</h2><div class="fila">
 <label><input type="checkbox" id="conf"> Trayectoria despejada y autorizada, paro a mano</label>
@@ -51,6 +52,7 @@ $("parar").onclick=()=>orden("/api/parar",{});$("desarmar").onclick=()=>orden("/
 $("armar").onclick=()=>orden("/api/armar",{confirmo:$("conf").checked});
 const f=(v,d=1)=>v==null?"–":v.toFixed(d);
 async function tick(){try{E=await api("/api/estado");if(E.error)throw E.error}catch(e){dec("Sin lectura: "+(e.message||e));return}
+if(E.camara){$("cam").hidden=false;if(!$("img").src)$("img").src="/camara.mjpg?t="+encodeURIComponent(T);$("camerr").textContent=E.camara.activa?"en vivo":(E.camara.error||"sin imagen")}
 $("modo").textContent=E.simulado?"SIMULADO":"BRAZO REAL";$("modo").className="tag "+(E.simulado?"sim":"real");
 $("mov").textContent=E.moviendo===null?"sin lectura":E.moviendo?"en movimiento":"quieto";
 for(const[i,k]of["cx","cy","cz"].entries())$(k).textContent=E.coords?f(E.coords[i]):"–";

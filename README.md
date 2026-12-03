@@ -194,3 +194,7 @@ El lanzador espera fase activa, bandera verde, turno y enlace antes de ejecutar.
 ## Versión de Python
 
 La Jetson usa Python 3.10. Las herramientas del JetCobot y los tests se verifican también con 3.10. El contrato oficial de `vendor/granprix/pc-race` usa `StrEnum` (Python ≥ 3.11), por lo que `test_contrato` y `test_comunicacion` se saltan en 3.10; deben correrse en el PC con Python 3.11 o superior y pydantic 2.
+
+## Simulación MoveIt de la cuna (integrante 2, 03/12/2026)
+
+`experimentos/moveit_20261203/` (todo PROVISIONAL, solo simulación): `jetcobot_con_tcp.urdf` es una copia del modelo del fabricante con `tcp_firmware` (x = 16,65 mm) y `tcp_agarre` (x = 126,65 mm, pinza de 110 mm medida con regla); `moveit.json` usa `"tcp": "tcp_firmware"`, por lo que MoveIt debe cargar esa copia y no el URDF original. `validar_cuna.py` da 18/27 trayectorias con la cuna a 11 cm; los 9 fallos son todos `dy = -40 mm` y el descenso vertical queda en 0 %. Causa sin confirmar: un cálculo offline (`alcance_nominal --eje x`, TCP 126,65 mm, radio 140 mm, z = -48 mm) deja la IK al límite (error 11,5 mm / 2,6° con margen de 3°; margen 5° a 120 mm y 8,8° a 160 mm), lo que apunta a límite articular o rama de IK [Probable], pero no descarta la colisión de la caja de pinza (11,4 × 7 × 7 cm, sin medir). La velocidad de 0,5 del YAML es inventada: las duraciones simuladas no sirven para el pit de 10 s. No cambiar la ménsula de 11 a 9 cm sin probarlo físicamente.

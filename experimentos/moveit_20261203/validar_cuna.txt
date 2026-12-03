@@ -1,0 +1,28 @@
+-0.04 -0.04 -6 NO    Tramo 2 incompleto. Comprobar colisión o alcance (0.0%); es un tramo vertical y no se resuelve por articulaciones
+-0.04 -0.04 0 NO    Tramo 2 incompleto. Comprobar colisión o alcance (0.0%); es un tramo vertical y no se resuelve por articulaciones
+-0.04 -0.04 6 NO    Tramo 2 incompleto. Comprobar colisión o alcance (0.0%); es un tramo vertical y no se resuelve por articulaciones
+-0.04 0.0 -6 OK 0 articular/cartesiano/cartesiano 9.98 
+-0.04 0.0 0 OK 180 articular/cartesiano/cartesiano 10.39 
+-0.04 0.0 6 OK 0 articular/cartesiano/cartesiano 10.26 
+-0.04 0.04 -6 OK 180 articular/cartesiano/cartesiano 10.05 
+-0.04 0.04 0 OK 0 articular/cartesiano/cartesiano 8.07 
+-0.04 0.04 6 OK 90 articular/cartesiano/cartesiano 12.23 
+0.0 -0.04 -6 NO    Tramo 2 incompleto. Comprobar colisión o alcance (0.0%); es un tramo vertical y no se resuelve por articulaciones
+0.0 -0.04 0 NO    Tramo 2 incompleto. Comprobar colisión o alcance (0.0%); es un tramo vertical y no se resuelve por articulaciones
+0.0 -0.04 6 NO    Tramo 2 incompleto. Comprobar colisión o alcance (0.0%); es un tramo vertical y no se resuelve por articulaciones
+0.0 0.0 -6 OK 90 articular/cartesiano/cartesiano 12.05 
+0.0 0.0 0 OK 0 articular/cartesiano/cartesiano 10.42 
+0.0 0.0 6 OK 0 articular/cartesiano/cartesiano 10.38 
+0.0 0.04 -6 OK 90 articular/cartesiano/cartesiano 11.79 
+0.0 0.04 0 OK 180 articular/cartesiano/cartesiano 9.02 
+0.0 0.04 6 OK 0 articular/cartesiano/cartesiano 8.23 
+0.04 -0.04 -6 NO    Tramo 2 incompleto. Comprobar colisión o alcance (0.0%); es un tramo vertical y no se resuelve por articulaciones
+0.04 -0.04 0 NO    Tramo 2 incompleto. Comprobar colisión o alcance (0.0%); es un tramo vertical y no se resuelve por articulaciones
+0.04 -0.04 6 NO    Tramo 2 incompleto. Comprobar colisión o alcance (0.0%); es un tramo vertical y no se resuelve por articulaciones
+0.04 0.0 -6 OK 90 articular/cartesiano/cartesiano 12.77 
+0.04 0.0 0 OK 90 articular/cartesiano/cartesiano 13.31 
+0.04 0.0 6 OK 0 articular/cartesiano/cartesiano 10.02 
+0.04 0.04 -6 OK 180 articular/cartesiano/cartesiano 8.9 
+0.04 0.04 0 OK 180 articular/cartesiano/cartesiano 8.37 
+0.04 0.04 6 OK 0 articular/cartesiano/cartesiano 8.15 
+==> trayectorias validas (simulacion): 18 / 27

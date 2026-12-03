@@ -1,7 +1,7 @@
 {
   "grupo": "arm_group",
   "base": "dummy",
-  "tcp": null,
+  "tcp": "tcp_firmware",
   "articulaciones": [
     "1_Joint",
     "2_Joint",

@@ -114,6 +114,10 @@ El tablero tiene seis bloques y se actualiza cada 0,5 s: Control, Cronometraje (
 
 Para probar en PC las poses que enseñe el equipo, añadir `--mesas configuracion/mesas.json` al ensayo de estación. Para la primera sesión física conviene empezar por E1 con una cuna fija a la altura medida del ROSCar 1. E2 y E3 permiten cronometrar después la maniobra doble completa. El plazo del brazo lo define el supervisor. El objetivo de 10 s corresponde al pit entero.
 
+### Presupuesto del pit
+
+`python -m jetcobot.presupuesto_pit --reserva-moveit 2.0` cuenta las operaciones de cada estación con la estrategia real y suma el tiempo de pinza medido (`plantillas/presupuesto_pit.json`, velocidad API 10: abrir 1,34 s de media y 1,60 s de máximo, cerrar vacío 1,94 s). Con eso, E2 y E3 gastan 6,5–7,1 s solo en pinza de los 10 s del pit y dejan 2,9–3,5 s para 13 movimientos, frenado, acople, comunicación y arranque; E1 y E4 gastan 3,3–3,5 s. El cierre con pieza (J11) aún no está medido. `moveit.json` reserva 2 s para la pinza, menos de lo que necesitan E2/E3: subir `reserva_s` (≥7,1) o la comprobación de plazo engaña. Rellenando `t_mover_s` y `otros_s` con mediciones da el total y el tiempo máximo por movimiento. Es aritmética sobre mediciones, no una predicción del pit real.
+
 ### Plan de medición del TCP
 
 `python -m jetcobot.plan_poses_tcp --inicio <6 ángulos de diagnostico>` imprime la lista de órdenes de `control_articular` (una estrella de ±18° por articulación, 12 movimientos, 13 poses) que cumple lo que exige `ajustar_tcp` (≥8 poses, ≥15° por articulación) sin liberar torque, y omite las que no dejen margen de 5° a los límites. No mueve el brazo; cada orden pide su confirmación. Al final, `ajustar_tcp resultados/tcp/*.csv`. Con datos sintéticos (también con ruido de 0,1°/0,1 mm) la estrella recupera el TCP y la convención; con el brazo real lo dirá `ajustar_tcp`.

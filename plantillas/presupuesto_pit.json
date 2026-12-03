@@ -1,0 +1,12 @@
+{
+  "_aviso": "Tiempos medidos del brazo para el presupuesto de 10 s por pit (desde el frenado hasta el arranque). null = sin medir; no se rellena con estimaciones.",
+  "limite_pit_s": 10.0,
+  "pinza": {
+    "velocidad_api": 10,
+    "abrir_s": {"media": 1.3384, "max": 1.604, "fuente": "experimentos/jetcobot/J09_J11_pinza.csv, 5 aperturas 80→100"},
+    "cerrar_vacio_s": {"media": 1.936, "max": 1.936, "fuente": "J09_J11_pinza.csv, 5 cierres 99→20"},
+    "cerrar_con_pieza_s": {"media": null, "max": null, "fuente": "pendiente: J11 con cubo"}
+  },
+  "t_mover_s": null,
+  "otros_s": {"freno": null, "acople": null, "solicitud_y_respuesta": null, "arranque": null}
+}

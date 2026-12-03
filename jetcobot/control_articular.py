@@ -1,267 +1,216 @@
-"""Caracterizacion articular experimental - GranPrix EQ01."""
+"""Caracterización articular experimental (J05–J08) - GranPrix EQ01.
 
+Mueve UNA articulación con send_angle y registra cuándo empieza a moverse, cuándo queda quieta, dónde queda y
+cuánto se movieron las demás. Modos:
+  J05  movimiento único (--delta)
+  J06  repetibilidad: --repeticiones N, ida y vuelta entre el ángulo inicial y el objetivo
+  J07  velocidades: --velocidades V1 V2 ..., cada una con sus repeticiones
+  J08  la tolerancia (--tolerancia) se elige con lo medido en J06; no se adivina
+Escribe un CSV con una fila por movimiento (incluye los seis ángulos y las coordenadas finales, que sirven
+para ajustar el TCP) y un JSON con el resumen. Nunca sobrescribe registros.
+"""
 import argparse
+import csv
 import json
 import math
-import time
 from pathlib import Path
+from statistics import mean, median, pstdev
+from time import monotonic, sleep
 
 from jetcobot.brazo import abrir_brazo
+
+CAMPOS = ("ciclo", "joint", "velocidad", "sentido", "inicial_deg", "objetivo_deg", "final_deg", "delta_solicitado_deg",
+          "delta_real_deg", "error_deg", "t_inicio_mov_s", "t_reposo_s", "resolucion_s", "llegada", "otros_max_deg",
+          "angulos_finales", "coords_finales")
+DELTA_LIBRE, VELOCIDAD_LIBRE, MARGEN_LIMITE = 2., 10, 5.
 
 
 def leer_seis(valores):
     if valores is None or len(valores) != 6:
         raise RuntimeError("Lectura incompleta")
-
     if not all(math.isfinite(v) for v in valores):
         raise RuntimeError("Lectura no valida")
+    return list(valores)
 
-    return valores
+
+def comprobar_inicio(brazo, exigir_pinza_abierta=True):
+    if brazo.mc.is_all_servo_enable() != 1:
+        raise RuntimeError("Servos no habilitados")
+    if brazo.mc.is_moving() != 0:
+        raise RuntimeError("Brazo no esta en reposo")
+    if brazo.mc.is_gripper_moving() != 0:
+        raise RuntimeError("Pinza no esta en reposo")
+    pinza = brazo.leer_pinza()
+    if exigir_pinza_abierta and (pinza is None or not 95 <= pinza <= 100):
+        raise RuntimeError("Pinza abierta no confirmada")
 
 
-def main():
-    p = argparse.ArgumentParser(description=__doc__)
+def comprobar_limites(angulos, limites, margen=MARGEN_LIMITE):
+    for j, (valor, (inferior, superior)) in enumerate(zip(angulos, limites), 1):
+        if not inferior + margen <= valor <= superior - margen:
+            raise RuntimeError(f"Margen articular insuficiente en la articulación {j}")
 
-    p.add_argument("--joint", type=int,
-                   choices=range(1, 7), required=True)
 
-    p.add_argument("--delta", type=float, required=True)
-    p.add_argument("--velocidad", type=int, default=5)
-    p.add_argument("--zona-segura", action="store_true")
-    p.add_argument("--salida", type=Path, required=True)
+def mover(brazo, joint, objetivo, velocidad, referencia, plazo=8., reloj=monotonic, esperar=sleep, periodo=0.,
+          estables=3, tol_estable=.1, tol_otros=1.):
+    """Envía la orden y muestrea hasta que la articulación queda quieta (sin exigir llegar: eso se evalúa aparte).
 
-    args = p.parse_args()
-
-    if not args.zona_segura:
-        p.error("Se requiere --zona-segura")
-
-    if not math.isfinite(args.delta) or not 1 <= abs(args.delta) <= 2:
-        p.error("Desplazamiento experimental limitado a 1-2 grados")
-
-    if not 1 <= args.velocidad <= 10:
-        p.error("Velocidad experimental limitada a 10")
-
-    if args.salida.exists():
-        p.error("El registro ya existe")
-
-    datos = json.loads(
-        Path("configuracion/jetcobot.json").read_text()
-    )
-
-    limites = datos["limites_articulares_deg"]
-    brazo = abrir_brazo(datos)
-    orden_enviada = False
-
+    Devuelve tiempos desde la orden: t_inicio_mov_s (primer cambio o bandera de movimiento) y t_reposo_s (primera
+    lectura de la racha final quieta). Detiene el brazo y lanza RuntimeError si otra articulación se mueve más de
+    tol_otros o si vence el plazo."""
+    i = joint - 1
+    t0 = reloj()
+    brazo.mc.send_angle(joint, objetivo, velocidad)
+    inicio, racha, instantes = None, [], []
     try:
-        if brazo.mc.is_all_servo_enable() != 1:
-            raise RuntimeError("Servos no habilitados")
-
-        if brazo.mc.is_moving() != 0:
-            raise RuntimeError("Brazo no esta en reposo")
-
-        if brazo.mc.is_gripper_moving() != 0:
-            raise RuntimeError("Pinza no esta en reposo")
-
-        pinza = brazo.leer_pinza()
-
-        if pinza is None or not 95 <= pinza <= 100:
-            raise RuntimeError("Pinza abierta no confirmada")
-
-        q0 = leer_seis(brazo.leer_angulos())
-        c0 = leer_seis(brazo.leer_coords())
-
-        objetivo = q0.copy()
-        i = args.joint - 1
-        objetivo[i] = round(q0[i] + args.delta, 2)
-
-        for j, valor in enumerate(objetivo):
-            inferior, superior = limites[j]
-
-            if not inferior + 5 <= valor <= superior - 5:
-                raise RuntimeError("Margen articular insuficiente")
-
-        print("Articulaciones iniciales:", q0)
-        print("Coordenadas iniciales:", c0)
-        print("Articulacion seleccionada:", args.joint)
-        print("Objetivo:", objetivo)
-        print("Velocidad:", args.velocidad)
-
-        if input("Trayectoria despejada y autorizada [SI/no]: ").strip() != "SI":
-            raise RuntimeError("Ensayo cancelado")
-
-        if brazo.mc.is_moving() != 0:
-            raise RuntimeError("Brazo en movimiento")
-
-        if brazo.mc.is_all_servo_enable() != 1:
-            raise RuntimeError("Servos no habilitados")
-
-        actual = leer_seis(brazo.leer_angulos())
-
-        if max(abs(a-b) for a,b in zip(actual,q0)) > 0.5:
-            raise RuntimeError("La posicion inicial cambio")
-
-        inicio = time.monotonic()
-        orden_enviada = True
-
-        brazo.mc.send_angle(
-            args.joint, objetivo[i], args.velocidad
-        )
-
-        estables = 0
-        muestras = []
-        llegada_en_plazo = False
-        time.sleep(0.3)
-
-        while time.monotonic() - inicio < 5:
-
+        while reloj() - t0 < plazo:
+            t = reloj() - t0
+            instantes.append(t)
             q = leer_seis(brazo.leer_angulos())
             mov = brazo.mc.is_moving()
-
             if mov not in (0, 1):
                 raise RuntimeError("Estado de movimiento invalido")
-
-            error = abs(q[i] - objetivo[i])
-
-            otros = max(
-                abs(q[j] - q0[j])
-                for j in range(6) if j != i
-            )
-
-            print("Angulos:", q,
-                  "Error:", round(error, 3),
-                  "Movimiento:", mov)
-
-            muestras.append({
-                "tiempo_s": time.monotonic() - inicio,
-                "angulos": q,
-                "movimiento": mov
-            })
-
-            if otros > 1:
-                raise RuntimeError("Movimiento inesperado en otros joints")
-
-            if mov == 0 and error <= 0.5:
-                estables += 1
+            otros = max(abs(q[j] - referencia[j]) for j in range(6) if j != i)
+            if otros > tol_otros:
+                raise RuntimeError("Movimiento inesperado en otras articulaciones")
+            if inicio is None and (mov == 1 or abs(q[i] - referencia[i]) > tol_estable):
+                inicio = t
+            if mov == 0 and inicio is not None and (not racha or abs(q[i] - racha[0][1]) <= tol_estable):
+                racha.append((t, q[i], q))
             else:
-                estables = 0
+                racha = []
+            if len(racha) >= estables:
+                pasos = [b - a for a, b in zip(instantes, instantes[1:])]
+                return {"t_inicio_mov_s": inicio, "t_reposo_s": racha[0][0], "angulos": racha[-1][2], "otros_max_deg": otros,
+                        "resolucion_s": median(pasos) if pasos else None}
+            esperar(periodo)
+    except BaseException:
+        brazo.detener()
+        raise
+    brazo.detener()
+    raise RuntimeError("La articulación no quedó quieta dentro del plazo")
 
-            if estables >= 2:
-                llegada_en_plazo = True
-                break
 
-            time.sleep(0.2)
+def serie(brazo, joint, delta, velocidades, repeticiones, tolerancia, limites, escribir, mover_=mover):
+    """Ida y vuelta entre el ángulo inicial y el objetivo; una fila por movimiento. Devuelve las filas."""
+    i = joint - 1
+    q0 = leer_seis(brazo.leer_angulos())
+    objetivo = list(q0)
+    objetivo[i] = round(q0[i] + delta, 2)
+    comprobar_limites(q0, limites)
+    comprobar_limites(objetivo, limites)
+    filas, ciclo = [], 0
+    for v in velocidades:
+        for _ in range(repeticiones):
+            ciclo += 1
+            for sentido, meta in (("ida", objetivo[i]), ("vuelta", q0[i])):
+                antes = leer_seis(brazo.leer_angulos())
+                r = mover_(brazo, joint, meta, v, antes)
+                final = r["angulos"][i]
+                fila = {"ciclo": ciclo, "joint": joint, "velocidad": v, "sentido": sentido, "inicial_deg": antes[i],
+                        "objetivo_deg": meta, "final_deg": final, "delta_solicitado_deg": round(meta - antes[i], 3),
+                        "delta_real_deg": round(final - antes[i], 3), "error_deg": round(final - meta, 3),
+                        "t_inicio_mov_s": r["t_inicio_mov_s"], "t_reposo_s": r["t_reposo_s"], "resolucion_s": r["resolucion_s"],
+                        "llegada": abs(final - meta) <= tolerancia, "otros_max_deg": round(r["otros_max_deg"], 3),
+                        "angulos_finales": json.dumps(r["angulos"]), "coords_finales": json.dumps(brazo.leer_coords())}
+                escribir(fila)
+                filas.append(fila)
+    return filas
 
-        else:
-            print("Llegada fuera de tolerancia o plazo")
 
-            parcial = {
-                "ensayo": "J05",
-                "joint": args.joint,
-                "velocidad": args.velocidad,
-                "delta_solicitado_deg": args.delta,
-                "tolerancia_deg": 0.5,
-                "llegada_confirmada": False,
-                "motivo": "Plazo agotado",
-                "angulos_iniciales": q0,
-                "angulos_objetivo": objetivo,
-                "coords_iniciales": c0,
-                "ultima_muestra_antes_de_parar": (
-                    muestras[-1] if muestras else None
-                ),
-                "muestras": muestras,
-                "coords_finales": None,
-                "confirmacion_visual": None
-            }
+def resumir(filas, tolerancia):
+    """Por velocidad y sentido: error medio (sesgo), repetibilidad (desviación del ángulo final) y velocidad media."""
+    grupos = {}
+    for f in filas:
+        grupos.setdefault((int(f["velocidad"]), f["sentido"]), []).append(f)
+    salida = {}
+    for (v, s), g in sorted(grupos.items()):
+        errores = [float(f["error_deg"]) for f in g]
+        finales = [float(f["final_deg"]) for f in g]
+        rapidez = [abs(float(f["delta_real_deg"])) / (float(f["t_reposo_s"]) - float(f["t_inicio_mov_s"]))
+                   for f in g if float(f["t_reposo_s"]) > float(f["t_inicio_mov_s"])]
+        salida[f"v{v}_{s}"] = {"n": len(g), "error_medio_deg": mean(errores), "error_max_abs_deg": max(map(abs, errores)),
+                                "repetibilidad_deg": pstdev(finales) if len(finales) > 1 else 0.,
+                                "t_reposo_mediana_s": median(float(f["t_reposo_s"]) for f in g),
+                                "velocidad_media_deg_s": median(rapidez) if rapidez else None,
+                                "resolucion_s": median(float(f["resolucion_s"]) for f in g if f["resolucion_s"] not in ("", None)),
+                                "llegadas": sum(str(f["llegada"]) == "True" for f in g)}
+    todos = [abs(float(f["error_deg"])) for f in filas]
+    return {"tolerancia_deg": tolerancia, "grupos": salida,
+            "tolerancia_minima_observada_deg": max(todos) if todos else None,
+            "nota": "Los tiempos tienen la resolución de una lectura (resolucion_s): en movimientos cortos la velocidad media sale subestimada. La tolerancia de confirmación debe cubrir el error máximo observado con margen; el sesgo constante puede compensarse en la orden."}
 
-            try:
-                brazo.detener()
-                orden_enviada = False
-            finally:
-                args.salida.parent.mkdir(
-                    parents=True, exist_ok=True
-                )
 
-                with args.salida.open(
-                    "x", encoding="utf-8"
-                ) as f:
-                    json.dump(
-                        parcial, f,
-                        indent=2,
-                        ensure_ascii=False
-                    )
+def main(argv=None, pedir=input, abrir=abrir_brazo):
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--joint", type=int, choices=range(1, 7), required=True)
+    p.add_argument("--delta", type=float, required=True)
+    p.add_argument("--velocidad", type=int, default=5)
+    p.add_argument("--velocidades", type=int, nargs="+", help="J07: barrido de velocidades")
+    p.add_argument("--repeticiones", type=int, default=1, help="J06: ciclos ida y vuelta")
+    p.add_argument("--tolerancia", type=float, default=1.0, help="J08: error aceptado para contar llegada (°)")
+    p.add_argument("--amplio", action="store_true", help=f"autoriza |delta| > {DELTA_LIBRE:g}° (hasta 30°)")
+    p.add_argument("--permitir-hasta", type=int, help=f"autoriza velocidades > {VELOCIDAD_LIBRE}")
+    p.add_argument("--sin-pinza-abierta", action="store_true", help="no exige la pinza abierta al empezar")
+    p.add_argument("--config", type=Path, default=Path("configuracion/jetcobot.json"))
+    p.add_argument("--zona-segura", action="store_true")
+    p.add_argument("--salida", type=Path, required=True, help="JSON de resumen; el CSV va al lado con el mismo nombre")
+    args = p.parse_args(argv)
+    if not args.zona_segura:
+        p.error("Se requiere --zona-segura")
+    tope_delta = 30. if args.amplio else DELTA_LIBRE
+    if not math.isfinite(args.delta) or not 1 <= abs(args.delta) <= tope_delta:
+        p.error(f"Desplazamiento experimental limitado a 1–{tope_delta:g} grados")
+    datos = json.loads(args.config.read_text(encoding="utf-8"))
+    tope_v = args.permitir_hasta or VELOCIDAD_LIBRE
+    if tope_v > min(100, datos.get("velocidad_max", 100)):
+        p.error("--permitir-hasta supera velocidad_max de jetcobot.json")
+    velocidades = args.velocidades or [args.velocidad]
+    if not all(1 <= v <= tope_v for v in velocidades):
+        p.error(f"Velocidad experimental limitada a {tope_v}")
+    if not 1 <= args.repeticiones <= 20 or not 0 < args.tolerancia <= 5:
+        p.error("Repeticiones entre 1 y 20; tolerancia entre 0 y 5°")
+    csv_ruta = args.salida.with_suffix(".csv")
+    if args.salida.exists() or csv_ruta.exists():
+        p.error("El registro ya existe")
 
-                print("Registro parcial:", args.salida)
+    brazo = abrir(datos)
+    try:
+        comprobar_inicio(brazo, not args.sin_pinza_abierta)
+        q0 = leer_seis(brazo.leer_angulos())
+        print("Articulaciones iniciales:", q0)
+        print(f"Articulación {args.joint}: {args.delta:+g}° ida y vuelta, velocidades {velocidades}, "
+              f"{args.repeticiones} repeticiones → {2 * args.repeticiones * len(velocidades)} movimientos")
+        if pedir("Trayectoria despejada y autorizada [SI/no]: ").strip() != "SI":
+            raise RuntimeError("Ensayo cancelado")
+        comprobar_inicio(brazo, not args.sin_pinza_abierta)
+        if max(abs(a - b) for a, b in zip(leer_seis(brazo.leer_angulos()), q0)) > .5:
+            raise RuntimeError("La posicion inicial cambio")
+        csv_ruta.parent.mkdir(parents=True, exist_ok=True)
+        with csv_ruta.open("x", newline="", encoding="utf-8") as f:
+            w = csv.DictWriter(f, fieldnames=CAMPOS)
+            w.writeheader()
 
-            raise RuntimeError(
-                "Fuera de tolerancia; muestras guardadas"
-            )
-
-        duracion = time.monotonic() - inicio
-        qf = leer_seis(brazo.leer_angulos())
-        cf = leer_seis(brazo.leer_coords())
-
-        if brazo.mc.is_moving() != 0:
-            raise RuntimeError("Reposo final no confirmado")
-
-        llegada_confirmada = (
-            llegada_en_plazo
-            and abs(qf[i] - objetivo[i]) <= 0.5
-            and max(abs(qf[j] - q0[j])
-                    for j in range(6) if j != i) <= 1
-        )
-
-        orden_enviada = False
-
-        print("Articulaciones finales:", qf)
-        print("Coordenadas finales:", cf)
-        print("Tiempo observado:", round(duracion, 3))
-
-        resultado = {
-            "ensayo": "J05",
-            "llegada_confirmada": llegada_confirmada,
-            "tolerancia_deg": 0.5,
-            "joint": args.joint,
-            "delta_solicitado_deg": args.delta,
-            "velocidad": args.velocidad,
-            "angulos_iniciales": q0,
-            "angulos_objetivo": objetivo,
-            "angulos_finales": qf,
-            "coords_iniciales": c0,
-            "coords_finales": cf,
-            "delta_real_deg": qf[i] - q0[i],
-            "error_final_deg": abs(qf[i] - objetivo[i]),
-            "duracion_observada_s": duracion,
-            "muestras": muestras
-        }
-
+            def escribir(fila):
+                w.writerow(fila)
+                f.flush()
+                print(f"  {fila['sentido']:6s} v{fila['velocidad']}: final {fila['final_deg']:.2f}° error {fila['error_deg']:+.2f}° "
+                      f"reposo {fila['t_reposo_s']:.2f} s")
+            filas = serie(brazo, args.joint, args.delta, velocidades, args.repeticiones, args.tolerancia,
+                          datos["limites_articulares_deg"], escribir)
     finally:
-        try:
-            if orden_enviada:
-                brazo.detener()
-        finally:
-            brazo.mc.close()
-
-    resultado["confirmacion_visual"] = (
-        input("Movimiento esperado confirmado visualmente [SI/no]: ")
-        .strip() == "SI"
-    )
-
-    args.salida.parent.mkdir(parents=True, exist_ok=True)
-
+        brazo.mc.close()
+    resumen = {"ensayo": "J05-J08", "joint": args.joint, "delta_deg": args.delta, "velocidades": velocidades,
+               "repeticiones": args.repeticiones, "csv": str(csv_ruta), **resumir(filas, args.tolerancia)}
+    resumen["confirmacion_visual"] = pedir("Movimientos esperados confirmados visualmente [SI/no]: ").strip() == "SI"
     with args.salida.open("x", encoding="utf-8") as f:
-        json.dump(resultado, f, indent=2, ensure_ascii=False)
-
-    print("Registro:", args.salida)
-    print("Llegada confirmada:", llegada_confirmada)
-    if not llegada_confirmada:
-        raise RuntimeError("Fuera de tolerancia; datos guardados")
-
-    if not resultado["confirmacion_visual"]:
-        raise RuntimeError("Movimiento no confirmado visualmente")
+        json.dump(resumen, f, indent=2, ensure_ascii=False)
+    print(json.dumps(resumen["grupos"], indent=2))
+    return 0 if resumen["confirmacion_visual"] else 1
 
 
 if __name__ == "__main__":
     try:
-        main()
+        raise SystemExit(main())
     except (RuntimeError, OSError, ValueError, KeyboardInterrupt) as e:
         raise SystemExit("Ensayo interrumpido: " + str(e))

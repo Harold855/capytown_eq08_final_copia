@@ -1,0 +1,182 @@
+{
+  "n": 3,
+  "rango": 6,
+  "variacion_articular_deg": [
+    1.14,
+    0.26,
+    0.0,
+    0.35,
+    0.62,
+    11.34
+  ],
+  "posicion": {
+    "solo_tcp": {
+      "tcp_en_enlace_mm": [
+        16.76,
+        2.39,
+        -4.08
+      ],
+      "residuos_mm": [
+        0.6029082448977576,
+        0.30486918570231936,
+        0.3028183550232907
+      ]
+    },
+    "tcp_y_base": {
+      "tcp_en_enlace_mm": [
+        17.09,
+        -0.02,
+        -0.15
+      ],
+      "desfase_base_mm": [
+        -0.41,
+        -1.33,
+        -4.43
+      ],
+      "residuos_mm": [
+        0.02226294416454254,
+        0.008993935728981503,
+        0.028902703675978133
+      ]
+    }
+  },
+  "convenciones": [
+    {
+      "orden": "zyx",
+      "dispersion_deg": 0.011605129282630952,
+      "C_rpy_deg": [
+        -90.03,
+        -0.0,
+        -89.97
+      ]
+    },
+    {
+      "orden": "xzy",
+      "dispersion_deg": 1.5328716423478776,
+      "C_rpy_deg": [
+        -132.0,
+        -86.82,
+        42.18
+      ]
+    },
+    {
+      "orden": "yzx",
+      "dispersion_deg": 10.672778834037539,
+      "C_rpy_deg": [
+        -42.51,
+        45.66,
+        -89.59
+      ]
+    },
+    {
+      "orden": "yxz",
+      "dispersion_deg": 10.673236139948903,
+      "C_rpy_deg": [
+        32.68,
+        -30.46,
+        -146.74
+      ]
+    },
+    {
+      "orden": "zxy",
+      "dispersion_deg": 10.761236102379087,
+      "C_rpy_deg": [
+        -50.01,
+        29.06,
+        -29.37
+      ]
+    },
+    {
+      "orden": "xyz",
+      "dispersion_deg": 11.259979590365319,
+      "C_rpy_deg": [
+        45.8,
+        -46.48,
+        -89.21
+      ]
+    }
+  ],
+  "avisos": [
+    "solo 3 poses distintas: se necesitan al menos 8",
+    "las articulaciones [1, 2, 3, 4, 5, 6] variaron menos de 15°: el ajuste no es fiable en ellas",
+    "las poses no distinguen la convención de ángulos (varias quedan casi igual de bien)"
+  ],
+  "ok": false,
+  "enlace_fijo": {
+    "xyz_m": [
+      0.01709,
+      -2e-05,
+      -0.00015
+    ],
+    "rpy_rad": [
+      -1.57132,
+      -0.0,
+      -1.57027
+    ],
+    "orden_firmware": "zyx"
+  },
+  "fecha": "2026-12-03T03:29:56",
+  "urdf": "modelo_jetcobot/jetcobot_description/urdf/jetcobot.urdf",
+  "enlace": "6_Link",
+  "fuentes": [
+    "experimentos/jetcobot/J03_diagnostico.json",
+    "experimentos/jetcobot/J05_04_joint1_v10.json",
+    "experimentos/diagnostico_20261202_usb0.json"
+  ],
+  "muestras": [
+    {
+      "angulos_deg": [
+        1.75,
+        0.26,
+        -0.61,
+        -0.79,
+        -0.7,
+        -55.54
+      ],
+      "coords": [
+        52.1,
+        -63.6,
+        409.8,
+        -92.01,
+        -55.54,
+        -87.27
+      ]
+    },
+    {
+      "angulos_deg": [
+        1.58,
+        0.0,
+        -0.61,
+        -1.05,
+        -0.7,
+        -44.29
+      ],
+      "coords": [
+        53.5,
+        -63.7,
+        409.3,
+        -92.33,
+        -44.29,
+        -87.49
+      ]
+    },
+    {
+      "angulos_deg": [
+        2.72,
+        0.08,
+        -0.61,
+        -1.14,
+        -0.08,
+        -44.2
+      ],
+      "coords": [
+        54.4,
+        -62.1,
+        409.3,
+        -92.32,
+        -44.18,
+        -85.73
+      ]
+    }
+  ]
+}

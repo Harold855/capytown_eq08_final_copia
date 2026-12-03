@@ -1,4 +1,5 @@
 """Brazo de bajo nivel simulado con tiempo virtual: movimiento gradual, pinza con pieza y fallos inyectables."""
+import math
 from math import hypot
 
 
@@ -109,3 +110,63 @@ class McPinzaReal(McFalso):
                 return base(*a)
             return leer
         return base
+
+
+class McArticular:
+    """Brazo con nombres de pymycobot movido por send_angle: velocidad en °/s = 3 × velocidad, zona muerta fija
+    (se queda corto) y latencia de puerto en cada lectura. Las coordenadas son una función simple de los ángulos."""
+    def __init__(self, reloj, q=(0., 0., 0., 0., 0., 0.), zona_muerta=.8, latencia=.037, pinza=100.):
+        self.reloj, self.q, self.zm, self.lat, self.pinza = reloj, list(q), zona_muerta, latencia, pinza
+        self._mov = None   # (joint, desde, hasta, t0, duración)
+        self.paradas, self.ordenes, self.cerrado, self.otro_se_mueve = 0, [], False, False
+
+    def _estado(self):
+        if self._mov is None:
+            return
+        j, desde, hasta, t0, d = self._mov
+        f = min(1., (self.reloj() - t0) / d) if d > 0 else 1.
+        self.q[j] = desde + (hasta - desde) * f
+        if self.otro_se_mueve:
+            self.q[(j + 1) % 6] += .5
+        if f >= 1.:
+            self._mov = None
+
+    def _leer(self, v):
+        self.reloj.paso(self.lat)
+        self._estado()
+        return v() if callable(v) else v
+
+    def send_angle(self, joint, angulo, velocidad):
+        self._estado()
+        self.ordenes.append((joint, angulo, velocidad))
+        j, desde = joint - 1, self.q[joint - 1]
+        delta = angulo - desde
+        hasta = angulo - math.copysign(min(self.zm, abs(delta)), delta)
+        self._mov = (j, desde, hasta, self.reloj(), abs(hasta - desde) / (3. * velocidad))
+
+    def get_angles(self):
+        return self._leer(lambda: [round(v, 2) for v in self.q])
+
+    def get_coords(self):
+        return self._leer(lambda: [round(100 * math.cos(math.radians(self.q[0])), 1), round(100 * math.sin(math.radians(self.q[0])), 1),
+                                   300., -180., 0., round(self.q[5], 2)])
+
+    def is_moving(self):
+        return self._leer(lambda: int(self._mov is not None))
+
+    def is_gripper_moving(self):
+        return self._leer(0)
+
+    def get_gripper_value(self):
+        return self._leer(self.pinza)
+
+    def is_all_servo_enable(self):
+        return self._leer(1)
+
+    def stop(self):
+        self._estado()
+        self._mov = None
+        self.paradas += 1
+
+    def close(self):
+        self.cerrado = True

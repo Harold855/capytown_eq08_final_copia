@@ -39,6 +39,8 @@ PlanningSceneComponents = clase("PlanningSceneComponents", {"components": 0}, SC
                                 OCTOMAP=32, TRANSFORMS=64, ALLOWED_COLLISION_MATRIX=128,
                                 LINK_PADDING_AND_SCALING=256, OBJECT_COLORS=512)
 JointTrajectory = clase("JointTrajectory", {"header": Header, "joint_names": list, "points": list})
+JointTrajectoryPoint = clase("JointTrajectoryPoint", {"positions": list, "velocities": list, "accelerations": list,
+                                                      "effort": list, "time_from_start": Duration})
 RobotTrajectory = clase("RobotTrajectory", {"joint_trajectory": JointTrajectory})
 PositionIKRequest = clase("PositionIKRequest", {
     "group_name": "", "robot_state": RobotState, "constraints": Constraints, "avoid_collisions": False,
@@ -93,9 +95,10 @@ class Cliente:
 
 
 def modulos():
-    """Contenido de sys.modules para importar moveit_msgs y geometry_msgs sustitutos."""
-    msg = NS(PlanningSceneComponents=PlanningSceneComponents)
+    """Contenido de sys.modules para importar moveit_msgs, geometry_msgs y trajectory_msgs sustitutos."""
+    msg = NS(PlanningSceneComponents=PlanningSceneComponents, RobotTrajectory=RobotTrajectory)
     srv = NS(GetCartesianPath=GetCartesianPath, GetPlanningScene=GetPlanningScene, GetPositionFK=GetPositionFK,
              GetPositionIK=GetPositionIK, GetStateValidity=GetStateValidity)
     return {"moveit_msgs": NS(), "moveit_msgs.msg": msg, "moveit_msgs.srv": srv,
-            "geometry_msgs": NS(), "geometry_msgs.msg": NS(Pose=Pose, PoseStamped=PoseStamped)}
+            "geometry_msgs": NS(), "geometry_msgs.msg": NS(Pose=Pose, PoseStamped=PoseStamped),
+            "trajectory_msgs": NS(), "trajectory_msgs.msg": NS(JointTrajectoryPoint=JointTrajectoryPoint)}

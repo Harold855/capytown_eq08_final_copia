@@ -14,6 +14,7 @@ from app_equipo.geometria import PoseDock, Punto, cargar_mesa
 from banco.tanda import Reloj
 from jetcobot import editor_mesas as ed
 from jetcobot.brazo import BrazoPyMyCobot
+from jetcobot.moveit import TramoPlaneado
 from tests.brazo_simulado import BrazoSimulado, McFalso
 
 CFG = ConfigBrazo(velocidad=30, tolerancia_pos_mm=2., tolerancia_ang_deg=2., pinza_abierta=100., pinza_vacia=0.,
@@ -310,8 +311,8 @@ class LineaDeComandosTest(unittest.TestCase):
         def abrir(*_):
             yield SimpleNamespace(leer_escena=lambda *_: None, resolver_reposo=lambda *_: "inicio",
                                   planificar=lambda inicio, puntos, _: [
-                                      SimpleNamespace(punto=p, articulaciones=("a",), inicio=(0.,), fin=(.1,))
-                                      for p in puntos], plazo=5)
+                                      TramoPlaneado(p, ("a",), (0.,), (.1,), None, *(("articular", .7) if i == 2 else ()))
+                                      for i, p in enumerate(puntos)], plazo=5)
         with TemporaryDirectory() as t:
             tmp = Path(t)
             self.preparar(tmp)
@@ -326,6 +327,10 @@ class LineaDeComandosTest(unittest.TestCase):
             caso = json.loads(salida.read_text())["estaciones"]["E2"]["casos"][0]
             self.assertTrue(caso["ok"])
             self.assertEqual(len(caso["tramos"]), 13)
+            self.assertEqual([t["modo"] for t in caso["tramos"]].count("articular"), 1)
+            self.assertEqual(caso["tramos"][2]["fraccion_cartesiana"], .7)
+            self.assertEqual(caso["tramos"][0]["modo"], "cartesiano")
+            self.assertIn("1 por espacio articular", texto)
 
     def test_planificar_exige_poses_completas(self):
         with TemporaryDirectory() as t:
@@ -382,7 +387,7 @@ class LineaDeComandosTest(unittest.TestCase):
             @contextmanager
             def abrir(*_):
                 yield SimpleNamespace(leer_escena=lambda *_: None, resolver_reposo=lambda *_: "i", plazo=5,
-                                      planificar=lambda i, puntos, _: [SimpleNamespace(punto=p, articulaciones=("a",), inicio=(0.,), fin=(.1,)) for p in puntos])
+                                      planificar=lambda i, puntos, _: [TramoPlaneado(p, ("a",), (0.,), (.1,), None) for p in puntos])
             (tmp / "modelo.json").write_text(json.dumps({"ok": True, "huella": huella(tmp / "moveit.json", tmp / "c.json")}))
             with patch.object(ed, "abrir_moveit", abrir):
                 codigo, texto = self.ejecutar(tmp, "planificar", "1", "--modelo", str(tmp / "modelo.json"), "--salida", str(tmp / "r.json"))
@@ -393,7 +398,7 @@ class LineaDeComandosTest(unittest.TestCase):
         @contextmanager
         def abrir(*_):
             yield SimpleNamespace(leer_escena=lambda *_: None, resolver_reposo=lambda *_: "i", plazo=5,
-                                  planificar=lambda i, puntos, _: [SimpleNamespace(punto=p, articulaciones=("a",), inicio=(0.,), fin=(.1,)) for p in puntos])
+                                  planificar=lambda i, puntos, _: [TramoPlaneado(p, ("a",), (0.,), (.1,), None) for p in puntos])
         with TemporaryDirectory() as t:
             tmp = Path(t)
             self.preparar(tmp)

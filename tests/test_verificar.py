@@ -136,12 +136,12 @@ class VerificarTest(unittest.TestCase):
         with con_carpeta() as carpeta:
             falta, errores = verificar.revisar(carpeta)["moveit.json"]
         self.assertEqual(errores, [])
-        self.assertIn("grupo", falta)
-        self.assertIn("articulaciones", falta)
+        for pendiente in ("tcp", "envolvente_adjunta", "objetos_requeridos", "velocidad_articular_rad_s"):
+            self.assertIn(pendiente, falta)
+        self.assertNotIn("grupo", falta)         # grupo, base y articulaciones vienen del modelo del fabricante
 
         def listo(d):
-            d.update(grupo="g", base="b", tcp="t", envolvente_adjunta="e", objetos_requeridos=["mesa"],
-                     articulaciones=[f"j{i}" for i in range(6)])
+            d.update(tcp="t", envolvente_adjunta="e", objetos_requeridos=["mesa"], velocidad_articular_rad_s=0.3)
 
         def mal(d):
             listo(d)

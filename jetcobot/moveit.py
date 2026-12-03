@@ -1,8 +1,8 @@
-"""IK y trayectorias cartesianas usando la escena cargada en move_group."""
+"""IK y trayectorias (cartesianas y, si hace falta, articulares) usando la escena cargada en move_group."""
 from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import dataclass
-from math import cos, radians, sin
+from math import ceil, cos, radians, sin
 from time import monotonic
 
 from app_equipo.geometria import finitos
@@ -16,6 +16,8 @@ class TramoPlaneado:
     inicio: tuple
     fin: tuple
     trayectoria: object
+    modo: str = "cartesiano"   # "articular" si el camino recto no era alcanzable en una sola configuración
+    fraccion: float = 1.       # fracción cartesiana que logró MoveIt (<1 solo en tramos articulares)
 
 
 def posiciones(estado, nombres):
@@ -44,6 +46,12 @@ def temporizar(muestras, factor):
             t.sec, t.nanosec = divmod(round(nanos / factor), 10**9)
             punto.velocities = [v * factor for v in punto.velocities]
             punto.accelerations = [a * factor**2 for a in punto.accelerations]
+
+
+def solo_z(a, b):
+    """True si ir de `a` a `b` solo cambia la altura: esos tramos nunca deben cambiar de configuración del brazo."""
+    return (a is not None and a.rx == b.rx and a.ry == b.ry
+            and all(abs(u - v) < 1e-6 for u, v in ((a.x, b.x), (a.y, b.y), (a.yaw, b.yaw))))
 
 
 def pose_ros(punto, inclinacion, tipo):
@@ -83,6 +91,14 @@ def validar_datos(datos):
     numeros = [datos[k] for k in ("paso_m", "salto_max_rad", "escala_velocidad", "plazo_s", "tolerancia_articular_rad")]
     reserva = datos.get("reserva_s", 0.)
     articulaciones = datos["articulaciones"]
+    permitir = datos.get("permitir_articular", False)
+    if not isinstance(permitir, bool):
+        raise ValueError("permitir_articular debe ser true o false")
+    if permitir:
+        paso, velocidad = datos.get("paso_articular_rad"), datos.get("velocidad_articular_rad_s")
+        if not finitos(paso, velocidad) or paso <= 0 or velocidad <= 0 or paso > datos["salto_max_rad"]:
+            raise ValueError("Con permitir_articular hay que medir velocidad_articular_rad_s y fijar "
+                             "0 < paso_articular_rad <= salto_max_rad")
     if (not all(isinstance(datos[k], str) and datos[k].strip() for k in CLAVES)
             or not datos["objetos_requeridos"] or len(articulaciones) != 6 or len(set(articulaciones)) != 6
             or not finitos(*numeros, reserva) or min(numeros) <= 0 or reserva < 0 or datos["escala_velocidad"] > 1):
@@ -91,13 +107,15 @@ def validar_datos(datos):
 
 class PlanificadorMoveIt:
     reserva = 0.   # segundos que se reservan al ejecutar para la pinza
+    articular = False   # si MoveIt no halla el camino recto, ir por espacio articular (IK sembrada + muestras validadas)
     girar = None   # función(timeout_s) que deja avanzar a un executor ajeno; sin ella se usa rclpy.spin_once
 
     def __init__(self, nodo, datos, inclinacion, girar=None):
         from geometry_msgs.msg import Pose
-        from moveit_msgs.msg import PlanningSceneComponents
+        from moveit_msgs.msg import PlanningSceneComponents, RobotTrajectory
         from moveit_msgs.srv import (GetCartesianPath, GetPlanningScene, GetPositionFK, GetPositionIK,
                                      GetStateValidity)
+        from trajectory_msgs.msg import JointTrajectoryPoint
 
         validar_datos(datos)
         self.girar, self.reserva = girar, datos.get("reserva_s", 0.)
@@ -106,6 +124,9 @@ class PlanificadorMoveIt:
         self.objetos = frozenset(datos["objetos_requeridos"])
         self.envolvente = datos["envolvente_adjunta"]
         self.articulaciones = tuple(datos["articulaciones"])
+        self.articular = datos.get("permitir_articular", False)
+        self.paso_articular, self.velocidad_articular = (datos.get(k) for k in ("paso_articular_rad", "velocidad_articular_rad_s"))
+        self._tipos_tray = (RobotTrajectory, JointTrajectoryPoint)
         self.paso_m, self.salto, self.escala, self.plazo, self.tolerancia = (
             datos[k] for k in ("paso_m", "salto_max_rad", "escala_velocidad", "plazo_s", "tolerancia_articular_rad"))
         self._componentes = (PlanningSceneComponents.ROBOT_STATE |
@@ -189,10 +210,11 @@ class PlanificadorMoveIt:
         if self._servicio("estado", req, limite, cancelar).valid is not True:
             raise ValueError("Estado articular inválido o en colisión")
 
-    def resolver_reposo(self, escena, punto, limite, cancelar):
+    def _ik(self, semilla, punto, limite, cancelar):
+        """Estado articular (RobotState) que alcanza `punto`, sin colisiones, partiendo de la semilla `semilla`."""
         req = self._peticion("ik")
         ik = req.ik_request
-        ik.group_name, ik.ik_link_name, ik.robot_state = self.grupo, self.tcp, escena.robot_state
+        ik.group_name, ik.ik_link_name, ik.robot_state = self.grupo, self.tcp, semilla
         ik.avoid_collisions = True
         ik.pose_stamped.header.frame_id = self.base
         ik.pose_stamped.pose = pose_ros(punto, self.inclinacion, self.pose)
@@ -200,10 +222,17 @@ class PlanificadorMoveIt:
         ik.timeout.sec, ik.timeout.nanosec = divmod(segundos, 10**9)
         respuesta = self._servicio("ik", req, limite, cancelar)
         if respuesta.error_code.val != 1:
-            raise ValueError("MoveIt no halló una IK libre de colisiones para reposo")
+            raise ValueError("MoveIt no halló una IK libre de colisiones")
+        return respuesta.solution
+
+    def resolver_reposo(self, escena, punto, limite, cancelar):
+        try:
+            solucion = self._ik(escena.robot_state, punto, limite, cancelar)
+        except ValueError as error:
+            raise ValueError(f"{error} para reposo") from None
         estado = deepcopy(escena.robot_state)
         nombres = self.articulaciones
-        self._aplicar_articulaciones(estado, nombres, posiciones(respuesta.solution, nombres))
+        self._aplicar_articulaciones(estado, nombres, posiciones(solucion, nombres))
         return estado
 
     @staticmethod
@@ -212,29 +241,73 @@ class PlanificadorMoveIt:
         estado.joint_state.position = [cambios.get(n, q) for n,q in
                                        zip(estado.joint_state.name, estado.joint_state.position)]
 
+    def _cartesiano(self, estado, punto, limite, cancelar):
+        req = self._peticion("tramo")
+        req.header.frame_id = self.base
+        req.group_name, req.link_name = self.grupo, self.tcp
+        req.start_state = estado
+        req.waypoints = [pose_ros(punto, self.inclinacion, self.pose)]
+        req.max_step, req.avoid_collisions = self.paso_m, True
+        req.jump_threshold = 0.
+        if hasattr(req, "revolute_jump_threshold"):
+            req.revolute_jump_threshold = self.salto
+        escala_nativa = hasattr(req, "max_velocity_scaling_factor")
+        if escala_nativa:
+            req.max_velocity_scaling_factor = self.escala
+            req.max_acceleration_scaling_factor = self.escala
+        return self._servicio("tramo", req, limite, cancelar), escala_nativa
+
+    def _articular(self, estado, punto, limite, cancelar):
+        """RobotTrajectory por espacio articular: IK sembrada con `estado` e interpolación lineal en el espacio
+        de articulaciones, con cada muestra validada contra colisiones. El TCP NO sigue una recta."""
+        nombres = self.articulaciones
+        inicio = posiciones(estado, nombres)
+        fin = posiciones(self._ik(estado, punto, limite, cancelar), nombres)
+        delta = max(abs(b - a) for a, b in zip(inicio, fin))
+        pasos = ceil(delta / self.paso_articular) if delta > 1e-8 else 0
+        tipo_tray, tipo_punto = self._tipos_tray
+        tray = tipo_tray()
+        tray.joint_trajectory.joint_names = list(nombres)
+        muestras = []
+        for k in range(max(1, pasos + 1)):
+            q = tuple(a + (b - a) * k / pasos for a, b in zip(inicio, fin)) if pasos else inicio
+            if k:
+                intermedio = deepcopy(estado)
+                self._aplicar_articulaciones(intermedio, nombres, q)
+                self._valido(intermedio, limite, cancelar)
+            m = tipo_punto()
+            m.positions = list(q)
+            m.time_from_start.sec, m.time_from_start.nanosec = divmod(round(k * delta / max(pasos, 1) / self.velocidad_articular * 1e9), 10**9)
+            muestras.append(m)
+        tray.joint_trajectory.points = muestras
+        return tray
+
     def planificar(self, estado, puntos, limite, cancelar=None):
-        """Conserva cada destino. La semilla de un tramo es el final del anterior."""
+        """Conserva cada destino. La semilla de un tramo es el final del anterior.
+
+        Cada tramo va en línea recta cartesiana; si MoveIt no la completa (p. ej. porque el destino exige otra
+        configuración del brazo) y `permitir_articular` está activo, se resuelve por espacio articular, salvo los
+        tramos que solo cambian la altura, que no pueden cambiar de configuración."""
         estado = deepcopy(estado)
         self._valido(estado, limite, cancelar)
-        tramos = []
+        tramos, anterior = [], None
         for i, punto in enumerate(puntos, 1):
-            req = self._peticion("tramo")
-            req.header.frame_id = self.base
-            req.group_name, req.link_name = self.grupo, self.tcp
-            req.start_state = estado
-            req.waypoints = [pose_ros(punto, self.inclinacion, self.pose)]
-            req.max_step, req.avoid_collisions = self.paso_m, True
-            req.jump_threshold = 0.
-            if hasattr(req, "revolute_jump_threshold"):
-                req.revolute_jump_threshold = self.salto
-            escala_nativa = hasattr(req, "max_velocity_scaling_factor")
-            if escala_nativa:
-                req.max_velocity_scaling_factor = self.escala
-                req.max_acceleration_scaling_factor = self.escala
-            r = self._servicio("tramo", req, limite, cancelar)
-            if r.error_code.val != 1 or not finitos(r.fraction) or r.fraction < 1.:
-                raise ValueError(f"Tramo {i} incompleto. Comprobar colisión o alcance ({r.fraction:.1%})")
-            trayectoria = r.solution.joint_trajectory
+            r, escala_nativa = self._cartesiano(estado, punto, limite, cancelar)
+            modo, fraccion, escala = "cartesiano", 1., 1. if escala_nativa else self.escala
+            if r.error_code.val == 1 and finitos(r.fraction) and r.fraction >= 1.:
+                solucion = r.solution
+            else:
+                mensaje = f"Tramo {i} incompleto. Comprobar colisión o alcance ({r.fraction:.1%})"
+                if not self.articular or r.error_code.val != 1 or not finitos(r.fraction):
+                    raise ValueError(mensaje)
+                if solo_z(anterior, punto):
+                    raise ValueError(f"{mensaje}; es un tramo vertical y no se resuelve por articulaciones")
+                try:
+                    solucion = self._articular(estado, punto, limite, cancelar)
+                except ValueError as error:
+                    raise ValueError(f"{mensaje}; tampoco hay ruta articular: {error}") from None
+                modo, fraccion, escala = "articular", r.fraction, 1.
+            trayectoria = solucion.joint_trajectory
             nombres = tuple(trayectoria.joint_names)
             prev = inicio = posiciones(estado, nombres)
             muestras = trayectoria.points
@@ -251,10 +324,11 @@ class PlanificadorMoveIt:
                 if not cercanas(inicio, prev, 1e-8):
                     raise ValueError("Trayectoria de una sola muestra fuera del inicio")
             else:
-                temporizar(muestras, 1. if escala_nativa else self.escala)
+                temporizar(muestras, escala)
             self._aplicar_articulaciones(estado, nombres, prev)
             self._valido(estado, limite, cancelar)
-            tramos.append(TramoPlaneado(punto, nombres, inicio, prev, r.solution))
+            tramos.append(TramoPlaneado(punto, nombres, inicio, prev, solucion, modo, fraccion))
+            anterior = punto
         return tramos
 
 

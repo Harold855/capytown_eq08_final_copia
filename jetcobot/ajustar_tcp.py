@@ -158,6 +158,13 @@ def ajustar(muestras, cadena):
                             "rpy_rad": [round(np.radians(v), 5) for v in c["C_rpy_deg"]], "orden_firmware": c["orden"]}}
 
 
+def fragmento_urdf(enlace_fijo, padre, nombre="tcp_firmware"):
+    """URDF del punto de referencia del firmware como enlace fijo hijo de `padre` (para el `tcp` de moveit.json)."""
+    xyz, rpy = (" ".join(f"{round(v, 5) + 0.:.5f}" for v in enlace_fijo[k]) for k in ("xyz_m", "rpy_rad"))
+    return (f'<link name="{nombre}"/>\n<joint name="{nombre}_joint" type="fixed">\n  <parent link="{padre}"/>\n'
+            f'  <child link="{nombre}"/>\n  <origin xyz="{xyz}" rpy="{rpy}"/>\n</joint>')
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("fuentes", nargs="+", type=Path, help="CSV/JSON con ángulos y coordenadas del brazo")
@@ -183,6 +190,10 @@ def main(argv=None):
     for aviso in r["avisos"]:
         print("ATENCIÓN:", aviso)
     print("ajuste:", "válido" if r["ok"] else "NO concluyente")
+    if r["ok"]:
+        r["urdf_fragmento"] = fragmento_urdf(r["enlace_fijo"], a.enlace)
+        print(f"Fragmento URDF (rpy según la convención {r['enlace_fijo']['orden_firmware']}); añadirlo a una copia "
+              f"del modelo, no al del fabricante, y poner su enlace en `tcp` de moveit.json:\n{r['urdf_fragmento']}")
     if a.salida:
         a.salida.parent.mkdir(parents=True, exist_ok=True)
         with a.salida.open("x", encoding="utf-8") as f:

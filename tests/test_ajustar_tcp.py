@@ -55,6 +55,14 @@ class AjusteTest(unittest.TestCase):
         np.testing.assert_allclose(r["convenciones"][0]["C_rpy_deg"], [-90, 0, -90], atol=.1)
         self.assertGreater(r["convenciones"][1]["dispersion_deg"], 5)
 
+    def test_fragmento_urdf_del_enlace_fijo(self):
+        r = self.at.ajustar(self.sinteticas(), self.cadena)
+        texto = self.at.fragmento_urdf(r["enlace_fijo"], "6_Link")
+        self.assertIn('<parent link="6_Link"/>', texto)
+        self.assertIn('<origin xyz="0.01700 0.00000 0.00000" rpy="-1.57080 0.00000 -1.57080"/>', texto)
+        import xml.etree.ElementTree as ET
+        ET.fromstring(f"<robot>{texto}</robot>")
+
     def test_detecta_otra_convencion_y_desfase_de_base(self):
         r = self.at.ajustar(self.sinteticas(orden="xzy", b=(3., -2., -26.)), self.cadena)
         self.assertEqual(r["convenciones"][0]["orden"], "xzy")

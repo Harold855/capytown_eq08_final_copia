@@ -443,8 +443,11 @@ def main(argv=None):
                     inicio = moveit.resolver_reposo(escena, mesa.reposo, limite, None)
                     tramos = moveit.planificar(inicio, puntos, limite)
                     caso.update(ok=True, tramos=[{"pose": t.punto.a_lista(), "articulaciones": t.articulaciones,
-                                                   "inicio_rad": t.inicio, "fin_rad": t.fin} for t in tramos])
-                    print(f"OK {etiqueta}: {len(tramos)} tramos")
+                                                   "inicio_rad": t.inicio, "fin_rad": t.fin, "modo": t.modo,
+                                                   "fraccion_cartesiana": t.fraccion} for t in tramos])
+                    articulares = sum(t.modo == "articular" for t in tramos)
+                    print(f"OK {etiqueta}: {len(tramos)} tramos" +
+                          (f", {articulares} por espacio articular (el TCP no va en línea recta: revisar el barrido)" if articulares else ""))
                 except (ValueError, RuntimeError, TimeoutError) as error:
                     caso["error"] = str(error)
                     print(f"FALLA {etiqueta}: {error}")

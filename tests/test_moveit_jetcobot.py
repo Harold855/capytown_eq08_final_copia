@@ -162,6 +162,17 @@ class PlanificadorTest(unittest.TestCase):
         spin.assert_not_called()
 
 
+class SoloZTest(unittest.TestCase):
+    def test_solo_los_tramos_que_cambian_la_altura_son_verticales(self):
+        from jetcobot.moveit import solo_z
+        a = Punto(.1, .2, .3, 90., 0., 0.)
+        self.assertFalse(solo_z(None, a))
+        self.assertTrue(solo_z(a, Punto(.1, .2, .1, 90., 0., 0.)))
+        self.assertFalse(solo_z(a, Punto(.1005, .2, .1, 90., 0., 0.)))
+        self.assertFalse(solo_z(a, Punto(.1, .2, .1, 90., 0., 10.)))
+        self.assertFalse(solo_z(a, Punto(.1, .2, .1, 0., 0., 0.)))
+
+
 class ContextoRosTest(unittest.TestCase):
     """abrir_moveit no debe inicializar ni cerrar un contexto que no es suyo."""
     def abrir(self, ok, nodo=None):
@@ -203,9 +214,23 @@ class DatosTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             validar_datos(plantilla)         # sin completar
         listo = {**plantilla, "grupo": "g", "base": "b", "tcp": "t", "envolvente_adjunta": "e",
-                 "articulaciones": [f"j{i}" for i in range(6)], "objetos_requeridos": ["mesa"]}
+                 "articulaciones": [f"j{i}" for i in range(6)], "objetos_requeridos": ["mesa"],
+                 "velocidad_articular_rad_s": 0.3}
         validar_datos(listo)
-        for cambio in ({"articulaciones": ["j"] * 6}, {"escala_velocidad": 1.5}, {"plazo_s": 0}, {"reserva_s": -1}):
+        validar_datos({**listo, "permitir_articular": False, "velocidad_articular_rad_s": None})
+        for cambio in ({"articulaciones": ["j"] * 6}, {"escala_velocidad": 1.5}, {"plazo_s": 0}, {"reserva_s": -1},
+                       {"velocidad_articular_rad_s": None}, {"paso_articular_rad": 0.2},   # mayor que salto_max_rad
+                       {"paso_articular_rad": 0}, {"permitir_articular": "si"}):
             with self.assertRaises(ValueError):
                 validar_datos({**listo, **cambio})
+
+    def test_la_plantilla_deja_pendiente_la_velocidad_articular_medida(self):
+        import json
+        from pathlib import Path
+        from jetcobot.moveit import validar_datos
+        plantilla = json.loads((Path(__file__).resolve().parents[1] / "configuracion/moveit.json").read_text())
+        self.assertIsNone(plantilla["velocidad_articular_rad_s"])      # no se inventa: se mide con control_articular
+        self.assertEqual((plantilla["grupo"], plantilla["base"]), ("arm_group", "dummy"))
+        with self.assertRaisesRegex(ValueError, "velocidad_articular_rad_s"):
+            validar_datos({**plantilla, "tcp": "t", "envolvente_adjunta": "e", "objetos_requeridos": ["mesa"]})
 

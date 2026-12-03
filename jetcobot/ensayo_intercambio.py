@@ -14,6 +14,7 @@ from app_equipo.estrategia import EstrategiaDeCambio, INTERCAMBIOS
 from app_equipo.geometria import PoseDock, cargar_mesa, finitos
 from banco.tanda import BrazoBanco, Reloj, mesa_ficticia
 from .brazo import abrir_brazo, cargar_config
+from .seguridad import confirmar_zona, protegido
 from .comprobar_modelo import modelo_valido
 from .editor_mesas import revisar_estacion
 from .moveit import PuertoConTrayectorias, abrir_moveit
@@ -46,7 +47,7 @@ def guardar(destino, informe):
         csv.writerows(informe["operaciones"])
 
 
-def main(argv=None):
+def main(argv=None, pedir=input):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("estacion", type=int, choices=range(1,5))
     p.add_argument("--ranura", type=int, choices=range(1,5), default=1)
@@ -89,7 +90,9 @@ def main(argv=None):
                 if pendientes or errores:
                     raise ValueError("Mesa incompleta o incoherente: " + ", ".join(pendientes + errores))
             if args.brazo_directo:
-                puerto = PuertoConfirmado(abrir_brazo(cdatos, args.puerto_serie, args.baudios), cfg)
+                brazo = pila.enter_context(protegido(abrir_brazo(cdatos, args.puerto_serie, args.baudios)))
+                confirmar_zona("Zona libre, carro en el dock, paro a mano y movimiento autorizado", pedir)
+                puerto = PuertoConfirmado(brazo, cfg)
                 origen, reloj = "laboratorio_directo", monotonic
             elif args.puerto_supervisor:
                 if not args.sin_modelo:

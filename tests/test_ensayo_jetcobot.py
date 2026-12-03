@@ -95,7 +95,7 @@ class EnsayoFisicoTest(unittest.TestCase):
             brazo = BrazoPyMyCobot(McFalso(sim))
             with patch.object(ei, "abrir_brazo", lambda *a: brazo), patch.object(ei, "monotonic", reloj), \
                     patch.object(ei, "PuertoConfirmado", lambda b, c: PuertoConfirmado(b, c, reloj, reloj.paso)):
-                codigo = main(args + ["--brazo-directo", "--zona-segura"])
+                codigo = main(args + ["--brazo-directo", "--zona-segura"], pedir=lambda _: "SI")
             datos = json.loads((tmp / "salida" / "intercambio.json").read_text())
         self.assertEqual(codigo, 0)
         self.assertEqual(datos["origen"], "laboratorio_directo")

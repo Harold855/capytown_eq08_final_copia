@@ -281,7 +281,8 @@ class LineaDeComandosTest(unittest.TestCase):
         with redirect_stdout(io.StringIO()) as s:
             try:
                 codigo = ed.main(["--mesas", str(tmp / "m.json"), "--articulares", str(tmp / "a.json"),
-                                  "--config", str(tmp / "c.json"), "--moveit", str(tmp / "moveit.json"), *args])
+                                  "--config", str(tmp / "c.json"), "--moveit", str(tmp / "moveit.json"), *args],
+                                 pedir=lambda _: "SI")
             except SystemExit as e:
                 codigo = e.code
         return codigo, s.getvalue()

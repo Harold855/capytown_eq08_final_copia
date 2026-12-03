@@ -9,6 +9,7 @@ from time import monotonic, sleep
 from app_equipo.cronometro import Cronometro
 from app_equipo.geometria import Punto, formatear
 from .brazo import API, API_OPCIONAL, abrir_brazo, cargar_config
+from .seguridad import confirmar_zona, protegido
 
 MARGEN_LIMITE_DEG = 5.
 
@@ -113,7 +114,7 @@ def probar_movimiento(puerto, brazo, cro, dz_mm=10., pinza=False):
     return filas, residual
 
 
-def main(argv=None):
+def main(argv=None, pedir=input):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--config", type=Path, default=Path("configuracion/jetcobot.json"))
     p.add_argument("--puerto")
@@ -131,18 +132,20 @@ def main(argv=None):
         brazo = abrir_brazo(datos, a.puerto, a.baudios)
     except (ValueError, ImportError) as error:
         p.error(str(error))
-    informe, criticos = diagnosticar(brazo, a.n)
-    if a.mover and not criticos:
-        from app_equipo.adaptador import PuertoConfirmado
-        try:
-            cfg, _ = cargar_config(a.config)
-        except ValueError as error:
-            p.error(str(error))
-        cro = Cronometro()
-        cro.iniciar()
-        filas, residual = probar_movimiento(PuertoConfirmado(brazo, cfg), brazo, cro, pinza=a.pinza)
-        informe["movimiento"] = {"operaciones": filas, "residual_mm": residual}
-        criticos += [f"{f['operacion']}: {f['error'] or 'sin confirmar'}" for f in filas if not f["ok"]]
+    with protegido(brazo, parar=a.mover):
+        informe, criticos = diagnosticar(brazo, a.n)
+        if a.mover and not criticos:
+            from app_equipo.adaptador import PuertoConfirmado
+            try:
+                cfg, _ = cargar_config(a.config)
+                confirmar_zona("Zona libre, brazo sujeto a mano y movimiento autorizado", pedir)
+            except (ValueError, RuntimeError) as error:
+                p.error(str(error))
+            cro = Cronometro()
+            cro.iniciar()
+            filas, residual = probar_movimiento(PuertoConfirmado(brazo, cfg), brazo, cro, pinza=a.pinza)
+            informe["movimiento"] = {"operaciones": filas, "residual_mm": residual}
+            criticos += [f"{f['operacion']}: {f['error'] or 'sin confirmar'}" for f in filas if not f["ok"]]
     a.salida.parent.mkdir(parents=True, exist_ok=True)
     a.salida.write_text(json.dumps({**informe, "fallos": criticos}, indent=2, ensure_ascii=False), encoding="utf-8")
     imprimir(informe, criticos)

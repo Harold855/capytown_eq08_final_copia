@@ -9,6 +9,7 @@ from statistics import mean, pstdev
 
 from app_equipo.geometria import Punto
 from .brazo import abrir_brazo, cargar_config
+from .seguridad import protegido
 from .moveit import abrir_moveit, cuaternion
 
 MIN_POSES = 8
@@ -133,7 +134,7 @@ def main(argv=None):
     opciones = json.loads(a.moveit.read_text(encoding="utf-8"))
     try:
         brazo = abrir_brazo(cdatos, a.puerto, a.baudios)
-        with abrir_moveit(opciones, cfg.inclinacion_deg) as plan:
+        with protegido(brazo, parar=False), abrir_moveit(opciones, cfg.inclinacion_deg) as plan:
             import time
             escena = plan.leer_escena(time.monotonic() + plan.plazo, None)
             fk = lambda q: plan.fk_tcp(escena, q, time.monotonic() + plan.plazo)

@@ -1,3 +1,4 @@
+from contextlib import nullcontext
 """Introduce y verifica las poses de configuracion/mesas.json y las convierte en configuraciones articulares verificadas."""
 import argparse
 from datetime import datetime
@@ -12,6 +13,7 @@ from app_equipo.adaptador import PuertoConfirmado
 from app_equipo.estrategia import INTERCAMBIOS, planificar
 from app_equipo.geometria import PoseDock, Punto, angulo, cargar_mesa, formatear, rotar
 from .brazo import abrir_brazo, cargar_config
+from .seguridad import confirmar_zona, protegido
 from .comprobar_modelo import modelo_valido
 from .moveit import abrir_moveit
 
@@ -296,7 +298,7 @@ def asistente(datos, estacion, pedir, escribir, leer_brazo=None, soltar=None, re
     return datos
 
 
-def main(argv=None):
+def main(argv=None, pedir=input):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--mesas", type=Path, default=Path("configuracion/mesas.json"))
     p.add_argument("--articulares", type=Path, default=Path("configuracion/mesas_articulares.json"))
@@ -377,9 +379,10 @@ def main(argv=None):
                 brazo = abrir_brazo(cdatos)
             except (ValueError, ImportError) as error:
                 p.error(str(error))
-        asistente(datos, args.estacion, input, lambda d: guardar(args.mesas, d),
-                  brazo.leer_coords if brazo else None, brazo.soltar_torque if brazo and args.soltar_torque else None,
-                  brazo.recuperar_torque if brazo and args.soltar_torque else None)
+        with (protegido(brazo, parar=False) if brazo else nullcontext()):
+            asistente(datos, args.estacion, input, lambda d: guardar(args.mesas, d),
+                      brazo.leer_coords if brazo else None, brazo.soltar_torque if brazo and args.soltar_torque else None,
+                      brazo.recuperar_torque if brazo and args.soltar_torque else None)
         print("faltan:", ", ".join(faltan(datos, args.estacion)) or "ninguna")
         return 0
     articulares = cargar_articulares(args.articulares)
@@ -419,7 +422,7 @@ def main(argv=None):
     if pend or errores:
         p.error("Corrige primero las poses: " + "; ".join([f"falta {n}" for n in pend] + errores))
     if args.orden == "verificar":
-        return verificar_fisico(p, args, datos, cfg, cdatos, articulares, limites)
+        return verificar_fisico(p, args, datos, cfg, cdatos, articulares, limites, pedir)
     if not args.sin_modelo:
         valido, motivo = modelo_valido(args.modelo, args.moveit, args.config)
         if not valido:
@@ -462,7 +465,7 @@ def main(argv=None):
     return 0 if casos and all(c["ok"] for c in casos) else 1
 
 
-def verificar_fisico(p, args, datos, cfg, cdatos, articulares, limites):
+def verificar_fisico(p, args, datos, cfg, cdatos, articulares, limites, pedir=input):
     """Mueve el brazo por la secuencia (cinemática inversa del firmware) y guarda ángulos y error residual."""
     if not args.zona_segura:
         p.error("verificar mueve el brazo por la mesa y el dock: exige --zona-segura (zona libre, carro en el dock, paro a mano)")
@@ -473,8 +476,13 @@ def verificar_fisico(p, args, datos, cfg, cdatos, articulares, limites):
     mesa = cargar_mesa(datos[f"E{args.estacion}"], args.estacion)
     puntos = puntos_unicos(puntos_de_secuencia(mesa, args.estacion, tuple(n - 1 for n in args.ranuras), args.extremos))
     print(f"{len(puntos)} puntos por verificar en E{args.estacion}")
-    hechos, fallos = verificar_en_brazo(PUERTO(brazo, cfg), brazo, args.estacion, puntos, articulares,
-                                        lambda d: guardar(args.articulares, d), args.plazo_s, limites=limites)
+    with protegido(brazo):
+        try:
+            confirmar_zona(f"Zona libre, carro en el dock, paro a mano y movimiento autorizado por {len(puntos)} puntos", pedir)
+        except RuntimeError as error:
+            p.error(str(error))
+        hechos, fallos = verificar_en_brazo(PUERTO(brazo, cfg), brazo, args.estacion, puntos, articulares,
+                                            lambda d: guardar(args.articulares, d), args.plazo_s, limites=limites)
     print(f"{hechos} puntos verificados", "con fallos:" if fallos else "sin fallos")
     for f in fallos:
         print("FALLA", f)

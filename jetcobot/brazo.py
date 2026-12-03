@@ -4,6 +4,7 @@ from math import isfinite
 from pathlib import Path
 
 from app_equipo.adaptador import ConfigBrazo
+from jetcobot.seguridad import exigir_puerto_libre
 
 # Métodos de pymycobot que usan las herramientas; el diagnóstico informa cuáles tiene el firmware instalado.
 API = {
@@ -72,6 +73,11 @@ class BrazoPyMyCobot:
     def detener(self):
         self.mc.stop()
 
+    def desconectar(self):
+        cerrar = getattr(self.mc, "close", None)
+        if callable(cerrar):
+            cerrar()
+
     def soltar_torque(self):
         if not callable(getattr(self.mc, "focus_all_servos", None)):
             raise RuntimeError("Enseñanza manual bloqueada: recuperación de torque no validada")
@@ -109,6 +115,7 @@ def abrir_brazo(datos, puerto=None, baudios=None):
     puerto, baudios = puerto or datos.get("puerto_serie"), baudios or datos.get("baudios")
     if not puerto or not baudios:
         raise ValueError("Indicar el puerto serie y los baudios (--puerto, --baudios o jetcobot.json)")
+    exigir_puerto_libre(puerto)
     import pymycobot
     clase = getattr(pymycobot, datos.get("clase", "MyCobot280"), None)
     if clase is None:

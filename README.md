@@ -183,3 +183,10 @@ python -m roscar.adaptador_ros.laboratorio --puente modulo_del_laboratorio --reg
 ```
 
 El lanzador espera fase activa, bandera verde, turno y enlace antes de ejecutar. La revisión pública del docente describe el puente local pero carece de sus mensajes y servicios instalados. El módulo de enlace y la prueba con robot y puente reales quedan pendientes de esa versión. [Arquitectura docente del carrito](https://github.com/codeplai/GranPrix/blob/main/docs/arquitectura/03-microros-pi5-carrito.md).
+
+## Seguridad de las herramientas físicas
+
+- `jetcobot/seguridad.py`: `abrir_brazo` se niega si otro proceso tiene abierto el puerto serie (revisa `/proc`; no cierra procesos ajenos). Los procesos de otros usuarios no son inspeccionables: comprobar también con `sudo fuser -v /dev/ttyUSB0` (el Fleet Agent puede reabrir el puerto).
+- Toda herramienta que mueve el brazo (`diagnostico --mover`, `editor_mesas` verificación física, `ensayo_intercambio --brazo-directo`) exige escribir `SI` tras confirmar zona libre y brazo sujeto.
+- Ante error o Ctrl+C se ordena `detener()` y siempre se cierra la conexión (`protegido`). Las herramientas de solo lectura cierran sin ordenar parada.
+- Límite: la orden de parada del firmware no certifica que el brazo se detuvo y no detiene la pinza. Mantener el paro físico a mano.

@@ -1,0 +1,347 @@
+
+===== Identidad =====
+2026年 10月 17日 星期六 12:11:50 -05
+yahboom
+aarch64
+Ubuntu 22.04.5 LTS
+Python 3.10.12
+humble
+52
+0
+rmw_fastrtps_cpp
+/home/jetson/gran_reto_ws_v2/install/gran_reto_jetcobot
+    /home/jetson/gran_reto_ws_v2/install/jetcobot_interfaces
+    /home/jetson/gran_reto_ws_v2/install/arm_broker
+    /home/jetson/gran_reto_ws_v2/install/arm_broker_interfaces
+    /home/jetson/logistica_integrada/install/laya_ordenes
+    /home/jetson/logistica_integrada/install/laya_ordenes_interfaces
+    /home/jetson/logistica_integrada/install/arm_broker
+    /home/jetson/logistica_integrada/install/arm_broker_interfaces
+    /home/jetson/jetcobot_ws/install/laya_ordenes
+    /home/jetson/jetcobot_ws/install/laya_ordenes_interfaces
+    /home/jetson/jetcobot_ws/install/jetcobot_visual
+    /home/jetson/jetcobot_ws/install/jetcobot_msgs
+    /home/jetson/jetcobot_ws/install/jetcobot_mediapipe
+    /home/jetson/jetcobot_ws/install/jetcobot_grasp
+    /home/jetson/jetcobot_ws/install/jetcobot_ctrl
+    /home/jetson/jetcobot_ws/install/jetcobot_advance
+    /home/jetson/jetcobot_ws/install/interprete_pkg
+    /home/jetson/jetcobot_colcon_ws/install/jetcobot_positions
+    /home/jetson/jetcobot_colcon_ws/install/jetcobot_positions_interfaces
+    /home/jetson/jetcobot_colcon_ws/install/jetcobot_moveit
+    /home/jetson/jetcobot_colcon_ws/install/jetcobot_driver
+    /home/jetson/jetcobot_colcon_ws/install/jetcobot_description
+    /opt/ros/humble
+
+===== Paquetes relevantes =====
+$ ros2 pkg list | grep -Ei 'moveit|mycobot|jetcobot|cobot|robot_state_publisher|joint_state|xacro|ros2_control|controller'
+controller_interface
+controller_manager
+controller_manager_msgs
+forward_command_controller
+gran_reto_jetcobot
+gripper_controllers
+jetcobot_advance
+jetcobot_ctrl
+jetcobot_description
+jetcobot_driver
+jetcobot_grasp
+jetcobot_interfaces
+jetcobot_mediapipe
+jetcobot_moveit
+jetcobot_msgs
+jetcobot_positions
+jetcobot_positions_interfaces
+jetcobot_visual
+joint_state_broadcaster
+joint_state_publisher
+joint_state_publisher_gui
+joint_trajectory_controller
+moveit
+moveit_chomp_optimizer_adapter
+moveit_common
+moveit_configs_utils
+moveit_core
+moveit_hybrid_planning
+moveit_kinematics
+moveit_msgs
+moveit_planners
+moveit_planners_chomp
+moveit_planners_ompl
+moveit_plugins
+moveit_resources
+moveit_resources_fanuc_description
+moveit_resources_fanuc_moveit_config
+moveit_resources_panda_description
+moveit_resources_panda_moveit_config
+moveit_resources_pr2_description
+moveit_resources_prbt_ikfast_manipulator_plugin
+moveit_resources_prbt_moveit_config
+moveit_resources_prbt_pg70_support
+moveit_resources_prbt_support
+moveit_ros
+moveit_ros_benchmarks
+moveit_ros_control_interface
+moveit_ros_move_group
+moveit_ros_occupancy_map_monitor
+moveit_ros_perception
+moveit_ros_planning
+moveit_ros_planning_interface
+moveit_ros_robot_interaction
+moveit_ros_visualization
+moveit_ros_warehouse
+moveit_runtime
+moveit_servo
+moveit_setup_app_plugins
+moveit_setup_assistant
+moveit_setup_controllers
+moveit_setup_core_plugins
+moveit_setup_framework
+moveit_setup_srdf_plugins
+moveit_simple_controller_manager
+moveit_visual_tools
+position_controllers
+robot_state_publisher
+ros2_control_test_assets
+xacro
+
+===== Workspaces candidatos (install/setup.bash) =====
+/home/jetson/archivo_item2_viejo/ws/install/setup.bash
+/home/jetson/cli_ws/install/setup.bash
+/home/jetson/gran_reto_ws_v2/install/setup.bash
+/home/jetson/jetcobot_colcon_ws/install/setup.bash
+/home/jetson/jetcobot_ws/install/setup.bash
+/home/jetson/kit_reto_alumno/install/setup.bash
+/home/jetson/kit_reto_alumno/Reto2_Jetcobot/install/setup.bash
+/home/jetson/logistica/install/setup.bash
+/home/jetson/logistica_integrada/install/setup.bash
+/home/jetson/logistica_prueba/logistica1/install/setup.bash
+/home/jetson/ws/install/setup.bash
+/home/jetson/yahboomcar_ros2_ws/yahboomcar_ws/install/setup.bash
+
+===== Archivos de modelo y MoveIt (URDF, xacro, SRDF, kinematics, límites, controladores, launch) =====
+/home/jetson/gran_reto_ws_v2/install/gran_reto_jetcobot/share/gran_reto_jetcobot/launch/gran_reto.launch.py
+/home/jetson/gran_reto_ws_v2/src/gran_reto_jetcobot/launch/gran_reto.launch.py
+/home/jetson/jetcobot_colcon_ws/src/jetcobot_description/launch/display.launch.py
+/home/jetson/jetcobot_colcon_ws/src/jetcobot_description/urdf/jetcobot.urdf
+/home/jetson/jetcobot_colcon_ws/src/jetcobot_moveit/config/jetcobot.ros2_control.xacro
+/home/jetson/jetcobot_colcon_ws/src/jetcobot_moveit/config/jetcobot.srdf
+/home/jetson/jetcobot_colcon_ws/src/jetcobot_moveit/config/jetcobot.urdf.xacro
+/home/jetson/jetcobot_colcon_ws/src/jetcobot_moveit/config/joint_limits.yaml
+/home/jetson/jetcobot_colcon_ws/src/jetcobot_moveit/config/kinematics.yaml
+/home/jetson/jetcobot_colcon_ws/src/jetcobot_moveit/config/moveit_controllers.yaml
+/home/jetson/jetcobot_colcon_ws/src/jetcobot_moveit/config/ros2_controllers.yaml
+/home/jetson/jetcobot_colcon_ws/src/jetcobot_moveit/launch/demo.launch.py
+/home/jetson/jetcobot_colcon_ws/src/jetcobot_moveit/launch/move_group.launch.py
+/home/jetson/jetcobot_colcon_ws/src/jetcobot_moveit/launch/moveit_rviz.launch.py
+/home/jetson/jetcobot_colcon_ws/src/jetcobot_moveit/launch/rsp.launch.py
+/home/jetson/jetcobot_colcon_ws/src/jetcobot_moveit/launch/setup_assistant.launch.py
+/home/jetson/jetcobot_colcon_ws/src/jetcobot_moveit/launch/spawn_controllers.launch.py
+/home/jetson/jetcobot_colcon_ws/src/jetcobot_moveit/launch/static_virtual_joint_tfs.launch.py
+/home/jetson/jetcobot_colcon_ws/src/jetcobot_moveit/launch/warehouse_db.launch.py
+/home/jetson/jetcobot_ws/install/jetcobot_ctrl/share/jetcobot_ctrl/launch/yahboom_joy.launch.py
+/home/jetson/jetcobot_ws/src/jetcobot_ctrl/launch/yahboom_joy.launch.py
+/home/jetson/respaldo_p1_src_1009_1012/jetcobot_interprete/launch/interprete.launch.py
+/home/jetson/src_backup_color_1241/gran_reto_jetcobot/launch/gran_reto.launch.py
+/opt/ros/humble/share/moveit_hybrid_planning/launch/hybrid_planning_demo.launch.py
+/opt/ros/humble/share/moveit_resources_fanuc_description/urdf/fanuc.urdf
+/opt/ros/humble/share/moveit_resources_fanuc_moveit_config/config/fanuc.ros2_control.xacro
+/opt/ros/humble/share/moveit_resources_fanuc_moveit_config/config/fanuc.srdf
+/opt/ros/humble/share/moveit_resources_fanuc_moveit_config/config/fanuc.urdf.xacro
+/opt/ros/humble/share/moveit_resources_fanuc_moveit_config/config/joint_limits.yaml
+/opt/ros/humble/share/moveit_resources_fanuc_moveit_config/config/kinematics.yaml
+/opt/ros/humble/share/moveit_resources_fanuc_moveit_config/config/moveit_controllers.yaml
+/opt/ros/humble/share/moveit_resources_fanuc_moveit_config/config/ros2_controllers.yaml
+/opt/ros/humble/share/moveit_resources_fanuc_moveit_config/launch/demo.launch.py
+/opt/ros/humble/share/moveit_resources_panda_description/urdf/panda.urdf
+/opt/ros/humble/share/moveit_resources_panda_moveit_config/config/gripper_moveit_controllers.yaml
+/opt/ros/humble/share/moveit_resources_panda_moveit_config/config/hand.xacro
+/opt/ros/humble/share/moveit_resources_panda_moveit_config/config/joint_limits.yaml
+/opt/ros/humble/share/moveit_resources_panda_moveit_config/config/kinematics.yaml
+/opt/ros/humble/share/moveit_resources_panda_moveit_config/config/moveit_controllers.yaml
+/opt/ros/humble/share/moveit_resources_panda_moveit_config/config/panda_arm_hand.srdf.xacro
+/opt/ros/humble/share/moveit_resources_panda_moveit_config/config/panda_arm.srdf.xacro
+/opt/ros/humble/share/moveit_resources_panda_moveit_config/config/panda_arm.xacro
+/opt/ros/humble/share/moveit_resources_panda_moveit_config/config/panda_hand.ros2_control.xacro
+/opt/ros/humble/share/moveit_resources_panda_moveit_config/config/panda.ros2_control.xacro
+/opt/ros/humble/share/moveit_resources_panda_moveit_config/config/panda.srdf
+/opt/ros/humble/share/moveit_resources_panda_moveit_config/config/panda.urdf.xacro
+/opt/ros/humble/share/moveit_resources_panda_moveit_config/config/ros2_controllers.yaml
+/opt/ros/humble/share/moveit_resources_panda_moveit_config/launch/demo.launch.py
+/opt/ros/humble/share/moveit_resources_panda_moveit_config/launch/moveit_rviz.launch.py
+/opt/ros/humble/share/moveit_resources_prbt_moveit_config/config/controllers_manipulator.yaml
+/opt/ros/humble/share/moveit_resources_prbt_moveit_config/config/joint_limits.yaml
+/opt/ros/humble/share/moveit_resources_prbt_moveit_config/config/kinematics.yaml
+/opt/ros/humble/share/moveit_resources_prbt_moveit_config/config/prbt_controllers.yaml
+/opt/ros/humble/share/moveit_resources_prbt_moveit_config/config/prbt_manipulator.srdf.xacro
+/opt/ros/humble/share/moveit_resources_prbt_moveit_config/config/prbt_ros_controllers.yaml
+/opt/ros/humble/share/moveit_resources_prbt_moveit_config/config/prbt.srdf.xacro
+/opt/ros/humble/share/moveit_resources_prbt_moveit_config/launch/demo.launch.py
+/opt/ros/humble/share/moveit_resources_prbt_pg70_support/config/controllers_manipulator_gripper.yaml
+/opt/ros/humble/share/moveit_resources_prbt_pg70_support/config/fake_controllers.yaml
+/opt/ros/humble/share/moveit_resources_prbt_pg70_support/config/joint_limits.yaml
+/opt/ros/humble/share/moveit_resources_prbt_pg70_support/config/pg70.srdf.xacro
+/opt/ros/humble/share/moveit_resources_prbt_pg70_support/config/pg70_tcp_offset.xacro
+/opt/ros/humble/share/moveit_resources_prbt_pg70_support/urdf/common.xacro
+/opt/ros/humble/share/moveit_resources_prbt_pg70_support/urdf/pg70/pg70.gazebo.xacro
+/opt/ros/humble/share/moveit_resources_prbt_pg70_support/urdf/pg70/pg70.transmission.xacro
+/opt/ros/humble/share/moveit_resources_prbt_pg70_support/urdf/pg70/pg70.urdf.xacro
+/opt/ros/humble/share/moveit_resources_prbt_pg70_support/urdf/pg70.urdf.xacro
+/opt/ros/humble/share/moveit_resources_prbt_support/urdf/prbt_macro.xacro
+/opt/ros/humble/share/moveit_resources_prbt_support/urdf/prbt.ros2_control.xacro
+/opt/ros/humble/share/moveit_resources_prbt_support/urdf/prbt.xacro
+/opt/ros/humble/share/moveit_resources_prbt_support/urdf/simple_gripper_brackets.urdf.xacro
+/opt/ros/humble/share/moveit_ros_benchmarks/demo_panda.launch.py
+/opt/ros/humble/share/moveit_ros_benchmarks/demo_panda_predefined_poses.launch.py
+/opt/ros/humble/share/moveit_ros_planning/rdf_loader/test/data/gonzo.srdf
+/opt/ros/humble/share/moveit_ros_planning/rdf_loader/test/data/gonzo.urdf
+/opt/ros/humble/share/moveit_ros_planning/rdf_loader/test/data/kermit.srdf
+/opt/ros/humble/share/moveit_ros_planning/rdf_loader/test/data/kermit.urdf
+/opt/ros/humble/share/moveit_ros_planning/rdf_loader/test/data/robin.srdf.xacro
+/opt/ros/humble/share/moveit_servo/launch/pose_tracking_example.launch.py
+/opt/ros/humble/share/moveit_servo/launch/servo_example.launch.py
+/opt/ros/humble/share/moveit_setup_assistant/launch/setup_assistant.launch.py
+/opt/ros/humble/share/moveit_setup_controllers/launch/control.launch.py
+/opt/ros/humble/share/moveit_setup_controllers/templates/config/gazebo_controllers.yaml
+/opt/ros/humble/share/moveit_setup_controllers/templates/config/modified.urdf.xacro
+/opt/ros/humble/share/moveit_setup_controllers/templates/config/ros2_control.xacro
+/opt/ros/humble/share/moveit_visual_tools/launch/demo_rviz.launch.py
+/opt/ros/humble/share/moveit_visual_tools/resources/rrbot.srdf
+/opt/ros/humble/share/moveit_visual_tools/resources/rrbot.urdf
+
+===== Contenido de kinematics.yaml, joint_limits.yaml y SRDF de paquetes mycobot/jetcobot =====
+--- /home/jetson/jetcobot_colcon_ws/src/jetcobot_moveit/config/jetcobot.srdf
+<?xml version="1.0" encoding="UTF-8"?>
+<!--This does not replace URDF, and is not an extension of URDF.
+    This is a format for representing semantic information about the robot structure.
+    A URDF file must exist for this robot as well, where the joints and the links that are referenced are defined
+-->
+<robot name="jetcobot">
+    <!--GROUPS: Representation of a set of joints and links. This can be useful for specifying DOF to plan for, defining arms, end effectors, etc-->
+    <!--LINKS: When a link is specified, the parent joint of that link (if it exists) is automatically included-->
+    <!--JOINTS: When a joint is specified, the child link of that joint (which will always exist) is automatically included-->
+    <!--CHAINS: When a chain is specified, all the links along the chain (including endpoints) are included in the group. Additionally, all the joints that are parents to included links are also included. This means that joints along the chain and the parent joint of the base link are included in the group-->
+    <!--SUBGROUPS: Groups can also be formed by referencing to already defined group names-->
+    <group name="arm_group">
+        <joint name="1_Joint"/>
+        <joint name="2_Joint"/>
+        <joint name="3_Joint"/>
+        <joint name="4_Joint"/>
+        <joint name="5_Joint"/>
+        <joint name="6_Joint"/>
+    </group>
+    <group name="grip_group">
+        <link name="jiazhua_Link"/>
+    </group>
+    <!--GROUP STATES: Purpose: Define a named state for a particular group, in terms of joint values. This is useful to define states like 'folded arms'-->
+    <group_state name="up" group="arm_group">
+        <joint name="1_Joint" value="0"/>
+        <joint name="2_Joint" value="0"/>
+        <joint name="3_Joint" value="0"/>
+        <joint name="4_Joint" value="0"/>
+        <joint name="5_Joint" value="0"/>
+        <joint name="6_Joint" value="0"/>
+    </group_state>
+    <group_state name="down" group="arm_group">
+        <joint name="1_Joint" value="0"/>
+        <joint name="2_Joint" value="-1.5454"/>
+        <joint name="3_Joint" value="0"/>
+        <joint name="4_Joint" value="1.5454"/>
+        <joint name="5_Joint" value="0"/>
+        <joint name="6_Joint" value="0"/>
+    </group_state>
+    <group_state name="init" group="arm_group">
+        <joint name="1_Joint" value="0"/>
+        <joint name="2_Joint" value="0.927"/>
+        <joint name="3_Joint" value="-1.6222"/>
+        <joint name="4_Joint" value="0"/>
+        <joint name="5_Joint" value="0"/>
+        <joint name="6_Joint" value="0"/>
+    </group_state>
+    <!--END EFFECTOR: Purpose: Represent information about an end effector.-->
+    <end_effector name="gripper" parent_link="6_Link" group="grip_group"/>
+    <!--VIRTUAL JOINT: Purpose: this element defines a virtual joint between a robot link and an external frame of reference (considered fixed with respect to the robot)-->
+    <virtual_joint name="virtual_joint" type="fixed" parent_frame="world" child_link="base_link"/>
+    <!--DISABLE COLLISIONS: By default it is assumed that any link of the robot could potentially come into collision with any other link in the robot. This tag disables collision checking between a specified pair of links. -->
+    <disable_collisions link1="1_Link" link2="2_Link" reason="Adjacent"/>
+    <disable_collisions link1="1_Link" link2="base_link" reason="Adjacent"/>
+    <disable_collisions link1="2_Link" link2="3_Link" reason="Adjacent"/>
+    <disable_collisions link1="3_Link" link2="4_Link" reason="Adjacent"/>
+    <disable_collisions link1="4_Link" link2="5_Link" reason="Adjacent"/>
+    <disable_collisions link1="4_Link" link2="6_Link" reason="Never"/>
+    <disable_collisions link1="4_Link" link2="camera_link" reason="Never"/>
+    <disable_collisions link1="4_Link" link2="jiazhua_Link" reason="Never"/>
+    <disable_collisions link1="5_Link" link2="6_Link" reason="Adjacent"/>
+    <disable_collisions link1="5_Link" link2="camera_link" reason="Never"/>
+    <disable_collisions link1="5_Link" link2="jiazhua_Link" reason="Never"/>
+    <disable_collisions link1="6_Link" link2="camera_link" reason="Adjacent"/>
+    <disable_collisions link1="6_Link" link2="jiazhua_Link" reason="Adjacent"/>
+    <disable_collisions link1="camera_link" link2="jiazhua_Link" reason="Default"/>
+</robot>
+--- /home/jetson/jetcobot_colcon_ws/src/jetcobot_moveit/config/joint_limits.yaml
+# joint_limits.yaml allows the dynamics properties specified in the URDF to be overwritten or augmented as needed
+
+# For beginners, we downscale velocity and acceleration limits.
+# You can always specify higher scaling factors (<= 1.0) in your motion requests.  # Increase the values below to 1.0 to always move at maximum speed.
+default_velocity_scaling_factor: 0.1
+default_acceleration_scaling_factor: 0.1
+
+# Specific joint properties can be changed with the keys [max_position, min_position, max_velocity, max_acceleration]
+# Joint limits can be turned off with [has_velocity_limits, has_acceleration_limits]
+joint_limits:
+  1_Joint:
+    has_velocity_limits: false
+    max_velocity: 0
+    has_acceleration_limits: false
+    max_acceleration: 0
+  2_Joint:
+    has_velocity_limits: false
+    max_velocity: 0
+    has_acceleration_limits: false
+    max_acceleration: 0
+  3_Joint:
+    has_velocity_limits: false
+    max_velocity: 0
+    has_acceleration_limits: false
+    max_acceleration: 0
+  4_Joint:
+    has_velocity_limits: false
+    max_velocity: 0
+    has_acceleration_limits: false
+    max_acceleration: 0
+  5_Joint:
+    has_velocity_limits: false
+    max_velocity: 0
+    has_acceleration_limits: false
+    max_acceleration: 0
+  6_Joint:
+    has_velocity_limits: false
+    max_velocity: 0
+    has_acceleration_limits: false
+    max_acceleration: 0--- /home/jetson/jetcobot_colcon_ws/src/jetcobot_moveit/config/kinematics.yaml
+arm_group:
+  kinematics_solver: kdl_kinematics_plugin/KDLKinematicsPlugin
+  kinematics_solver_search_resolution: 0.0050000000000000001
+  kinematics_solver_timeout: 0.0050000000000000001
+===== Grafo ROS en ejecución (solo consulta) =====
+$ ros2 node list
+$ ros2 topic list -t | grep -Ei 'joint_states|robot_description|planning_scene|trajectory|display|tf'
+$ ros2 service list -t | grep -Ei 'compute_ik|compute_fk|cartesian_path|planning_scene|state_validity|plan_kinematic'
+$ ros2 action list -t
+
+===== robot_description publicado (si hay robot_state_publisher) =====
+No hay robot_state_publisher corriendo: no se lanza ninguno desde aquí.
+
+===== Procesos que usan el brazo (solo lectura, sin tocar) =====
+ls: cannot access '/dev/ttyACM*': No such file or directory
+lrwxrwxrwx 1 root root         7 12月 31  1969 /dev/mycobot -> ttyUSB0
+crw-rw---- 1 root dialout 188, 0 10月 17 12:08 /dev/ttyUSB0
+1510 jetcobot 06:03:26 /opt/jetcobot-agent/venv/bin/python -m
+
+===== Python: módulos disponibles para las herramientas del equipo =====
+numpy        OK  1.23.5
+rclpy        OK  
+moveit_msgs  OK  
+pymycobot    OK  3.4.6
+cv2          OK  4.10.0
+pydantic     OK  2.14.1

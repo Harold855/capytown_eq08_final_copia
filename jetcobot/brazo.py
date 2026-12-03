@@ -11,9 +11,9 @@ API = {
     "send_coords": "mover a coordenadas", "send_angles": "mover a ángulos", "is_moving": "saber si se mueve",
     "stop": "detener el movimiento", "get_gripper_value": "leer la pinza", "set_gripper_value": "ordenar la pinza",
     "is_gripper_moving": "saber si la pinza se mueve", "release_all_servos": "soltar torque (enseñar a mano)",
-    "focus_all_servos": "recuperar torque",
 }
 API_OPCIONAL = {
+    "focus_all_servos": "recuperar torque para enseñanza manual",
     "get_joint_min_angle": "límite articular inferior", "get_joint_max_angle": "límite articular superior",
     "get_servo_voltages": "voltaje de los servos", "get_servo_temps": "temperatura de los servos",
     "get_robot_status": "estado del robot", "get_system_version": "versión del sistema",
@@ -73,6 +73,8 @@ class BrazoPyMyCobot:
         self.mc.stop()
 
     def soltar_torque(self):
+        if not callable(getattr(self.mc, "focus_all_servos", None)):
+            raise RuntimeError("Enseñanza manual bloqueada: recuperación de torque no validada")
         self.mc.release_all_servos()
 
     def recuperar_torque(self):

@@ -1,0 +1,48 @@
+{
+  "origen": "Reconstruccion de registros de terminal",
+  "lecturas_posteriores_a_parada_confirmadas": false,
+  "ensayos": [
+    {
+      "ensayo": "J05-01",
+      "joint": 1,
+      "velocidad": 5,
+      "inicial_deg": 0.43,
+      "objetivo_deg": 2.43,
+      "ultima_lectura_estable_deg": 1.66,
+      "delta_solicitado_deg": 2.0,
+      "delta_observado_deg": 1.23,
+      "error_absoluto_deg": 0.77,
+      "tolerancia_deg": 0.5,
+      "llegada_confirmada": false,
+      "confirmacion_visual": null
+    },
+    {
+      "ensayo": "J05-02",
+      "joint": 1,
+      "velocidad": 5,
+      "inicial_deg": 1.66,
+      "objetivo_deg": 3.66,
+      "ultima_lectura_estable_deg": 2.9,
+      "delta_solicitado_deg": 2.0,
+      "delta_observado_deg": 1.24,
+      "error_absoluto_deg": 0.76,
+      "tolerancia_deg": 0.5,
+      "llegada_confirmada": false,
+      "confirmacion_visual": null
+    },
+    {
+      "ensayo": "J05-03",
+      "joint": 1,
+      "velocidad": 5,
+      "inicial_deg": 2.9,
+      "objetivo_deg": 0.9,
+      "ultima_lectura_estable_deg": 1.58,
+      "delta_solicitado_deg": -2.0,
+      "delta_observado_deg": -1.32,
+      "error_absoluto_deg": 0.68,
+      "tolerancia_deg": 0.5,
+      "llegada_confirmada": false,
+      "confirmacion_visual": null
+    }
+  ]
+}

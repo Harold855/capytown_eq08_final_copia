@@ -1,0 +1,65 @@
+{
+  "ensayo": "B5-04",
+  "solo_simulacion": true,
+  "geometria_hipotetica": true,
+  "tcp_candidato_mm": 100.0,
+  "autorizado_movimiento_fisico": false,
+  "registros": [
+    {
+      "objetivo_tcp_m": [
+        0.215,
+        0.0,
+        0.06
+      ],
+      "nombre": "recogida_radial",
+      "aceptado_simulacion": true,
+      "codigo_ik": 1,
+      "angulos_deg": [
+        17.164749457075946,
+        -108.48637900249442,
+        92.5226023056057,
+        -74.02109725663215,
+        -0.039454715173502346,
+        14.981054479313377
+      ],
+      "tcp_calculado_mm": [
+        214.99952968063783,
+        1.3366597629432818e-05,
+        59.999770245856176
+      ],
+      "error_tcp_mm": 0.0005236085703544398,
+      "inclinacion_deg": 0.0004128858533633223,
+      "limites_ok": true,
+      "estado_valido": true,
+      "contactos": []
+    },
+    {
+      "objetivo_tcp_m": [
+        0.16,
+        0.0,
+        0.06
+      ],
+      "nombre": "casilla1_radial",
+      "aceptado_simulacion": true,
+      "codigo_ik": 1,
+      "angulos_deg": [
+        23.19282562615408,
+        4.265401080837656,
+        -127.29118360086046,
+        33.040765562244054,
+        0.04626280700312872,
+        14.915289788514203
+      ],
+      "tcp_calculado_mm": [
+        159.99687942800057,
+        -0.0008883358711297973,
+        60.002059570646665
+      ],
+      "error_tcp_mm": 0.003843038052408408,
+      "inclinacion_deg": 0.0004230678869486922,
+      "limites_ok": true,
+      "estado_valido": true,
+      "contactos": []
+    }
+  ]
+}

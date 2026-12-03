@@ -1,0 +1,120 @@
+{
+  "hora": "2026-10-17T12:24:55",
+  "api_faltante": {},
+  "api_opcional_faltante": {
+    "focus_all_servos": "recuperar torque para enseñanza manual",
+    "get_robot_status": "estado del robot"
+  },
+  "coords": {
+    "n": 20,
+    "fallos": 0,
+    "mediana_s": 0.03699385600157257,
+    "p95_s": 0.03748086400082684,
+    "max_s": 0.03748086400082684,
+    "ultima": [
+      54.4,
+      -62.1,
+      409.3,
+      -92.32,
+      -44.18,
+      -85.73
+    ],
+    "ruido": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  "angulos": {
+    "n": 20,
+    "fallos": 0,
+    "mediana_s": 0.035990976000903174,
+    "p95_s": 0.036508352000964805,
+    "max_s": 0.036508352000964805,
+    "ultima": [
+      2.72,
+      0.08,
+      -0.61,
+      -1.14,
+      -0.08,
+      -44.2
+    ],
+    "ruido": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  "pose": {
+    "[x, y, z, rx, ry, rz]": [
+      54.4,
+      -62.1,
+      409.3,
+      -92.32,
+      -44.18,
+      -85.73
+    ],
+    "texto": "[54.4, -62.1, 409.3, -92.3, -44.2, -85.7]  (x, y, z en mm; rx, ry, rz en °)"
+  },
+  "en_movimiento": false,
+  "pinza": {
+    "valor": 100.0,
+    "en_movimiento": false
+  },
+  "limites_articulares_deg": [
+    [
+      -168.0,
+      168.0
+    ],
+    [
+      -135.0,
+      135.0
+    ],
+    [
+      -150.0,
+      150.0
+    ],
+    [
+      -145.0,
+      145.0
+    ],
+    [
+      -165.0,
+      165.0
+    ],
+    [
+      -180.0,
+      180.0
+    ]
+  ],
+  "cerca_de_limites": [],
+  "cronometro": [
+    {
+      "nombre": "api",
+      "duracion_s": 5.791999865323305e-05,
+      "acumulado_s": 5.791999865323305e-05
+    },
+    {
+      "nombre": "leer_coords",
+      "duracion_s": 0.7392106560000684,
+      "acumulado_s": 0.7392685759987216
+    },
+    {
+      "nombre": "leer_angulos",
+      "duracion_s": 0.7202185280002595,
+      "acumulado_s": 1.4594871039989812
+    },
+    {
+      "nombre": "pinza_y_limites",
+      "duracion_s": 0.48474716800046735,
+      "acumulado_s": 1.9442342719994485
+    }
+  ],
+  "fallos": []
+}

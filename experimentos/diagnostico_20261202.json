@@ -1,0 +1,61 @@
+{
+  "hora": "2026-10-17T12:23:55",
+  "api_faltante": {},
+  "api_opcional_faltante": {
+    "focus_all_servos": "recuperar torque para enseñanza manual",
+    "get_robot_status": "estado del robot"
+  },
+  "coords": {
+    "n": 20,
+    "fallos": 20,
+    "mediana_s": 0.11202382400006172,
+    "p95_s": 0.11548035200030426,
+    "max_s": 0.11548035200030426,
+    "ultima": null,
+    "ruido": null
+  },
+  "angulos": {
+    "n": 20,
+    "fallos": 20,
+    "mediana_s": 0.11200063999967824,
+    "p95_s": 0.112248223998904,
+    "max_s": 0.112248223998904,
+    "ultima": null,
+    "ruido": null
+  },
+  "pose": null,
+  "en_movimiento": null,
+  "pinza": {
+    "valor": null,
+    "en_movimiento": null
+  },
+  "limites_articulares_deg": null,
+  "cerca_de_limites": null,
+  "cronometro": [
+    {
+      "nombre": "api",
+      "duracion_s": 5.654399865306914e-05,
+      "acumulado_s": 5.654399865306914e-05
+    },
+    {
+      "nombre": "leer_coords",
+      "duracion_s": 2.2316471679987444,
+      "acumulado_s": 2.2317037119973975
+    },
+    {
+      "nombre": "leer_angulos",
+      "duracion_s": 2.2398298240004806,
+      "acumulado_s": 4.471533535997878
+    },
+    {
+      "nombre": "pinza_y_limites",
+      "duracion_s": 0.4479559680003149,
+      "acumulado_s": 4.919489503998193
+    }
+  ],
+  "fallos": [
+    "No se pudo leer coords: ¿puerto, baudios o brazo apagado?",
+    "No se pudo leer angulos: ¿puerto, baudios o brazo apagado?",
+    "No se pudo leer la pinza"
+  ]
+}

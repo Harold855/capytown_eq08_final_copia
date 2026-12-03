@@ -1,7 +1,7 @@
 {
-  "puerto_serie": null,
-  "baudios": null,
-  "clase": "MyCobot280",
+  "puerto_serie": "/dev/ttyUSB0",
+  "baudios": 1000000,
+  "clase": "MyCobot",
   "modo_coords": 1,
   "velocidad": null,
   "velocidad_max": 100,
@@ -16,5 +16,30 @@
   },
   "area_m": null,
   "inclinacion_deg": null,
-  "limites_articulares_deg": null
+  "limites_articulares_deg": [
+    [
+      -168.0,
+      168.0
+    ],
+    [
+      -135.0,
+      135.0
+    ],
+    [
+      -150.0,
+      150.0
+    ],
+    [
+      -145.0,
+      145.0
+    ],
+    [
+      -165.0,
+      165.0
+    ],
+    [
+      -180.0,
+      180.0
+    ]
+  ]
 }

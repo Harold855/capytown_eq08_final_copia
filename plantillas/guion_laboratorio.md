@@ -1,70 +1,146 @@
 # Guion de ejecución del laboratorio · EQ01 · JetCobot
 
-Orden de trabajo. Detalle y casillas de control en `checklist_laboratorio.md`. Comandos desde la raíz del proyecto en la **Jetson** (Python 3.10).
-🟥 = mueve el brazo: solo con reserva exclusiva, zona libre, brazo sujeto a mano, paro físico a mano y una sola persona dando órdenes (la herramienta pedirá `SI`).
-Todo dato que falta se escribe `pendiente:<motivo>`. Los resultados van a una carpeta nueva por sesión (`resultados/AAAAMMDD_sesion/`); la fecha de la Jetson no es fiable, anotar la hora a mano.
+Orden de trabajo para la sesión con el brazo. Complementa `checklist_laboratorio.md` (qué debe estar cerrado) con **qué hacer, en qué orden y cuándo parar**. Todo se ejecuta en la Jetson salvo que se indique lo contrario. Dato que falta: `pendiente:<motivo>`, nunca un valor inventado. La Jetson tiene el reloj mal: nombrar las carpetas a mano (`sesion_20261203_a`) y no fiarse de las fechas de archivo.
 
-> **Primer reto del día:** `pendiente: el mensaje del equipo llegó cortado ("conseguir un …")`. Indicarlo aquí; este guion lo coloca después de los pasos 0–3, que son previos a cualquier objetivo.
+Roles por ensayo: **operador** (único que da órdenes al brazo), **observador** (paro físico a mano y zona libre), **registro** (CSV/video/foto).
 
-## 0. Preparación sin brazo (cualquiera, en paralelo con otros turnos)
-1. `python3 -m unittest discover -s tests -t . > /tmp/tests.txt 2>&1; grep -E "^(Ran|OK|FAILED|ERROR)" /tmp/tests.txt` → debe ser `OK`.
-2. `python3 -m roscar.herramientas.verificar --parcial` → ver qué falta (no es error).
-3. Anotar versión (zip, SHA-256 o hash de commit) y responsable/observador.
-4. Medidas de cinta en `plantillas/geometria.csv` (paso 3 de abajo se puede hacer ya, con el brazo parado).
+⛔ = no se pasa a la fase siguiente sin cumplirlo.
 
-## 1. Puerto y turno de brazo
-1. Acordar con quien lo use y con el docente el turno exclusivo.
-2. `sudo fuser -v /dev/ttyUSB0` → sin procesos.
-3. `systemctl status yahboom_app.service`: la app de fábrica ocupa el puerto. Detenerla **solo con permiso de quien la usa** y reactivarla al terminar. No cerrar procesos ajenos.
-4. Fleet Agent sin órdenes pendientes.
+---
 
-## 2. Lectura, sin movimiento
-1. Brazo en postura inicial y pinza abierta (a simple vista).
-2. `python3 -m jetcobot.diagnostico -n 30 --salida resultados/<sesion>/diagnostico.json` (sin `--mover`).
-3. `python3 -m jetcobot.comprobar_modelo --salida resultados/<sesion>/modelo.json` (modelo vs firmware).
-4. Si hay límites o lecturas vacías anómalas, parar y revisar antes de seguir.
+## Decisión previa: qué es «apilar»
 
-## 3. Medir con cinta (brazo parado)
-Centro de la base→dock/cuna, ranuras 1–4, zonas de color, altura de mesa/cuna/tránsito, largo de pinza hasta el agarre, apertura de mordazas, lado y masa del cubo. Fotos con escala. Registrar en `geometria.csv` y validar:
-`python3 -m jetcobot.validar_registros geometria <archivo>.csv`
+El modelo actual **no admite pilas**. `cargar_mesa` exige cuatro ranuras con (x, y) distintas por bandeja y `editor_mesas revisar` exige ≥ 25 mm entre ellas en el plano. Una pila (mismo x, y; z creciente) se rechaza. Por tanto:
 
-## 4. Pinza 🟥 (tiempos del pit)
-1. `python3 -m jetcobot.ensayo_pinza --help` y repetir abierta, vacía y con pieza real (J11: cinco cierres con cubo, misma consigna y velocidad; comprobar retención tras elevar y trasladar). Usar `--zona-segura`.
-2. Orden y lectura se guardan por separado (orden 100 → lectura 99).
-3. Con los tiempos: `python3 -m jetcobot.presupuesto_pit plantillas/presupuesto_pit.json` y fijar `reserva_s` con el resultado (≥7,1 s para E2/E3 según lo medido).
+1. **Primer reto (J12 / E1 y E4):** pick & place plano entre posiciones distintas (ranuras). Es lo que el código y la estrategia ya soportan.
+2. **Intercambio (E2/E3):** recibir el cubo del ROSCar en una ranura de recepción y tomar el otro de una ranura de entrega, ambas planas.
+3. **Pila: opcional y solo después**, si 1 y 2 repiten ≥ 5 ciclos seguidos. Requiere cambiar `cargar_mesa` y `revisar` (z por nivel = z0 + n·altura medida del cubo) y exige precisión en x, y: un error de 0,75° en J1 a 215 mm de radio equivale a unos 2,8 mm [Probable, aritmética con el error observado en J05]. Confirmar antes con el enunciado si el reto pide pilas: las medidas del layout (ranuras 1–4 y cuadros de color) son posiciones separadas, no pilas.
 
-## 5. Articulaciones J06–J08 🟥
-1. `python3 -m jetcobot.control_articular --joint <n> --delta <±grados> --velocidad <v> --repeticiones 10 --zona-segura --salida resultados/<sesion>/J0<n>_<v>.csv` (una articulación por vez; pide `SI` en cada orden).
-2. `python3 -m jetcobot.analizar_articular resultados/<sesion>/J0*.csv --salida resultados/<sesion>/analisis.json`.
-3. La tolerancia sale de J06; no se afloja para aprobar. No escribir en `jetcobot.json` ni `moveit.json` con estimaciones.
+---
 
-## 6. TCP (solo si cambió el montaje o la pinza)
-Ajuste de 03/12 ya hecho (24 poses, punto del firmware en 6_Link = [16,65; 0,44; -1,21] mm). Repetir con `plan_poses_tcp` → `control_articular --amplio` → `ajustar_tcp` solo si cambió algo físico. El TCP de la punta de la pinza sigue sin medir.
+## Fase 0 · Acceso y código (sin mover)
 
-## 7. Planificación sin ejecutar (Jetson, MoveIt)
-1. Escena real (mesa, carro, bandejas) y envolvente de pinza+cubo medidas, no provisionales.
-2. `experimentos/moveit_20261203/validar_cuna.py` con la cuna a 11 cm; repetirlo **sin** la caja de pinza y correr `diag_colision.py` en un caso `dy = -40 mm` para separar límite articular de colisión.
-3. Nada de 9 cm hasta probarlo físicamente.
+- [ ] Autorización de manipulación y reserva exclusiva del brazo con el docente; anotar hora de inicio y fin.
+- [ ] Código en una carpeta **nueva** (no pisar `capytown_eq1_*` ni `panel_granprix`):
+  ```bash
+  mkdir ~/granprix_lab_20261203 && cd ~/granprix_lab_20261203 && unzip -q ../granprix_lab_20261203.zip && cd capytown_eq1_granprix
+  sha256sum ../../granprix_lab_20261203.zip        # anotar; comparar con el de la laptop
+  python3 -m unittest discover -s tests -t . > /tmp/tests_lab.txt 2>&1; grep -E "^(Ran|OK|FAILED|ERROR)" /tmp/tests_lab.txt
+  ```
+  ⛔ Debe terminar en `OK`. Los tests no abren el puerto.
+- [ ] Puerto: `sudo fuser -v /dev/ttyUSB0`. Si lo ocupa `yahboom_app.service` (la app de fábrica), **avisar al compañero que usa el brazo y al docente** antes de detenerla: `sudo systemctl stop yahboom_app.service`. Al terminar, `sudo systemctl start yahboom_app.service`. El Fleet Agent no se toca.
+- [ ] Zona despejada, nadie con las manos cerca de las mordazas, paro físico a mano. `stop()` no certifica parada ni detiene la pinza. No liberar torque.
 
-## 8. Poses de las estaciones 🟥 (en cuanto 3, 4 y 7 estén cerrados)
-1. `python3 -m jetcobot.editor_mesas asistente --desde-brazo` o `introducir` por estación; `cuna-desde-tcp` para la cuna con el carro en la cruz nominal.
-2. `python3 -m jetcobot.editor_mesas revisar` y `verificar` (pide confirmación).
-3. E1/E4 primero, E2/E3 después.
+## Fase 1 · Solo lectura
 
-## 9. J12 · primer Pick & Place
-1. Siempre antes: `python3 -m jetcobot.pick_place_tablero plantillas/j12_poses.json` (dry-run, sin brazo) → código 0.
-2. Solo con 3–8 cerrados: primer intento sin pieza y a baja velocidad; luego con cubo. Meta: ≥5 ciclos seguidos; registrar también los fallos y el video. Si falla, documentar, no subir velocidad.
+```bash
+python3 -m jetcobot.diagnostico -n 30 --salida experimentos/sesion_20261203_a/diagnostico.json
+```
+- [ ] Anotar: ángulos de reposo, límites articulares, lecturas vacías (el firmware devuelve alguna vacía; `control_reintentos.py` repite solo lecturas, nunca órdenes).
+- [ ] Postura inicial y pinza abierta confirmadas a simple vista.
 
-## 10. Intercambio de estación 🟥
-1. `python3 -m banco.estacion <1-4> --ranura 0 --pose 0 0 0` y `python3 -m banco.tanda --vueltas 4` son **sintéticos** (no prueban nada físico).
-2. Real: `python3 -m jetcobot.ensayo_intercambio <1-4> --ranura <n> --pose <dx> <dy> <dth> --plazo-s 10 --brazo-directo --zona-segura --salida resultados/<sesion>/intercambio_E<n>.json`.
-3. Signos de dx/dy/dθ **confirmados con C (ROSCar)** antes de cualquier prueba conjunta.
+## Fase 2 · Medir sin el brazo (cinta y regla) → `geometria.csv`
 
-## 11. Integración con ROSCar 1 (viernes)
-Pit conjunto: `plantillas/pit.csv` con t_acople, t_manipulación, t_comunicación y t_pit_total ≤ 10 s. Máximo 2 reintentos de acople. Bandera roja y paro por la infraestructura del curso. Validar: `python3 -m jetcobot.validar_registros pit <archivo>.csv`.
+- [ ] Largo de pinza (brida o `6_Link` → punto de agarre), apertura real de mordazas, lado y masa del cubo (25 mm es nominal), altura de la cuna sobre la mesa (la del ROSCar 1), altura de mesa, referencia de los 45 cm.
+- [ ] Posición de las ranuras 1–4 y de la cuna respecto de la base, con ejes y signos escritos. Las distancias radiales aproximadas (`configuracion/layout_estacion1_aprox.json`) no son coordenadas.
+- [ ] Fotos con escala visible.
+```bash
+python3 -m jetcobot.validar_registros geometria plantillas/geometria.csv
+```
+⛔ Sin largo de pinza, lado del cubo y altura de cuna medidos no se planifica nada.
 
-## 12. Salida
-Copiar CSV/JSON originales, rosbag y videos; marcar ensayo vs tanda oficial. ZIP de código y configuración, `unzip -t`, SHA-256 en ambos extremos. Reactivar `yahboom_app.service` si se detuvo. Congelar la versión mínima funcional: el lunes no se estrena ninguna trayectoria.
+## Fase 3 · Pinza (solo la pinza se acciona; el brazo no se mueve)
 
-## Paradas
-Ante cualquier lectura rara, ruido, golpe o duda: paro físico, anotar y parar. `stop()` no certifica que el brazo se detuvo ni detiene la pinza. No liberar torque (no hay recuperación validada).
+Con el brazo en reposo, zona libre:
+```bash
+python3 -m jetcobot.ensayo_pinza --estado abierta --rep 1 --guardar --zona-segura
+python3 -m jetcobot.ensayo_pinza --estado vacia --consigna 20 --rep 1 --guardar --zona-segura
+python3 -m jetcobot.ensayo_pinza --estado con_pieza --rep 1 --guardar --zona-segura     # J11: cubo real en un soporte entre los dedos
+```
+- [ ] Cinco repeticiones por estado (`--rep 1` a `--rep 5`), misma consigna y velocidad. Después `python3 -m jetcobot.calibrar_pinza analizar --margen M --salida S J09_J11_pinza.csv` (ver `--help`; el margen se decide con los datos).
+- [ ] Anotar la lectura con cubo: de ella sale cuándo `cerrar()` puede devolver `True`. Sin J11 no se confirma ningún agarre.
+- [ ] Actualizar `plantillas/presupuesto_pit.json` con J11 y correr `python3 -m jetcobot.presupuesto_pit --reserva-moveit 2.0`.
+- [ ] Decidir `reserva_s` (hoy 2,0; E2/E3 necesitan ≥ 7,1 solo en pinza).
+
+## Fase 4 · Articulaciones (J05–J08) y TCP
+
+- [ ] El TCP del firmware ya está ajustado (24 poses; `experimentos/jetson_tcp_20261203/`): [16,65; 0,44; −1,21] mm en `6_Link`. La punta de la pinza **no** está medida: usar la Fase 2.
+- [ ] J06 (repetibilidad) en las articulaciones que se usarán, `--zona-segura`, pinza abierta, velocidad ≤ 10:
+  ```bash
+  python3 -m jetcobot.control_articular --joint 1 --delta 2 --velocidad 10 --repeticiones 5 --zona-segura --salida experimentos/sesion_20261203_a/J06_j1.json
+  python3 -m jetcobot.analizar_articular experimentos/sesion_20261203_a/J06_*.csv
+  ```
+  Cada orden pide `SI`. La tolerancia sale de J06; **no se afloja para aprobar** (error de J1 ya visto: 0,68–0,86°).
+- [ ] Completar `configuracion/jetcobot.json` **solo con lo medido**: velocidad, tolerancias, `pinza.abierta/vacia/con_pieza`, `area_m`, `inclinacion_deg` (leída en la pose vertical real). Comprobar:
+  ```bash
+  python3 -m roscar.herramientas.verificar --parcial
+  ```
+  ⛔ Sin `jetcobot.json` completo las herramientas de movimiento no tienen con qué validar.
+
+## Fase 5 · Modelo y poses de la estación 1 (el brazo apenas se mueve)
+
+- [ ] `comprobar_modelo -n 8` (MoveIt de laboratorio en marcha, sin ejecutar trayectorias, `allow_trajectory_execution:=false`, dominio ROS propio). Las poses entre lecturas se alcanzan con `control_articular --amplio`; no se suelta torque.
+- [ ] **Brecha:** no hay herramienta para llevar el brazo a una pose enseñada sin soltar torque. Opciones, a decidir con el docente:
+  - A (recomendada para empezar): teclear poses medidas con cinta (`editor_mesas introducir`) y que `verificar` las compruebe a baja velocidad. Riesgo: el firmware puede elegir una configuración articular inesperada; por eso el primer movimiento va a altura de tránsito, con el observador con la mano en el paro.
+  - B: `asistente --desde-brazo` solo captura la pose actual; sirve si ya se llegó a ella por otro medio.
+  - C: `asistente --soltar-torque` (el brazo puede caer): solo con autorización explícita del docente y sujetando el brazo.
+- [ ] E1: `entregas` (ranuras 1–4), `cuna_en_carro` (cuna fija a la altura medida del ROSCar 1), `reposo`, `z_transito` (sobre todas las piezas):
+  ```bash
+  python3 -m jetcobot.editor_mesas mostrar 1
+  python3 -m jetcobot.editor_mesas introducir 1 entrega1 "x y z rx ry rz"     # mm y grados
+  python3 -m jetcobot.editor_mesas revisar 1 --sin-articular --sin-trayectorias
+  python3 -m jetcobot.editor_mesas planificar 1 --ranuras 1 2      # MoveIt; el brazo no se mueve
+  ```
+- [ ] Pick & place J12 en seco, sin conectar:
+  ```bash
+  python3 -m jetcobot.pick_place_tablero plantillas/j12_poses.json
+  ```
+  Solo informa de pendientes; no mueve nada.
+
+## Fase 6 · Primer movimiento en vacío (sin cubo), velocidad baja
+
+⛔ Fases 2–5 cerradas, autorización vigente, observador con la mano en el paro.
+```bash
+python3 -m jetcobot.editor_mesas verificar 1 --zona-segura --ranuras 1
+```
+- [ ] Cada punto pide confirmación; se detiene en el primer fallo (no llega, rechazo del firmware o articulación a < 3° del límite). **Si se detiene, se documenta la causa; no se sube la velocidad ni se fuerzan ángulos.**
+- [ ] Guarda `configuracion/mesas_articulares.json` con el error residual de cada punto. Revisar los saltos articulares antes del siguiente punto.
+
+## Fase 7 · Primer Pick & Place con cubo (E1: ranura → cuna; E4: cuna → ranura)
+
+```bash
+python3 -m jetcobot.ensayo_intercambio 1 --ranura 1 --pose 0 0 0 --plazo-s 30 \
+    --mesas configuracion/mesas.json --brazo-directo --zona-segura --salida experimentos/sesion_20261203_a/e1_r1
+```
+- [ ] `--plazo-s 30` es holgado a propósito: es para **medir**, no el plazo de competencia. `--brazo-directo` no usa MoveIt ni el puerto del supervisor.
+- [ ] Objetivo: ≥ 5 ciclos correctos seguidos por ranura, anotando también los fallos (`plantillas/ensayo.csv`), con video. `cerrar()` solo da `True` con el agarre confirmado; un fallo bloquea la instancia hasta revisar físicamente cuna, pinza y ranuras.
+- [ ] E4 (cuna → recepción): cuna con cubo, mismo procedimiento (`ensayo_intercambio 4 --ranura 1 ...`).
+```bash
+python3 -m jetcobot.validar_registros ensayo plantillas/ensayo.csv
+```
+
+## Fase 8 · Intercambio E2/E3 con cuna fija (recibir y entregar en el mismo pit)
+
+- [ ] Completar `recepciones` y `entregas` de E2 (misma secuencia que la Fase 5) y repetir `verificar 2` en vacío.
+- [ ] `ensayo_intercambio 2 --ranura 1 --pose 0 0 0 --plazo-s 30 ... --brazo-directo --zona-segura` con un cubo en la cuna y otro en la ranura de entrega.
+- [ ] `operaciones.csv` da el tiempo por operación: cargarlo en `presupuesto_pit` (`t_mover_s`, `otros_s`). **El pit completo de 10 s no se promete**: E2/E3 gastan 6,5–7,1 s solo en pinza.
+- [ ] Desviaciones del carro (`--pose dx dy dθ`) solo hasta lo que `verificar --extremos` haya validado; `dy = −40 mm` con cuna a 11 cm falla en la simulación (18/27), causa sin confirmar. No ensanchar tolerancias para que pase.
+
+## Fase 9 · Con el ROSCar 1 en el dock (viernes)
+
+- [ ] Signos de dx, dy, dθ acordados con C (ROSCar): el código usa `T_B_C = T_B_D · T_D_R · T_R_C`, dθ positivo antihorario. Hasta confirmarlos, el banco solo repite esa convención.
+- [ ] E1/E4 primero, E2/E3 después; inventario y ranuras reconciliados tras cada fallo.
+- [ ] Pit conjunto: `plantillas/pit.csv` (t_acople, t_manipulación, t_comunicación, t_pit_total). Máximo 2 reintentos de acople.
+- [ ] Contrato oficial, rol, cancelación y reanudación confirmados con el docente (el puerto de trayectorias de `jetcobot/` es una hipótesis, no la API oficial).
+
+## Fase 10 · Variante con pila (solo si se aprueba tras las fases 7–8)
+
+- [ ] Confirmar en el enunciado que se pide. Medir la altura real del cubo y la repetibilidad en x, y de la Fase 4.
+- [ ] Cambio de código previo (no existe hoy): ranuras con mismo (x, y) y z por nivel; actualizar `cargar_mesa`, `revisar` y sus tests. Nada de esto entra el lunes sin probarlo antes en el brazo.
+
+## Salida del laboratorio
+
+- [ ] Devolver `yahboom_app.service` si se detuvo; cerrar el puerto; brazo en reposo y pinza abierta.
+- [ ] CSV/JSON originales, videos y fotos; marcar cada registro como ensayo físico u oficial; los del banco son sintéticos y no son evidencia.
+- [ ] ZIP del código y configuración: `unzip -t`, SHA-256 en ambos extremos, copia en Descargas.
+- [ ] Congelar la versión mínima funcional: **el lunes no se estrena ninguna trayectoria nueva**.

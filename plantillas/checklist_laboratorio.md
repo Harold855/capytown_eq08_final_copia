@@ -2,6 +2,7 @@
 
 Marcar con fecha y responsable. Una sola persona da órdenes al brazo en cada ensayo. Dato que falta: `pendiente:<motivo>`, nunca 0.
 Registros en `plantillas/*.csv`; comprobar con `python -m jetcobot.validar_registros {geometria|ensayo|pit} archivo.csv`.
+Orden de ejecución paso a paso: `plantillas/guion_laboratorio.md`.
 Opciones de cada herramienta: `python -m jetcobot.<herramienta> --help`.
 
 ## A. Antes de mover nada (cada sesión)

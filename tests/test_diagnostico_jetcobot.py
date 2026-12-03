@@ -150,3 +150,14 @@ class DiagnosticoTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ConfigNuevaTest(unittest.TestCase):
+    def test_lee_ordenes_de_pinza_velocidad_y_tiempos_de_confirmacion(self):
+        from jetcobot.brazo import config_desde_datos
+        datos = {**CONFIG, "estable_s": .08, "periodo_s": 0.,
+                 "pinza": {**CONFIG["pinza"], "orden_abrir": 100., "orden_cerrar": 20., "velocidad": 50., "abierta": 99.,
+                           "vacia": 20., "tolerancia": 2.}}
+        cfg = config_desde_datos(datos)
+        self.assertEqual((cfg.consigna_abrir, cfg.consigna_cerrar, cfg.rapidez_pinza), (100., 20., 50.))
+        self.assertEqual((cfg.estable_s, cfg.periodo_s), (.08, 0.))

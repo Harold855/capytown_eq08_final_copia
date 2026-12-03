@@ -54,12 +54,11 @@ def analizar(filas, margen, minimo=5):
     if separacion <= 2*tol: razones.append('Lecturas de cierre vacío y con pieza no separables con esta tolerancia')
     if abs(stats['abierta']['mediana']-stats['con_pieza']['mediana']) <= 2*tol or abs(stats['abierta']['mediana']-stats['vacia']['mediana']) <= 2*tol:
         razones.append('Apertura no distinguible de un estado de cierre')
-    # El adaptador actual usa una misma variable como consigna y referencia de lectura.
-    # No sugerir una configuración que cambie las consignas realmente ensayadas.
-    for e in ('abierta','vacia'):
-        if stats[e]['consigna'] != stats[e]['mediana']:
-            razones.append(f'{e}: consigna distinta de mediana; separar consigna y referencia en adaptador antes de configurar')
-    propuesta = None if razones else {**{e:stats[e]['mediana'] for e in ESTADOS}, 'tolerancia':tol}
+    # La consigna enviada y la lectura esperada van por separado (orden_abrir/orden_cerrar frente a abierta/vacia/con_pieza).
+    velocidad = next(iter({r[2] for g in grupos.values() for r in g}))
+    propuesta = None if razones else {**{e: stats[e]['mediana'] for e in ESTADOS}, 'tolerancia': tol,
+                                      'orden_abrir': stats['abierta']['consigna'], 'orden_cerrar': stats['vacia']['consigna'],
+                                      'velocidad': velocidad}
     return dict(modo='analisis_offline', estadisticas=stats, separacion_cierre=separacion, margen_adicional=margen, tolerancia_candidata=tol, motivos_bloqueo=razones, propuesta_pinza=propuesta, advertencia='Propuesta preliminar; validar con hardware autorizado y ensayos independientes. No modifica configuraciones.')
 
 

@@ -97,7 +97,10 @@ def config_desde_datos(datos):
                       tolerancia_ang_deg=datos["tolerancia_ang_deg"], pinza_abierta=pinza["abierta"],
                       pinza_vacia=pinza["vacia"], pinza_con_pieza=pinza["con_pieza"], tolerancia_pinza=pinza["tolerancia"],
                       area_m=tuple(tuple(r) for r in datos["area_m"]), inclinacion_deg=tuple(datos["inclinacion_deg"]),
-                      plazo_pinza_s=pinza.get("plazo_s", 3.), velocidad_max=datos.get("velocidad_max", 100))
+                      plazo_pinza_s=pinza.get("plazo_s", 3.), velocidad_max=datos.get("velocidad_max", 100),
+                      orden_abrir=pinza.get("orden_abrir"), orden_cerrar=pinza.get("orden_cerrar"),
+                      velocidad_pinza=pinza.get("velocidad"),
+                      **{k: datos[k] for k in ("estable_s", "periodo_s") if datos.get(k) is not None})
     return cfg
 
 

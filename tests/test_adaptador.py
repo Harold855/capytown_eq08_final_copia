@@ -105,3 +105,36 @@ class AdaptadorTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OrdenYLecturaTest(unittest.TestCase):
+    """La consigna enviada a la pinza y la lectura esperada son valores distintos (J09: orden 100 → lectura 99)."""
+    def test_abre_con_la_orden_y_confirma_con_la_lectura(self):
+        reloj = Reloj()
+        sim = BrazoSimulado(reloj)
+        enviados = []
+        orig = sim.enviar_pinza
+
+        def enviar(v, s):
+            enviados.append((v, s))
+            orig(v, s)
+            sim._pinza_destino = 99. if v == 100 else sim._pinza_destino
+        sim.enviar_pinza = enviar
+        cfg = ConfigBrazo(**{**CFG.__dict__, "pinza_abierta": 99., "orden_abrir": 100., "velocidad_pinza": 50.,
+                             "tolerancia_pinza": .5})
+        self.assertTrue(PuertoConfirmado(sim, cfg, reloj, reloj.paso).abrir())
+        self.assertEqual(enviados[-1], (100., 50.))
+
+    def test_cierra_con_la_orden_de_cierre(self):
+        reloj = Reloj()
+        sim = BrazoSimulado(reloj, hay_pieza=True)
+        cfg = ConfigBrazo(**{**CFG.__dict__, "orden_cerrar": 20.})
+        self.assertTrue(PuertoConfirmado(sim, cfg, reloj, reloj.paso).cerrar())
+        self.assertEqual(sim.comandos[-1], ("pinza", 20.))
+
+    def test_ordenes_y_velocidad_fuera_de_rango(self):
+        for cambio in ({"orden_abrir": 101.}, {"orden_cerrar": -1.}, {"velocidad_pinza": 0.}, {"velocidad_pinza": 200.}):
+            with self.assertRaises(ValueError):
+                ConfigBrazo(**{**CFG.__dict__, **cambio})
+        self.assertEqual(CFG.consigna_abrir, CFG.pinza_abierta)
+        self.assertEqual(CFG.rapidez_pinza, CFG.velocidad)

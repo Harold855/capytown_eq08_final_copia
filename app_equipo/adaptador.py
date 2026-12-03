@@ -37,9 +37,24 @@ class ConfigBrazo:
     area_m: tuple                         # ((xmin, xmax), (ymin, ymax), (zmin, zmax)) del espacio validado
     inclinacion_deg: tuple | None = None  # (rx, ry) para los puntos que no la traen
     estable_s: float = .15                # tiempo quieto y en posición para dar por terminado el movimiento
-    periodo_s: float = .05
+    periodo_s: float = .05                # pausa entre lecturas; 0 si el propio puerto ya tarda (≈37 ms por lectura)
     plazo_pinza_s: float = 3.
     velocidad_max: int = 100
+    orden_abrir: float | None = None      # consigna enviada para abrir (por defecto, la lectura de abierta)
+    orden_cerrar: float | None = None     # consigna enviada para cerrar (por defecto, la lectura de vacía)
+    velocidad_pinza: float | None = None  # velocidad de la pinza (por defecto, la del brazo)
+
+    @property
+    def consigna_abrir(self):
+        return self.pinza_abierta if self.orden_abrir is None else self.orden_abrir
+
+    @property
+    def consigna_cerrar(self):
+        return self.pinza_vacia if self.orden_cerrar is None else self.orden_cerrar
+
+    @property
+    def rapidez_pinza(self):
+        return self.velocidad if self.velocidad_pinza is None else self.velocidad_pinza
 
     def __post_init__(self):
         if (type(self.velocidad_max) is not int or not finitos(self.velocidad)
@@ -48,12 +63,16 @@ class ConfigBrazo:
         if not all(finitos(v) and 0 <= v <= 100 for v in
                    (self.pinza_abierta, self.pinza_vacia, self.pinza_con_pieza)):
             raise ValueError("Las consignas y referencias de la pinza deben estar entre 0 y 100")
+        if not all(v is None or (finitos(v) and 0 <= v <= 100) for v in (self.orden_abrir, self.orden_cerrar)):
+            raise ValueError("Las órdenes de la pinza deben estar entre 0 y 100")
+        if self.velocidad_pinza is not None and (not finitos(self.velocidad_pinza) or not 1 <= self.velocidad_pinza <= self.velocidad_max):
+            raise ValueError("Velocidad de pinza fuera de 1 y el máximo autorizado")
         valores = (self.velocidad, self.tolerancia_pos_mm, self.tolerancia_ang_deg, self.pinza_abierta,
                    self.pinza_vacia, self.pinza_con_pieza, self.tolerancia_pinza, self.estable_s, self.periodo_s,
                    self.plazo_pinza_s)
         if (not finitos(*valores) or min(self.velocidad, self.tolerancia_pos_mm, self.tolerancia_ang_deg,
-                                         self.tolerancia_pinza, self.periodo_s, self.plazo_pinza_s) <= 0
-                or self.estable_s < 0 or len(self.area_m) != 3
+                                         self.tolerancia_pinza, self.plazo_pinza_s) <= 0
+                or self.estable_s < 0 or self.periodo_s < 0 or len(self.area_m) != 3
                 or any(len(r) != 2 or not finitos(*r) or r[0] >= r[1] for r in self.area_m)
                 or abs(self.pinza_con_pieza - self.pinza_vacia) <= 2 * self.tolerancia_pinza
                 or (self.inclinacion_deg is not None and not finitos(*self.inclinacion_deg))):
@@ -147,7 +166,7 @@ class PuertoConfirmado:
         comprobar_envio(plazo, cancelar)
         inicio = self.reloj()
         try:
-            self.brazo.enviar_pinza(orden, self.cfg.velocidad)
+            self.brazo.enviar_pinza(orden, self.cfg.rapidez_pinza)
         except Exception:
             self._detener()
             raise
@@ -158,7 +177,7 @@ class PuertoConfirmado:
         return alcanzado(self.brazo.leer_pinza())
 
     def abrir(self, *, plazo_s=None, cancelar=None):
-        abierta = self._pinza(self.cfg.pinza_abierta, lambda v: v is not None and abs(v - self.cfg.pinza_abierta) <= self.cfg.tolerancia_pinza,
+        abierta = self._pinza(self.cfg.consigna_abrir, lambda v: v is not None and abs(v - self.cfg.pinza_abierta) <= self.cfg.tolerancia_pinza,
                               plazo_s, cancelar, "abrir la pinza")
         if not abierta:
             raise RuntimeError("La pinza no quedó abierta")
@@ -166,11 +185,11 @@ class PuertoConfirmado:
 
     def cerrar_sin_pieza(self, *, plazo_s=None, cancelar=None):
         """Para diagnóstico: True si la pinza llegó a la lectura de vacía (no hay nada entre los dedos)."""
-        return self._pinza(self.cfg.pinza_vacia, lambda v: v is not None and abs(v - self.cfg.pinza_vacia) <= self.cfg.tolerancia_pinza,
+        return self._pinza(self.cfg.consigna_cerrar, lambda v: v is not None and abs(v - self.cfg.pinza_vacia) <= self.cfg.tolerancia_pinza,
                            plazo_s, cancelar, "cerrar la pinza vacía")
 
     def cerrar(self, *, plazo_s=None, cancelar=None):
         """True solo si la lectura final corresponde a la pieza sostenida (ni vacía ni desconocida)."""
-        return self._pinza(self.cfg.pinza_vacia,
+        return self._pinza(self.cfg.consigna_cerrar,
                            lambda v: v is not None and abs(v - self.cfg.pinza_con_pieza) <= self.cfg.tolerancia_pinza,
                            plazo_s, cancelar, "cerrar la pinza")

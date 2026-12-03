@@ -12,7 +12,8 @@ ARCHIVOS = {"roscar": "roscar1.json", "ros": "ros.json", "vision": "vision.json"
             "evidencia": "evidencia.json", "jetcobot": "jetcobot.json", "moveit": "moveit.json"}
 
 
-OPCIONALES = ("presupuesto.", "limites_articulares_deg", "puerto_serie", "baudios")  # topes sin medir no se vigilan; el resto lo da el diagnóstico o la línea de comandos
+OPCIONALES = ("presupuesto.", "limites_articulares_deg", "puerto_serie", "baudios",
+              "pinza.orden_abrir", "pinza.orden_cerrar", "pinza.velocidad")  # topes sin medir no se vigilan; el resto lo da el diagnóstico o la línea de comandos
 
 
 def pendientes(valor, ruta=""):

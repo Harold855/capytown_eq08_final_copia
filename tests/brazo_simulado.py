@@ -7,7 +7,7 @@ class BrazoSimulado:
         self.reloj, self.v = reloj, velocidad_mm_s
         self.coords = [0., 0., 150., -180., 0., 0.]
         self._origen, self._destino, self._t0, self._dur = list(self.coords), list(self.coords), 0., 0.
-        self.pinza, self._pinza_destino, self._tp = 100., 100., 0.
+        self.pinza, self._pinza_destino, self._tp = 100., 100., -10.
         self.pinza_con_pieza, self.pinza_vacia, self.hay_pieza = pinza_con_pieza, pinza_vacia, hay_pieza
         self.atascado = False          # el brazo no avanza
         self.sin_lectura = False       # las lecturas devuelven None
@@ -87,3 +87,25 @@ class McFalso:
         if nombre in tabla and nombre not in self._faltan:
             return tabla[nombre]
         raise AttributeError(nombre)
+
+
+class McPinzaReal(McFalso):
+    """McFalso con lo que usan los scripts de laboratorio: servos, close y lectura con retardo de puerto."""
+    def __init__(self, sim, retardo_s=.037, **kw):
+        super().__init__(sim, **kw)
+        self.retardo, self.cerrado = retardo_s, False
+
+    def __getattr__(self, nombre):
+        if nombre == "is_all_servo_enable":
+            return lambda: 1
+        if nombre == "close":
+            return lambda: setattr(self, "cerrado", True)
+        if nombre == "send_angle":
+            return lambda j, a, v: self.sim.enviar_angulo(j, a, v)
+        base = super().__getattr__(nombre)
+        if nombre.startswith(("get_", "is_")):
+            def leer(*a):
+                self.sim.reloj.paso(self.retardo)
+                return base(*a)
+            return leer
+        return base

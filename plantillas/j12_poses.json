@@ -1,0 +1,13 @@
+{
+  "_aviso": "Poses de J12 para el dry-run. Rellenar solo con valores leídos del brazo en una pose segura enseñada; null = pendiente. No son coordenadas de mando calculadas.",
+  "origen": "casilla R", "destino": "casilla 2", "cubo_mm": null,
+  "velocidad_deg_s": null,
+  "poses": {
+    "P0_reposo": {"angulos_deg": null, "coords": null},
+    "P1_aprox_origen": {"angulos_deg": null, "coords": null},
+    "P2_agarre": {"angulos_deg": null, "coords": null},
+    "P3_aprox_destino": {"angulos_deg": null, "coords": null},
+    "P4_deposito": {"angulos_deg": null, "coords": null},
+    "P5_retirada": {"angulos_deg": null, "coords": null}
+  }
+}

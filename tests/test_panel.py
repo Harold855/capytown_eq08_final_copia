@@ -1,0 +1,136 @@
+"""Panel web del JetCobot: lógica de seguridad y servidor HTTP con el brazo simulado."""
+import json
+from threading import Thread
+import unittest
+import urllib.error
+import urllib.request
+
+from jetcobot import panel as pn
+from jetcobot.brazo import BrazoPyMyCobot
+
+DATOS = {"limites_articulares_deg": [[-168, 168], [-135, 135], [-150, 150], [-145, 145], [-165, 165], [-180, 180]],
+         "pinza": {"orden_abrir": 100, "orden_cerrar": 20, "velocidad": 10}}
+
+
+class Reloj:
+    t = 1000.
+
+    def __call__(self):
+        return self.t
+
+
+def montar(datos=DATOS):
+    reloj = Reloj()
+    mc = pn.McSimulado(reloj)
+    return pn.Panel(BrazoPyMyCobot(mc), datos, True, reloj), reloj, mc
+
+
+class LogicaTest(unittest.TestCase):
+    def test_sin_armar_no_se_mueve_nada(self):
+        panel, _, mc = montar()
+        with self.assertRaisesRegex(pn.ErrorPanel, "sin armar"):
+            panel.mover_articulacion(1, 2., 5)
+        with self.assertRaisesRegex(pn.ErrorPanel, "sin armar"):
+            panel.pinza("abrir")
+        self.assertEqual(mc.get_angles(), [0.] * 6)
+
+    def test_armar_exige_confirmacion_y_caduca(self):
+        panel, reloj, _ = montar()
+        for malo in (False, None, "true", 1):
+            with self.assertRaises(pn.ErrorPanel):
+                panel.armar(malo)
+        panel.armar(True)
+        self.assertTrue(panel.armado())
+        reloj.t += pn.ARMADO_S + 1
+        self.assertFalse(panel.armado())
+
+    def test_limites_de_paso_velocidad_y_margen_articular(self):
+        panel, reloj, mc = montar()
+        panel.armar(True)
+        for args in ((0, 2., 5), (7, 2., 5), (1, .5, 5), (1, 11., 5), (1, 2., 11), (1, 2., 0), (1, float("nan"), 5), (1, 2, 5.5), (True, 2., 5)):
+            with self.assertRaises(pn.ErrorPanel, msg=args):
+                panel.mover_articulacion(*args)
+        mc._dest = mc._origen = [160., 0, 0, 0, 0, 0]       # J1 a 160°: +10° dejaría 170° > 168° − 5°
+        with self.assertRaisesRegex(pn.ErrorPanel, "margen"):
+            panel.mover_articulacion(1, 10., 5)
+        panel.mover_articulacion(1, -10., 5)
+        self.assertEqual(mc._dest[0], 150.)
+
+    def test_un_movimiento_a_la_vez_y_parar_desarma(self):
+        panel, reloj, mc = montar()
+        panel.armar(True)
+        panel.mover_articulacion(2, 5., 5)
+        with self.assertRaisesRegex(pn.ErrorPanel, "siguen en movimiento"):
+            panel.mover_articulacion(2, 5., 5)
+        reloj.t += 1
+        panel.mover_articulacion(2, 5., 5)             # ya quieto: se admite otro
+        panel.parar()
+        self.assertFalse(panel.armado())
+        with self.assertRaisesRegex(pn.ErrorPanel, "sin armar"):
+            panel.mover_articulacion(2, 5., 5)
+
+    def test_pinza_usa_solo_las_ordenes_configuradas(self):
+        panel, reloj, mc = montar()
+        panel.armar(True)
+        panel.pinza("cerrar")
+        self.assertEqual(mc._g, 20)
+        with self.assertRaises(pn.ErrorPanel):
+            panel.pinza("50")
+        sin, _, _ = montar({**DATOS, "pinza": {"orden_abrir": None, "orden_cerrar": None, "velocidad": None}})
+        sin.armar(True)
+        with self.assertRaisesRegex(pn.ErrorPanel, "Completar pinza"):
+            sin.pinza("abrir")
+        self.assertFalse(sin.estado()["pinza_lista"])
+
+
+class ServidorTest(unittest.TestCase):
+    def setUp(self):
+        self.panel, self.reloj, _ = montar()
+        self.token = "tok"
+        self.srv = pn.ThreadingHTTPServer(("127.0.0.1", 0), pn.manejador(self.panel, self.token))
+        Thread(target=self.srv.serve_forever, daemon=True).start()
+        self.base = f"http://127.0.0.1:{self.srv.server_address[1]}"
+        self.addCleanup(self.srv.server_close)
+        self.addCleanup(self.srv.shutdown)
+
+    def llamar(self, ruta, cuerpo=None, token="tok"):
+        req = urllib.request.Request(self.base + ruta, method="POST" if cuerpo is not None else "GET",
+                                     data=None if cuerpo is None else json.dumps(cuerpo).encode(),
+                                     headers={"X-Token": token} if token else {})
+        try:
+            with urllib.request.urlopen(req) as r:
+                return r.status, r.read().decode()
+        except urllib.error.HTTPError as e:
+            return e.code, e.read().decode()
+
+    def test_sin_token_nada_responde(self):
+        self.assertEqual(self.llamar("/api/estado", token=None)[0], 403)
+        self.assertEqual(self.llamar("/api/parar", {}, token="otro")[0], 403)
+        self.assertEqual(self.llamar("/", token=None)[0], 403)
+
+    def test_pagina_estado_y_ordenes(self):
+        codigo, html = self.llamar("/")
+        self.assertEqual(codigo, 200)
+        self.assertIn("PARAR", html)
+        codigo, cuerpo = self.llamar("/api/estado")
+        self.assertEqual((codigo, json.loads(cuerpo)["armado"]), (200, False))
+        codigo, cuerpo = self.llamar("/api/articulacion", {"joint": 1, "delta": 2, "velocidad": 5})
+        self.assertEqual(codigo, 400)
+        self.assertIn("sin armar", cuerpo)
+        self.assertEqual(self.llamar("/api/armar", {"confirmo": True})[0], 200)
+        codigo, cuerpo = self.llamar("/api/articulacion", {"joint": 1, "delta": 2, "velocidad": 5})
+        self.assertEqual((codigo, json.loads(cuerpo)["objetivo"]), (200, 2.0))
+        self.assertEqual(self.llamar("/api/parar", {})[0], 200)
+        self.assertFalse(json.loads(self.llamar("/api/estado")[1])["armado"])
+        self.assertEqual(self.llamar("/api/inexistente", {})[0], 404)
+        self.assertEqual(self.llamar("/api/articulacion", {"joint": "uno"})[0], 400)
+
+
+class ArranqueTest(unittest.TestCase):
+    def test_brazo_real_exige_zona_segura(self):
+        with self.assertRaises(SystemExit):
+            pn.main([])
+
+
+if __name__ == "__main__":
+    unittest.main()

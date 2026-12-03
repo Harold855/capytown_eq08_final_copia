@@ -114,6 +114,15 @@ El tablero tiene seis bloques y se actualiza cada 0,5 s: Control, Cronometraje (
 
 Para probar en PC las poses que enseñe el equipo, añadir `--mesas configuracion/mesas.json` al ensayo de estación. Para la primera sesión física conviene empezar por E1 con una cuna fija a la altura medida del ROSCar 1. E2 y E3 permiten cronometrar después la maniobra doble completa. El plazo del brazo lo define el supervisor. El objetivo de 10 s corresponde al pit entero.
 
+### Panel web del JetCobot
+
+```sh
+python -m jetcobot.panel --simulado                  # sin brazo, para ver el panel
+python -m jetcobot.panel --zona-segura               # brazo real según configuracion/jetcobot.json
+```
+
+Imprime una URL con un token de esa ejecución; abrirla en el navegador. Muestra ángulos, coordenadas, pinza y si el brazo se mueve; mueve una articulación (±1 a 10°, velocidad hasta 10) y abre o cierra la pinza con las órdenes de `jetcobot.json`. Es código propio, sin dependencias, y no usa ningún panel de otros grupos. Reglas: escucha solo en `127.0.0.1` (con `--host` fuera del equipo el token viaja sin cifrar); todas las llamadas exigen el token; mover exige **armar** (casilla de zona despejada, caduca a 120 s y tras cualquier error o paro); **PARAR** funciona siempre y desarma; un movimiento a la vez; margen de 5° a los límites articulares. Con brazo real exige `--zona-segura`. No suelta torque ni mueve por coordenadas: eso queda para cuando haya un procedimiento aprobado y `area_m` medida. Los botones de la pinza se habilitan solo con `pinza.orden_abrir`, `pinza.orden_cerrar` y `pinza.velocidad` medidos. Probado con el brazo simulado, no con el real.
+
 ### MoveIt 2 y cronometraje del intercambio
 
 Completar `configuracion/moveit.json`: `grupo` (`arm_group`), los seis nombres articulares y `base` (`dummy`) vienen ya rellenos del SRDF/URDF del fabricante (el SRDF declara el `virtual_joint` hacia `base_link`, pero la raíz del URDF es `dummy`: `fk_tcp` falla si `base` no coincide con el marco que devuelve MoveIt). Falta el enlace del TCP calibrado del modelo de laboratorio (`roscar.herramientas.verificar` lo revisa). Cargar la escena de la estación en `move_group`, con la mesa, el carro, las bandejas y sus geometrías de colisión. Configurar sus IDs en `objetos_requeridos` y una envolvente adjunta que cubra pinza abierta, cerrada y pieza. Se usan los servicios de escena, IK, cinemática directa, camino cartesiano y validez de estado (`/get_planning_scene`, `/compute_ik`, `/compute_fk`, `/compute_cartesian_path` y `/check_state_validity`). `reserva_s` es el tiempo que se reserva a la pinza al comprobar que la trayectoria cabe; `escala_velocidad` alarga las trayectorias (0,15 las hace unas 6,7 veces más lentas) y debe fijarse con las mediciones. [Servicio cartesiano de MoveIt 2](https://github.com/moveit/moveit_msgs/blob/ros2/srv/GetCartesianPath.srv). `abrir_moveit` no inicia ni cierra `rclpy` si ya hay un contexto, y acepta un nodo y una función de espera ajenos para convivir con un executor propio.

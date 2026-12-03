@@ -1,0 +1,36 @@
+{
+  "ensayo": "J05-J08",
+  "joint": 6,
+  "delta_deg": 18.0,
+  "velocidades": [
+    5
+  ],
+  "repeticiones": 1,
+  "csv": "resultados/tcp/tcp_J6a.csv",
+  "tolerancia_deg": 1.0,
+  "grupos": {
+    "v5_ida": {
+      "n": 1,
+      "error_medio_deg": 0.28,
+      "error_max_abs_deg": 0.28,
+      "repetibilidad_deg": 0.0,
+      "t_reposo_mediana_s": 2.4454957119996834,
+      "velocidad_media_deg_s": 7.477915930683965,
+      "resolucion_s": 0.07200182399992627,
+      "llegadas": 1
+    },
+    "v5_vuelta": {
+      "n": 1,
+      "error_medio_deg": 0.88,
+      "error_max_abs_deg": 0.88,
+      "repetibilidad_deg": 0.0,
+      "t_reposo_mediana_s": 1.4554519359999176,
+      "velocidad_media_deg_s": 12.024285707656771,
+      "resolucion_s": 0.07205612799998562,
+      "llegadas": 1
+    }
+  },
+  "tolerancia_minima_observada_deg": 0.88,
+  "nota": "Los tiempos tienen la resolución de una lectura (resolucion_s): en movimientos cortos la velocidad media sale subestimada. La tolerancia de confirmación debe cubrir el error máximo observado con margen; el sesgo constante puede compensarse en la orden.",
+  "confirmacion_visual": true
+}

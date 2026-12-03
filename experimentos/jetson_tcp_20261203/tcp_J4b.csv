@@ -1,0 +1,3 @@
+ciclo,joint,velocidad,sentido,inicial_deg,objetivo_deg,final_deg,delta_solicitado_deg,delta_real_deg,error_deg,t_inicio_mov_s,t_reposo_s,resolucion_s,llegada,otros_max_deg,angulos_finales,coords_finales
+1,4,5,ida,-1.84,-19.84,-20.83,-18.0,-18.99,-0.99,0.0009820800000852614,1.4850777599999674,0.07197931200005314,True,0.34,"[1.23, -0.43, -0.96, -20.83, 0.17, -44.29]","[77.2, -62.8, 386.9, -119.7, -40.21, -68.35]"
+1,4,5,vuelta,-20.83,-1.84,-3.6,18.99,17.23,-1.76,0.0007634879998477118,1.425553951999973,0.07216932800008635,False,0.09,"[1.14, -0.43, -0.96, -3.6, 0.17, -44.29]","[59.2, -63.3, 406.2, -96.98, -44.06, -83.81]"

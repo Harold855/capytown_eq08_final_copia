@@ -82,17 +82,18 @@ class Cadena:
         self.inferior = np.array([j["limite"][0] if j["limite"] else -np.pi for j in self.moviles])
         self.superior = np.array([j["limite"][1] if j["limite"] else np.pi for j in self.moviles])
 
-    def fk(self, q, tcp):
+    def fk(self, q, tcp, eje_herramienta="z"):
         t, i = np.eye(4), 0
         for j in self.juntas:
             t = t @ j["origen"]
             if j["tipo"] in ("revolute", "continuous"):
                 t = t @ rotacion_eje(j["eje"], q[i])
                 i += 1
-        eje = t[:3, 2]
+        signo = -1. if eje_herramienta.startswith("-") else 1.
+        eje = signo * t[:3, "xyz".index(eje_herramienta[-1])]
         return t[:3, 3] + tcp * eje, eje
 
-    def ik_vertical(self, objetivo, tcp, intentos=40, iteraciones=200, semilla=0):
+    def ik_vertical(self, objetivo, tcp, intentos=40, iteraciones=200, semilla=0, eje_herramienta="z"):
         """Posición = objetivo y eje de herramienta hacia -z. Devuelve (q, error_m, error_deg) del mejor intento."""
         rng = np.random.default_rng(semilla)
         abajo = np.array([0., 0., -1.])
@@ -101,7 +102,7 @@ class Cadena:
         lo, hi = self.inferior + margen, self.superior - margen
 
         def residuo(q):
-            p, z = self.fk(q, tcp)
+            p, z = self.fk(q, tcp, eje_herramienta)
             return np.concatenate([p - objetivo, 0.1 * (z - abajo)])
 
         for _ in range(intentos):
@@ -117,7 +118,7 @@ class Cadena:
                     jac[:, k] = (residuo(q + d) - r) / 1e-6
                 paso = jac.T @ np.linalg.solve(jac @ jac.T + 1e-4 * np.eye(6), -r)
                 q = np.clip(q + paso, lo, hi)
-            p, z = self.fk(q, tcp)
+            p, z = self.fk(q, tcp, eje_herramienta)
             e_pos = float(np.linalg.norm(p - objetivo))
             e_ang = degrees(float(np.arccos(np.clip(z @ abajo, -1, 1))))
             if e_pos + e_ang / 1000 < mejor[1] + mejor[2] / 1000:
@@ -153,6 +154,8 @@ def main(argv=None):
     p.add_argument("--base", default=None, help="enlace base (por omisión, la raíz del árbol)")
     p.add_argument("--punta", required=True, help="enlace de la brida, p. ej. joint6_flange")
     p.add_argument("--tcp", type=float, nargs="+", default=[0.10], help="brida→agarre en m; varios valores para barrer")
+    p.add_argument("--eje", default="z", choices=("x", "y", "z", "-x", "-y", "-z"),
+                   help="eje del enlace --punta que apunta de la brida al agarre")
     p.add_argument("--dock", type=float, nargs=3, metavar=("X", "Y", "YAW"))
     p.add_argument("--cuna", type=float, nargs=3, metavar=("X", "Y", "Z"))
     p.add_argument("--z-base", type=float, default=0.0, help="altura de la cara de apoyo de la base en el marco del URDF")
@@ -169,14 +172,14 @@ def main(argv=None):
     nominal = not (a.dock and a.cuna)
     print(f"URDF {a.urdf}: {a.base} → {a.punta}, articulaciones {[j['nombre'] for j in cadena.moviles]}")
     print(f"dock {dock}, cuna {cuna}{'  (GEOMETRÍA NOMINAL DEL HTML, NO MEDIDA)' if nominal else ''}")
-    salida = {"urdf": a.urdf, "base": a.base, "punta": a.punta, "dock": dock, "cuna": cuna,
+    salida = {"urdf": a.urdf, "base": a.base, "punta": a.punta, "eje_herramienta": a.eje, "dock": dock, "cuna": cuna,
               "geometria_nominal": nominal, "resultados": []}
     fallos = 0
     for tcp in a.tcp:
         print(f"\nTCP {tcp * 1000:.0f} mm bajo la brida")
         for dx, dy, dth in casos_tolerancia():
             objetivo = cuna_en_base(dock, cuna, dx, dy, dth) + np.array([0, 0, a.z_base])
-            q, e_pos, e_ang = cadena.ik_vertical(objetivo, tcp)
+            q, e_pos, e_ang = cadena.ik_vertical(objetivo, tcp, eje_herramienta=a.eje)
             ok = e_pos < 1e-3 and e_ang < 1
             fallos += not ok
             radio = hypot(objetivo[0], objetivo[1])

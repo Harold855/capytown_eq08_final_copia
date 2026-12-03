@@ -40,6 +40,11 @@ class AlcanceTest(unittest.TestCase):
             p, eje = cadena.fk(np.zeros(6), 0.05)
             np.testing.assert_allclose(p, [0, 0, 0.65], atol=1e-12)
             np.testing.assert_allclose(eje, [0, 0, 1], atol=1e-12)
+            p, eje = cadena.fk(np.zeros(6), 0.05, "x")
+            np.testing.assert_allclose(p, [0.05, 0, 0.6], atol=1e-12)
+            np.testing.assert_allclose(eje, [1, 0, 0], atol=1e-12)
+            p, eje = cadena.fk(np.zeros(6), 0.05, "-x")
+            np.testing.assert_allclose(p, [-0.05, 0, 0.6], atol=1e-12)
 
 
 if __name__ == "__main__":

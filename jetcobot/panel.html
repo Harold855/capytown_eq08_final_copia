@@ -16,12 +16,12 @@ button:disabled{opacity:.4;cursor:not-allowed}button.p{background:var(--ac);colo
 .barra{flex:1;min-width:90px;height:8px;background:var(--bd);border-radius:4px;position:relative}
 .barra i{position:absolute;top:-3px;width:4px;height:14px;background:var(--ac);border-radius:2px}
 .tag{padding:2px 8px;border-radius:99px;font-size:12px;border:1px solid var(--bd)}
-.sim{color:var(--ok)}.real{color:var(--mal);font-weight:700}
+.g{font-size:22px;font-variant-numeric:tabular-nums}#xyz{gap:18px}#reg{height:150px;overflow:auto;font:13px ui-monospace,monospace;background:var(--bg);border-radius:6px;padding:6px}.sim{color:var(--ok)}.real{color:var(--mal);font-weight:700}
 #msg{min-height:1.4em}#msg.e{color:var(--mal)}#msg.o{color:var(--ok)}
 select,input[type=number]{font:inherit;padding:6px;border-radius:6px;border:1px solid var(--bd);background:var(--card);color:var(--fg)}
 </style></head><body><main>
 <section><div class="fila"><h1>JetCobot · EQ01</h1><span id="modo" class="tag">…</span><span id="mov" class="tag">…</span></div>
-<div class="fila"><span id="coords" class="val" style="width:auto"></span></div></section>
+<div class="fila" id="xyz"><span>X <b id="cx" class="g">–</b> mm</span><span>Y <b id="cy" class="g">–</b> mm</span><span>Z <b id="cz" class="g">–</b> mm</span><span id="cr" class="tag"></span></div></section>
 <section><button id="parar">PARAR</button></section>
 <section><h2>Armado</h2><div class="fila">
 <label><input type="checkbox" id="conf"> Trayectoria despejada y autorizada, paro a mano</label>
@@ -31,6 +31,10 @@ select,input[type=number]{font:inherit;padding:6px;border-radius:6px;border:1px 
 <div id="juntas"></div></section>
 <section><h2>Pinza</h2><div class="fila"><span class="val" id="pinza">–</span>
 <button data-p="abrir">Abrir</button><button data-p="cerrar">Cerrar</button><span id="pmsg" class="tag"></span></div></section>
+<section><h2>Poses guardadas (articulares)</h2>
+<div class="fila"><input id="nom" placeholder="nombre" maxlength="32" style="padding:6px;border-radius:6px;border:1px solid var(--bd);background:var(--card);color:var(--fg)"><button id="gpose">Guardar aquí</button>
+<span class="tag">salto máx. <span id="tir"></span>° por articulación</span></div><div id="poses"></div></section>
+<section><h2>Registro</h2><div id="reg"></div></section>
 <section id="msg"></section>
 </main><script>
 const T=new URLSearchParams(location.search).get("t")||"",$=i=>document.getElementById(i);let E=null;
@@ -41,13 +45,20 @@ for(let n=1;n<=6;n++)$("juntas").insertAdjacentHTML("beforeend",`<div class="fil
 for(const v of [1,2,5,10])$("paso").add(new Option(v+"°",v,v==2,v==2));
 document.addEventListener("click",e=>{const b=e.target.closest("button[data-j]");if(b)orden("/api/articulacion",{joint:+b.dataset.j,delta:b.dataset.s*$("paso").value,velocidad:parseInt($("vel").value)});
 const p=e.target.closest("button[data-p]");if(p)orden("/api/pinza",{accion:p.dataset.p})});
+$("gpose").onclick=()=>orden("/api/guardar_pose",{nombre:$("nom").value.trim()});
+document.addEventListener("click",e=>{const b=e.target.closest("button[data-ir]");if(b&&confirm("¿Zona despejada? El brazo se moverá a «"+b.dataset.ir+"»."))orden("/api/ir_pose",{nombre:b.dataset.ir,velocidad:parseInt($("vel").value)})});
 $("parar").onclick=()=>orden("/api/parar",{});$("desarmar").onclick=()=>orden("/api/desarmar",{});
 $("armar").onclick=()=>orden("/api/armar",{confirmo:$("conf").checked});
 const f=(v,d=1)=>v==null?"–":v.toFixed(d);
 async function tick(){try{E=await api("/api/estado");if(E.error)throw E.error}catch(e){dec("Sin lectura: "+(e.message||e));return}
 $("modo").textContent=E.simulado?"SIMULADO":"BRAZO REAL";$("modo").className="tag "+(E.simulado?"sim":"real");
 $("mov").textContent=E.moviendo===null?"sin lectura":E.moviendo?"en movimiento":"quieto";
-$("coords").textContent="Coords: "+(E.coords?E.coords.map(v=>f(v)).join("  "):"–");
+for(const[i,k]of["cx","cy","cz"].entries())$(k).textContent=E.coords?f(E.coords[i]):"–";
+$("cr").textContent="rx ry rz "+(E.coords?E.coords.slice(3).map(v=>f(v)).join(" "):"–");$("tir").textContent=E.tope_ir;
+$("poses").replaceChildren(...Object.entries(E.poses).map(([n,q])=>{const d=document.createElement("div");d.className="fila";
+const b=document.createElement("button");b.textContent="Ir";b.dataset.ir=n;b.disabled=!(E.armado&&E.moviendo===false&&E.pinza_moviendo===false);
+const s=document.createElement("span");s.textContent=n+"  ["+q.map(v=>v.toFixed(1)).join(", ")+"]";d.append(b,s);return d}));
+const R=$("reg"),abajo=R.scrollTop+R.clientHeight>=R.scrollHeight-4;R.textContent=E.registro.map(r=>r[0]+"  "+r[1]).join("\n");R.style.whiteSpace="pre";if(abajo)R.scrollTop=R.scrollHeight;
 $("pinza").textContent=f(E.pinza,0);$("pmsg").textContent=E.pinza_lista?"órdenes configuradas":"faltan pinza.orden_* y velocidad";
 $("resto").textContent=E.armado?"armado "+Math.round(E.armado_restante_s)+" s":"sin armar";
 const ok=E.armado&&E.moviendo===false&&E.pinza_moviendo===false;

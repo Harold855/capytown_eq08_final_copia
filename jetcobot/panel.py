@@ -6,13 +6,16 @@
 Diseño propio con la biblioteca estándar; sin dependencias externas. Escucha solo en 127.0.0.1 salvo --host.
 Todas las llamadas exigen el token de esta ejecución (se imprime en la URL). Mover exige "armar" (confirmación
 explícita, caduca a los 120 s y tras cualquier error); PARAR funciona siempre. Límites: pasos de 1–10°, velocidad
-hasta TOPE_VELOCIDAD, margen a los límites articulares, un movimiento a la vez. No suelta torque ni mueve por
+hasta TOPE_VELOCIDAD, poses guardadas ("Ir" con salto máximo TOPE_IR por articulación), margen a los límites articulares, un movimiento a la vez. No suelta torque ni mueve por
 coordenadas: eso exige un procedimiento aprobado y el área de trabajo medida.
 """
 import argparse
 import json
 import math
+import re
 import secrets
+from collections import deque
+from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Lock
@@ -21,7 +24,8 @@ from urllib.parse import parse_qs, urlparse
 
 from jetcobot.brazo import BrazoPyMyCobot, abrir_brazo
 
-ARMADO_S, TOPE_VELOCIDAD, TOPE_PASO, MARGEN = 120., 10, 10., 5.
+ARMADO_S, TOPE_VELOCIDAD, TOPE_PASO, MARGEN, TOPE_IR = 120., 10, 10., 5., 45.
+NOMBRE = re.compile(r"[\w .-]{1,32}")
 HTML = Path(__file__).with_name("panel.html")
 
 
@@ -30,8 +34,12 @@ class ErrorPanel(Exception):
 
 
 class Panel:
-    def __init__(self, brazo, datos, simulado, reloj=monotonic):
+    def __init__(self, brazo, datos, simulado, reloj=monotonic, ruta_poses=None):
         self.brazo, self.datos, self.simulado, self.reloj = brazo, datos, simulado, reloj
+        self.ruta_poses, self.registro = ruta_poses, deque(maxlen=200)
+        self.poses = {}
+        if ruta_poses and Path(ruta_poses).is_file():
+            self.poses = json.loads(Path(ruta_poses).read_text(encoding="utf-8"))
         self.limites = datos["limites_articulares_deg"]
         self.pinza_cfg = datos.get("pinza", {})
         self._armado_hasta, self._envio, self._lock = 0., -1e9, Lock()
@@ -45,13 +53,18 @@ class Panel:
             return {"simulado": self.simulado, "armado": self.armado(), "armado_restante_s": max(0., self._armado_hasta - self.reloj()),
                     "angulos": b.leer_angulos(), "coords": b.leer_coords(), "pinza": b.leer_pinza(),
                     "moviendo": b.en_movimiento(), "pinza_moviendo": b.pinza_en_movimiento(), "limites": self.limites,
-                    "tope_velocidad": TOPE_VELOCIDAD, "tope_paso": TOPE_PASO,
+                    "tope_velocidad": TOPE_VELOCIDAD, "tope_paso": TOPE_PASO, "tope_ir": TOPE_IR,
+                    "poses": self.poses, "registro": list(self.registro),
                     "pinza_lista": all(self.pinza_cfg.get(k) is not None for k in ("orden_abrir", "orden_cerrar", "velocidad"))}
+
+    def anotar(self, texto):
+        self.registro.append((datetime.now().strftime("%H:%M:%S"), texto))
 
     def armar(self, confirmo):
         if confirmo is not True:
             raise ErrorPanel("Confirmar que la trayectoria está despejada y autorizada")
         self._armado_hasta = self.reloj() + ARMADO_S
+        self.anotar("Armado")
 
     def desarmar(self):
         self._armado_hasta = 0.
@@ -59,6 +72,7 @@ class Panel:
     def parar(self):
         self.desarmar()
         self.brazo.detener()
+        self.anotar("PARO")
 
     def _exigir_listo(self):
         if not self.armado():
@@ -68,6 +82,7 @@ class Panel:
 
     def _fallo(self, mensaje):
         self.desarmar()
+        self.anotar(f"Error: {mensaje}")
         raise ErrorPanel(mensaje)
 
     def mover_articulacion(self, joint, delta, velocidad):
@@ -85,7 +100,42 @@ class Panel:
                 raise ErrorPanel(f"J{joint} quedaría en {objetivo:.1f}°, fuera del margen de {MARGEN:g}° a sus límites")
             self.brazo.mc.send_angle(joint, round(objetivo, 2), velocidad)
             self._envio = self.reloj()
+            self.anotar(f"J{joint} {delta:+g}° → {objetivo:.1f}° (v{velocidad})")
         return {"objetivo": objetivo}
+
+    def guardar_pose(self, nombre):
+        if not isinstance(nombre, str) or not NOMBRE.fullmatch(nombre):
+            raise ErrorPanel("Nombre de pose: 1–32 letras, números, espacio, punto o guion")
+        with self._lock:
+            q = self.brazo.leer_angulos()
+            if q is None or not all(math.isfinite(v) for v in q):
+                raise ErrorPanel("Sin lectura de ángulos")
+            self.poses[nombre] = [round(v, 2) for v in q]
+            if self.ruta_poses:
+                ruta = Path(self.ruta_poses)
+                ruta.parent.mkdir(parents=True, exist_ok=True)
+                tmp = ruta.with_suffix(".tmp")
+                tmp.write_text(json.dumps(self.poses, indent=2, ensure_ascii=False), encoding="utf-8")
+                tmp.replace(ruta)
+            self.anotar(f"Pose guardada: {nombre}")
+
+    def ir_pose(self, nombre, velocidad):
+        if nombre not in self.poses or type(velocidad) is not int or not 1 <= velocidad <= TOPE_VELOCIDAD:
+            raise ErrorPanel(f"Pose desconocida o velocidad fuera de 1–{TOPE_VELOCIDAD}")
+        objetivo = self.poses[nombre]
+        with self._lock:
+            self._exigir_listo()
+            q = self.brazo.leer_angulos()
+            if q is None:
+                self._fallo("Sin lectura de ángulos")
+            for j, (v, a, (inf, sup)) in enumerate(zip(objetivo, q, self.limites), 1):
+                if not inf + MARGEN <= v <= sup - MARGEN:
+                    raise ErrorPanel(f"La pose deja J{j} en {v:.1f}°, fuera del margen de {MARGEN:g}° a sus límites")
+                if abs(v - a) > TOPE_IR:
+                    raise ErrorPanel(f"J{j} tendría que moverse {abs(v - a):.0f}° (tope {TOPE_IR:g}°): guardar una pose intermedia")
+            self.brazo.mc.send_angles(list(objetivo), velocidad)
+            self._envio = self.reloj()
+            self.anotar(f"Ir a «{nombre}» (v{velocidad})")
 
     def pinza(self, accion):
         if accion not in ("abrir", "cerrar"):
@@ -98,6 +148,7 @@ class Panel:
             self._exigir_listo()
             self.brazo.enviar_pinza(valor, velocidad)
             self._envio = self.reloj()
+            self.anotar(f"Pinza: {accion}")
 
 
 class McSimulado:
@@ -123,6 +174,9 @@ class McSimulado:
         self._origen, self._t = self._ahora(), self.reloj()
         self._dest = list(self._origen)
         self._dest[j - 1] = a
+
+    def send_angles(self, angulos, v):
+        self._origen, self._t, self._dest = self._ahora(), self.reloj(), list(angulos)
 
     def stop(self):
         self._dest = self._origen = self._ahora()
@@ -180,7 +234,9 @@ def manejador(panel, token):
                 acciones = {"/api/armar": lambda: panel.armar(datos.get("confirmo")),
                             "/api/desarmar": panel.desarmar, "/api/parar": panel.parar,
                             "/api/articulacion": lambda: panel.mover_articulacion(datos.get("joint"), datos.get("delta"), datos.get("velocidad")),
-                            "/api/pinza": lambda: panel.pinza(datos.get("accion"))}
+                            "/api/pinza": lambda: panel.pinza(datos.get("accion")),
+                            "/api/guardar_pose": lambda: panel.guardar_pose(datos.get("nombre")),
+                            "/api/ir_pose": lambda: panel.ir_pose(datos.get("nombre"), datos.get("velocidad"))}
                 if url.path not in acciones:
                     return self._responder(404, '{"error": "no existe"}')
                 self._responder(200, json.dumps({"ok": True, **(acciones[url.path]() or {})}))
@@ -199,6 +255,7 @@ def main(argv=None):
     p.add_argument("--baudios", type=int)
     p.add_argument("--simulado", action="store_true", help="sin brazo")
     p.add_argument("--zona-segura", action="store_true", help="exigido con brazo real: zona libre y paro a mano")
+    p.add_argument("--poses", type=Path, default=Path("experimentos/poses_panel.json"))
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--web-puerto", type=int, default=8081)
     a = p.parse_args(argv)
@@ -209,7 +266,7 @@ def main(argv=None):
         brazo = BrazoPyMyCobot(McSimulado()) if a.simulado else abrir_brazo(datos, a.puerto, a.baudios)
     except (ValueError, ImportError, OSError) as e:
         p.error(str(e))
-    panel, token = Panel(brazo, datos, a.simulado), secrets.token_urlsafe(16)
+    panel, token = Panel(brazo, datos, a.simulado, ruta_poses=a.poses), secrets.token_urlsafe(16)
     servidor = ThreadingHTTPServer((a.host, a.web_puerto), manejador(panel, token))
     print(f"Panel {'SIMULADO' if a.simulado else 'REAL'}: http://{a.host}:{a.web_puerto}/?t={token}")
     if a.host not in ("127.0.0.1", "localhost"):

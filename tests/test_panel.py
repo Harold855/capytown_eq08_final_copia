@@ -19,10 +19,10 @@ class Reloj:
         return self.t
 
 
-def montar(datos=DATOS):
+def montar(datos=DATOS, ruta_poses=None):
     reloj = Reloj()
     mc = pn.McSimulado(reloj)
-    return pn.Panel(BrazoPyMyCobot(mc), datos, True, reloj), reloj, mc
+    return pn.Panel(BrazoPyMyCobot(mc), datos, True, reloj, ruta_poses), reloj, mc
 
 
 class LogicaTest(unittest.TestCase):
@@ -81,6 +81,38 @@ class LogicaTest(unittest.TestCase):
         with self.assertRaisesRegex(pn.ErrorPanel, "Completar pinza"):
             sin.pinza("abrir")
         self.assertFalse(sin.estado()["pinza_lista"])
+
+
+class PosesTest(unittest.TestCase):
+    def test_guardar_persistir_e_ir_con_limites(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        with TemporaryDirectory() as t:
+            ruta = Path(t) / "sub" / "poses.json"
+            panel, reloj, mc = montar(ruta_poses=ruta)
+            for malo in ("", "a/b", "x" * 33, None, 5):
+                with self.assertRaises(pn.ErrorPanel):
+                    panel.guardar_pose(malo)
+            mc._dest = mc._origen = [10., 0, 0, 0, 0, 0]
+            panel.guardar_pose("uno")
+            self.assertEqual(json.loads(ruta.read_text())["uno"][0], 10.)
+            self.assertEqual(montar(ruta_poses=ruta)[0].poses["uno"][0], 10.)      # sobrevive al reinicio
+            mc._dest = mc._origen = [0.] * 6
+            with self.assertRaisesRegex(pn.ErrorPanel, "sin armar"):
+                panel.ir_pose("uno", 5)
+            panel.armar(True)
+            with self.assertRaises(pn.ErrorPanel):
+                panel.ir_pose("no existe", 5)
+            panel.ir_pose("uno", 5)
+            self.assertEqual(mc._dest[0], 10.)
+            reloj.t += 1
+            panel.poses["lejos"] = [60., 0, 0, 0, 0, 0]
+            with self.assertRaisesRegex(pn.ErrorPanel, "tope"):
+                panel.ir_pose("lejos", 5)
+            panel.poses["fuera"] = [10., 0, 0, 0, 0, 178.]
+            with self.assertRaisesRegex(pn.ErrorPanel, "margen"):
+                panel.ir_pose("fuera", 5)
+            self.assertTrue(any("Ir a" in r[1] for r in panel.registro))
 
 
 class ServidorTest(unittest.TestCase):

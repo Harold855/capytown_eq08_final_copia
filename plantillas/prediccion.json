@@ -1,0 +1,11 @@
+{
+  "_aviso": "Parámetros del simulador oficial y predicción firmada. Rellenar con valores MEDIDOS; null = pendiente. Verificar los campos contra la pestaña Simulador del HTML oficial: esta plantilla sigue el contexto, no el HTML.",
+  "fecha": null, "version_codigo": null, "semilla": null, "firmantes": [],
+  "parametros_roscar": {"escala_cd": null, "escala_ca": null, "dispersion_distancia": null, "dispersion_giro": null,
+                         "velocidad": null, "ruido_apriltag": null, "alfa": null},
+  "tiempo_intercambio_s": {"E1": null, "E2": null, "E3": null, "E4": null, "representativo": null,
+                            "como_se_obtuvo": null},
+  "estrategias_comparadas": ["sin pit", "pit con reset", "pit con recalibracion"],
+  "prediccion": {"reintentos_totales": null, "tiempo_por_vuelta_s": [null, null, null, null]},
+  "resultado_real": {"reintentos_totales": null, "tiempo_por_vuelta_s": [null, null, null, null]}
+}

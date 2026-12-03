@@ -114,6 +114,10 @@ El tablero tiene seis bloques y se actualiza cada 0,5 s: Control, Cronometraje (
 
 Para probar en PC las poses que enseñe el equipo, añadir `--mesas configuracion/mesas.json` al ensayo de estación. Para la primera sesión física conviene empezar por E1 con una cuna fija a la altura medida del ROSCar 1. E2 y E3 permiten cronometrar después la maniobra doble completa. El plazo del brazo lo define el supervisor. El objetivo de 10 s corresponde al pit entero.
 
+### Análisis de J06–J08 y plantilla de predicción
+
+`python -m jetcobot.analizar_articular resultados/J06_*.csv` resume los CSV de `control_articular` por articulación y velocidad de la API: sesgo de ida y de vuelta, repetibilidad, velocidad efectiva (°/s y rad/s, mediana y mínima), movimientos de otras articulaciones y una tolerancia candidata que cubre el error máximo observado (solo con ≥10 movimientos). Es evidencia, no calibración: no escribe en `jetcobot.json` ni en `moveit.json`; la velocidad en rad/s sirve para `velocidad_articular_rad_s` solo tras decidir con qué velocidad de la API se trabaja. `plantillas/prediccion.json` y `plantillas/informe_prediccion.md` son la plantilla de la predicción firmada y del informe de dos páginas; siguen el contexto del equipo y deben contrastarse con el HTML oficial.
+
 ### Presupuesto del pit
 
 `python -m jetcobot.presupuesto_pit --reserva-moveit 2.0` cuenta las operaciones de cada estación con la estrategia real y suma el tiempo de pinza medido (`plantillas/presupuesto_pit.json`, velocidad API 10: abrir 1,34 s de media y 1,60 s de máximo, cerrar vacío 1,94 s). Con eso, E2 y E3 gastan 6,5–7,1 s solo en pinza de los 10 s del pit y dejan 2,9–3,5 s para 13 movimientos, frenado, acople, comunicación y arranque; E1 y E4 gastan 3,3–3,5 s. El cierre con pieza (J11) aún no está medido. `moveit.json` reserva 2 s para la pinza, menos de lo que necesitan E2/E3: subir `reserva_s` (≥7,1) o la comprobación de plazo engaña. Rellenando `t_mover_s` y `otros_s` con mediciones da el total y el tiempo máximo por movimiento. Es aritmética sobre mediciones, no una predicción del pit real.

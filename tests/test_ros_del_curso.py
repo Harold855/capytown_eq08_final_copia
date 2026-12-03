@@ -35,6 +35,7 @@ class RosDelCursoTest(unittest.TestCase):
                         lineal_quieto_m_s=.01, angular_quieto_rad_s=.03)
         vision = {"estaciones": {f"E{n}": {} for n in range(1, 5)}}
         try:
+            import roscar.vision  # antes del patch.dict: si no, se restaura sys.modules y el import perezoso crea otro módulo sin parche (Python 3.10)
             with patch.dict(sys.modules, modulos), patch("roscar.vision.CamaraDock"):
                 self.io = RosDelCurso(self.nodo, 8, conexion, vision, lambda *_: self.puente, self.reloj)
         except ModuleNotFoundError as error:

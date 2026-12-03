@@ -98,9 +98,10 @@ def main(argv=None):
               f"{'—' if cand is None else f'{cand:.1f}°'} ({d['nota_tolerancia']})")
         for v, g in d["velocidades_api"].items():
             vel = g["velocidad_mediana_deg_s"]
+            vel_rad = g["velocidad_mediana_rad_s"]
             print(f"   v{v}: n={g['n']} sesgo ida {g['sesgo_ida_deg']:+.2f}° vuelta {g['sesgo_vuelta_deg']:+.2f}° "
                   f"repet. {g['repetibilidad_deg']:.2f}° | {'—' if vel is None else f'{vel:.1f}'} °/s "
-                  f"({'—' if vel is None else f'{g['velocidad_mediana_rad_s']:.3f}'} rad/s) | reposo {g['t_reposo_mediana_s']:.2f} s")
+                  f"({'—' if vel is None else f'{vel_rad:.3f}'} rad/s) | reposo {g['t_reposo_mediana_s']:.2f} s")
     for t in r["avisos"]:
         print("AVISO", t)
     print(r["advertencia"])

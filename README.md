@@ -190,3 +190,7 @@ El lanzador espera fase activa, bandera verde, turno y enlace antes de ejecutar.
 - Toda herramienta que mueve el brazo (`diagnostico --mover`, `editor_mesas` verificación física, `ensayo_intercambio --brazo-directo`) exige escribir `SI` tras confirmar zona libre y brazo sujeto.
 - Ante error o Ctrl+C se ordena `detener()` y siempre se cierra la conexión (`protegido`). Las herramientas de solo lectura cierran sin ordenar parada.
 - Límite: la orden de parada del firmware no certifica que el brazo se detuvo y no detiene la pinza. Mantener el paro físico a mano.
+
+## Versión de Python
+
+La Jetson usa Python 3.10. Las herramientas del JetCobot y los tests se verifican también con 3.10. El contrato oficial de `vendor/granprix/pc-race` usa `StrEnum` (Python ≥ 3.11), por lo que `test_contrato` y `test_comunicacion` se saltan en 3.10; deben correrse en el PC con Python 3.11 o superior y pydantic 2.

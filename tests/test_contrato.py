@@ -9,8 +9,8 @@ from app_equipo.geometria import PoseDock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "vendor/granprix/pc-race"))
 try:
     from contrato.modelos import SolicitudMsg, ResultadoMsg
-except ModuleNotFoundError as error:
-    if error.name != "pydantic":
+except ImportError as error:  # sin pydantic, o Python < 3.11 (StrEnum): el contrato oficial no se puede importar
+    if error.name not in ("pydantic", "enum"):
         raise
     SolicitudMsg = None
 

@@ -51,13 +51,14 @@ python3 -m jetcobot.validar_registros geometria plantillas/geometria.csv
 
 ## Fase 3 · Pinza (solo la pinza se acciona; el brazo no se mueve)
 
-Con el brazo en reposo, zona libre:
+Con el brazo en reposo, zona libre. J09 (abierta) y J10 (vacía) ya tienen cinco repeticiones en `experimentos/jetcobot/J09_J11_pinza.csv` (orden 100 → lectura 99, 1,27–1,60 s; orden 20 → lectura 19–20, 1,94 s); solo falta **J11, con el cubo**. `--guardar` solo escribe en filas vacías y `--consigna` es obligatorio. Si el brazo es otra unidad, repetir antes una abierta y una vacía **sin** `--guardar` y comparar.
 ```bash
-python3 -m jetcobot.ensayo_pinza --estado abierta --rep 1 --guardar --zona-segura
-python3 -m jetcobot.ensayo_pinza --estado vacia --consigna 20 --rep 1 --guardar --zona-segura
-python3 -m jetcobot.ensayo_pinza --estado con_pieza --rep 1 --guardar --zona-segura     # J11: cubo real en un soporte entre los dedos
+# J11: cubo sujeto en un soporte entre los dedos abiertos (manos fuera de las garras); cerrar sobre él
+python3 -m jetcobot.ensayo_pinza --estado con_pieza --rep 1 --consigna 20 --velocidad 10 --guardar --zona-segura
+# reabrir entre repeticiones (exploratorio, sin guardar), recolocar el cubo y seguir con --rep 2 ... 5
+python3 -m jetcobot.ensayo_pinza --estado abierta --consigna 100 --velocidad 10 --zona-segura
 ```
-- [ ] Cinco repeticiones por estado (`--rep 1` a `--rep 5`), misma consigna y velocidad. Después `python3 -m jetcobot.calibrar_pinza analizar --margen M --salida S J09_J11_pinza.csv` (ver `--help`; el margen se decide con los datos).
+- [ ] Cinco repeticiones de J11 (`--rep 1` a `--rep 5`), misma consigna y velocidad. Después `python3 -m jetcobot.calibrar_pinza analizar --margen M --salida S J09_J11_pinza.csv` (ver `--help`; el margen se decide con los datos).
 - [ ] Anotar la lectura con cubo: de ella sale cuándo `cerrar()` puede devolver `True`. Sin J11 no se confirma ningún agarre. Como referencia, si la apertura fuera lineal con la lectura (100 → 59 mm, 20 → 14 mm) el cubo de 30 mm daría una lectura cercana a 48 [Especulando: linealidad sin medir]; una lectura igual a la de «vacía» indica que no hay agarre.
 - [ ] Apertura parcial: medir el tiempo mecánico con una orden de apertura menor que 100 (`ensayo_pinza --barrido ... --orden-abrir 60`, comparar con 100). El cubo (30 mm) cabe con apertura de ~45 mm y la cuna deja solo 5,5–10,5 mm por lado con la apertura al 100 %. Si el tiempo baja, hay margen para el pit [Especulando: depende de que el tiempo siga al recorrido].
 - [ ] Actualizar `plantillas/presupuesto_pit.json` con J11 y correr `python3 -m jetcobot.presupuesto_pit --reserva-moveit 2.0`.

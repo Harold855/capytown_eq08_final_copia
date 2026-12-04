@@ -33,6 +33,18 @@ def leer_seis(valores):
     return list(valores)
 
 
+def leer_con_reintentos(leer, esperar=sleep, intentos=5, pausa=.02):
+    """Lee seis valores. El firmware devuelve a veces una respuesta vacía justo después de una orden: se repite la
+    lectura hasta `intentos` veces seguidas (unos 0,1 s); una lectura vacía persistente sigue siendo un error."""
+    for k in range(intentos):
+        try:
+            return leer_seis(leer())
+        except RuntimeError as e:
+            if str(e) != "Lectura incompleta" or k == intentos - 1:
+                raise
+            esperar(pausa)
+
+
 def comprobar_inicio(brazo, exigir_pinza_abierta=True):
     if brazo.mc.is_all_servo_enable() != 1:
         raise RuntimeError("Servos no habilitados")
@@ -66,8 +78,13 @@ def mover(brazo, joint, objetivo, velocidad, referencia, plazo=8., reloj=monoton
         while reloj() - t0 < plazo:
             t = reloj() - t0
             instantes.append(t)
-            q = leer_seis(brazo.leer_angulos())
+            q = leer_con_reintentos(brazo.leer_angulos, esperar)
             mov = brazo.mc.is_moving()
+            for _ in range(4):                      # `is_moving` también devuelve -1 justo tras una orden
+                if mov in (0, 1):
+                    break
+                esperar(.02)
+                mov = brazo.mc.is_moving()
             if mov not in (0, 1):
                 raise RuntimeError("Estado de movimiento invalido")
             otros = max(abs(q[j] - referencia[j]) for j in range(6) if j != i)

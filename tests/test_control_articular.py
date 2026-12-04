@@ -22,7 +22,41 @@ def montar(**kw):
     return reloj, mc, BrazoPyMyCobot(mc)
 
 
+class McLecturasVacias(McArticular):
+    """Tras cada send_angle, las `vacias` primeras lecturas de ángulos y de movimiento salen vacías (como el firmware real)."""
+    def __init__(self, *a, vacias=2, **k):
+        super().__init__(*a, **k)
+        self.vacias, self._pendientes = vacias, 0
+
+    def send_angle(self, *a):
+        super().send_angle(*a)
+        self._pendientes = self.vacias
+
+    def get_angles(self):
+        if self._pendientes:
+            self._pendientes -= 1
+            return None
+        return super().get_angles()
+
+    def is_moving(self):
+        return -1 if self._pendientes else super().is_moving()
+
+
 class MoverTest(unittest.TestCase):
+    def test_lecturas_vacias_tras_la_orden_se_reintentan(self):
+        reloj = Reloj()
+        mc = McLecturasVacias(reloj, vacias=3)
+        r = ca.mover(BrazoPyMyCobot(mc), 1, 5., 10, mc.get_angles(), reloj=reloj, esperar=reloj.paso)
+        self.assertAlmostEqual(r["angulos"][0], 4.2, delta=.05)
+        self.assertEqual(mc.paradas, 0)             # llegó sin ordenar stop()
+
+    def test_lectura_vacia_persistente_detiene(self):
+        reloj = Reloj()
+        mc = McLecturasVacias(reloj, vacias=50)
+        with self.assertRaisesRegex(RuntimeError, "Lectura incompleta"):
+            ca.mover(BrazoPyMyCobot(mc), 1, 5., 10, [0.] * 6, reloj=reloj, esperar=reloj.paso)
+        self.assertEqual(mc.paradas, 1)
+
     def test_corta_al_detenerse_y_mide_el_tiempo_mecanico(self):
         reloj, mc, brazo = montar()
         r = ca.mover(brazo, 1, 20., 10, mc.get_angles(), reloj=reloj, esperar=reloj.paso)

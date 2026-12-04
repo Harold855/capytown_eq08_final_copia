@@ -41,7 +41,7 @@ python3 -m jetcobot.diagnostico -n 30 --salida experimentos/sesion_20261203_a/di
 
 ## Fase 2 · Medir sin el brazo (cinta y regla) → `geometria.csv`
 
-- [ ] Largo de pinza (brida o `6_Link` → punto de agarre), apertura real de mordazas, lado y masa del cubo (25 mm es nominal), altura de la cuna sobre la mesa (la del ROSCar 1), altura de mesa, referencia de los 45 cm.
+- [ ] Largo de pinza (brida o `6_Link` → punto de agarre), apertura real de mordazas, lado y masa del cubo (medido a ojo: 30 mm, no 25 mm; ver `configuracion/medidas_fisicas_aprox.json`), altura de la cuna sobre la mesa (la del ROSCar 1), altura de mesa, referencia de los 45 cm.
 - [ ] Posición de las ranuras 1–4 y de la cuna respecto de la base, con ejes y signos escritos. Las distancias radiales aproximadas (`configuracion/layout_estacion1_aprox.json`) no son coordenadas.
 - [ ] Fotos con escala visible.
 ```bash
@@ -58,7 +58,8 @@ python3 -m jetcobot.ensayo_pinza --estado vacia --consigna 20 --rep 1 --guardar 
 python3 -m jetcobot.ensayo_pinza --estado con_pieza --rep 1 --guardar --zona-segura     # J11: cubo real en un soporte entre los dedos
 ```
 - [ ] Cinco repeticiones por estado (`--rep 1` a `--rep 5`), misma consigna y velocidad. Después `python3 -m jetcobot.calibrar_pinza analizar --margen M --salida S J09_J11_pinza.csv` (ver `--help`; el margen se decide con los datos).
-- [ ] Anotar la lectura con cubo: de ella sale cuándo `cerrar()` puede devolver `True`. Sin J11 no se confirma ningún agarre.
+- [ ] Anotar la lectura con cubo: de ella sale cuándo `cerrar()` puede devolver `True`. Sin J11 no se confirma ningún agarre. Como referencia, si la apertura fuera lineal con la lectura (100 → 59 mm, 20 → 14 mm) el cubo de 30 mm daría una lectura cercana a 48 [Especulando: linealidad sin medir]; una lectura igual a la de «vacía» indica que no hay agarre.
+- [ ] Apertura parcial: medir el tiempo mecánico con una orden de apertura menor que 100 (`ensayo_pinza --barrido ... --orden-abrir 60`, comparar con 100). El cubo (30 mm) cabe con apertura de ~45 mm y la cuna deja solo 5,5–10,5 mm por lado con la apertura al 100 %. Si el tiempo baja, hay margen para el pit [Especulando: depende de que el tiempo siga al recorrido].
 - [ ] Actualizar `plantillas/presupuesto_pit.json` con J11 y correr `python3 -m jetcobot.presupuesto_pit --reserva-moveit 2.0`.
 - [ ] Decidir `reserva_s` (hoy 2,0; E2/E3 necesitan ≥ 7,1 solo en pinza).
 

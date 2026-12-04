@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Consola JetCobot</title>
+<style>
+:root{--fondo:#f4f5f7;--tarjeta:#fff;--texto:#1d2430;--suave:#5c6675;--borde:#d9dde3;--acento:#1f5fbf;--ok:#1d7a46;--aviso:#a86400;--mal:#b3261e;--paro:#c62828}
+@media (prefers-color-scheme:dark){:root{--fondo:#12151a;--tarjeta:#1b2028;--texto:#e6e9ee;--suave:#9aa4b2;--borde:#2c333d;--acento:#6ea3ff;--ok:#4cc37f;--aviso:#e0a33a;--mal:#ff7b72;--paro:#e53935}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--fondo);color:var(--texto);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{position:sticky;top:0;z-index:5;background:var(--tarjeta);border-bottom:1px solid var(--borde);padding:10px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+h1{font-size:17px;margin:0 8px 0 0}
+.chip{padding:3px 10px;border-radius:999px;border:1px solid var(--borde);font-size:13px;color:var(--suave)}
+.chip.ok{color:var(--ok);border-color:var(--ok)}.chip.aviso{color:var(--aviso);border-color:var(--aviso)}.chip.mal{color:var(--mal);border-color:var(--mal)}
+#paro{margin-left:auto;background:var(--paro);color:#fff;border:0;border-radius:10px;padding:12px 26px;font-size:18px;font-weight:700;letter-spacing:.04em;cursor:pointer}
+.aviso-lab{background:color-mix(in srgb,var(--aviso) 14%,transparent);color:var(--texto);padding:8px 16px;font-size:13px;border-bottom:1px solid var(--borde)}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:14px;padding:14px 16px;max-width:1300px;margin:0 auto}
+section{background:var(--tarjeta);border:1px solid var(--borde);border-radius:12px;padding:14px}
+h2{font-size:15px;margin:0 0 10px;display:flex;gap:8px;align-items:baseline}
+h2 small{color:var(--suave);font-weight:400}
+button{font:inherit;border:1px solid var(--borde);background:var(--fondo);color:var(--texto);border-radius:8px;padding:6px 12px;cursor:pointer}
+button.primario{background:var(--acento);color:#fff;border-color:var(--acento)}
+button:disabled{opacity:.45;cursor:not-allowed}
+input,select{font:inherit;background:var(--fondo);color:var(--texto);border:1px solid var(--borde);border-radius:8px;padding:5px 8px;width:5.5em}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+td,th{padding:5px 4px;border-bottom:1px solid var(--borde);text-align:left;font-size:14px}
+th{color:var(--suave);font-weight:500}
+.barra{height:6px;background:var(--borde);border-radius:3px;overflow:hidden;min-width:60px}
+.barra>i{display:block;height:100%;background:var(--ok)}
+.fila{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}
+.suave{color:var(--suave);font-size:13px}
+.mono{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:13px}
+ol{margin:0;padding-left:22px}ol li{padding:2px 0}
+li.actual{font-weight:700;color:var(--acento)}li.hecho{color:var(--suave);text-decoration:line-through}
+.lista-msg{margin:6px 0 0;padding-left:18px;font-size:13px}.lista-msg li.err{color:var(--mal)}.lista-msg li.pend{color:var(--aviso)}
+#registro{max-height:260px;overflow:auto;font-size:13px}
+#registro div{padding:2px 0;border-bottom:1px dashed var(--borde)}#registro .error,#registro .paro{color:var(--mal)}
+#mensaje{min-height:1.4em;font-size:14px}#mensaje.mal{color:var(--mal)}#mensaje.ok{color:var(--ok)}
+@media (max-width:520px){#paro{width:100%;margin-left:0}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Consola JetCobot · EQ01</h1>
+  <span id="modo" class="chip">—</span>
+  <span id="conexion" class="chip">sin datos</span>
+  <span id="estadoArmado" class="chip mal">sin armar</span>
+  <span id="ocupado" class="chip">libre</span>
+  <button id="paro" title="Envía stop() y desarma. Mantener el paro físico a mano.">PARO</button>
+</header>
+<div class="aviso-lab">Herramienta de <b>laboratorio</b>: en la tanda solo corre el programa de estación (único worker del brazo) y mover desde una web cuenta como intervención. PARO envía <code>stop()</code>, que no certifica la parada ni detiene la pinza: el paro físico manda.</div>
+<main>
+  <section>
+    <h2>1 · Seguridad <small>armar antes de mover</small></h2>
+    <p>Zona libre, brazo vigilado y paro físico a mano. Escribir <b>SI</b> y armar:</p>
+    <div class="fila"><input id="textoArmar" placeholder="SI" autocomplete="off"><button id="armar" class="primario">Armar 120 s</button><button id="desarmar">Desarmar</button></div>
+    <div id="mensaje"></div>
+    <p class="suave">El armado se renueva con cada orden y se pierde con cualquier error o PARO.</p>
+  </section>
+
+  <section>
+    <h2>2 · Articulaciones <small>una por orden</small></h2>
+    <div class="fila">Paso <select id="paso"><option>1</option><option>2</option><option selected>5</option><option>10</option></select>° · velocidad <input id="velocidad" type="number" min="1" max="10" value="5"></div>
+    <table><thead><tr><th>J</th><th>ángulo</th><th>margen</th><th></th></tr></thead><tbody id="juntas"></tbody></table>
+    <p class="suave mono" id="coords">coords: —</p>
+  </section>
+
+  <section>
+    <h2>3 · Pinza <small>lectura y tiempo mecánico</small></h2>
+    <div class="fila">Lectura actual: <b id="pinzaLectura">—</b></div>
+    <div class="fila">Abrir a <input id="consAbrir" type="number" min="0" max="100" value="100"><button id="pinzaAbrir">Abrir</button></div>
+    <div class="fila">Cerrar a <input id="consCerrar" type="number" min="0" max="100" value="20"><button id="pinzaCerrar">Cerrar</button></div>
+    <div class="fila">Velocidad <input id="velPinza" type="number" min="1" max="10" value="10"></div>
+    <p class="suave" id="ultimaPinza">Sin medición en esta sesión.</p>
+    <p class="suave">100 y 20 son las órdenes medidas en J09/J10. Con el cubo, la lectura final sirve para J11.</p>
+  </section>
+
+  <section>
+    <h2>4 · Poses J12 <small>se guardan los ángulos leídos</small></h2>
+    <table><tbody id="poses"></tbody></table>
+    <p class="suave">Guardar exige brazo y pinza quietos. Cambiar una pose reinicia la secuencia.</p>
+  </section>
+
+  <section>
+    <h2>5 · Pick &amp; Place J12 <small>un paso por clic</small></h2>
+    <div class="fila"><button id="pasoJ12" class="primario">Ejecutar paso siguiente</button><button id="reiniciarJ12">Reiniciar</button></div>
+    <div class="fila" id="agarre" hidden>Agarre pendiente: <button id="agarreSi">Sujeta el cubo</button><button id="agarreNo">No lo sujeta</button></div>
+    <p class="suave" id="tolerancia"></p>
+    <ol id="pasos"></ol>
+    <ul class="lista-msg" id="j12msg"></ul>
+  </section>
+
+  <section>
+    <h2>Registro <small>también en experimentos/consola/</small></h2>
+    <div id="registro"></div>
+  </section>
+</main>
+<script>
+const token = new URLSearchParams(location.search).get("t") || "";
+const $ = id => document.getElementById(id);
+let estado = null;
+
+function avisar(texto, clase) { const m = $("mensaje"); m.textContent = texto; m.className = clase || ""; }
+
+async function orden(ruta, cuerpo) {
+  try {
+    const r = await fetch(ruta, {method: "POST", headers: {"Content-Type": "application/json", "X-Token": token}, body: JSON.stringify(cuerpo || {})});
+    const d = await r.json();
+    if (!d.ok) avisar(d.error || "Orden rechazada", "mal"); else avisar("Hecho", "ok");
+    return d;
+  } catch (e) { avisar("Sin conexión con la consola", "mal"); }
+  finally { refrescar(); }
+}
+
+const vel = id => parseInt($(id).value, 10);
+
+function pintar(e) {
+  estado = e;
+  $("modo").textContent = e.simulado ? "SIMULADO" : "BRAZO REAL";
+  $("modo").className = "chip " + (e.simulado ? "aviso" : "ok");
+  $("conexion").textContent = e.error_lectura ? "lectura fallida" : "conectado";
+  $("conexion").className = "chip " + (e.error_lectura ? "mal" : "ok");
+  $("estadoArmado").textContent = e.armado ? `armado ${Math.ceil(e.armado_restante_s)} s` : "sin armar";
+  $("estadoArmado").className = "chip " + (e.armado ? "ok" : "mal");
+  $("ocupado").textContent = e.ocupado ? "ejecutando: " + e.ocupado : (e.moviendo ? "en movimiento" : "libre");
+  $("ocupado").className = "chip " + (e.ocupado || e.moviendo ? "aviso" : "");
+  const bloqueo = !e.armado || !!e.ocupado;
+
+  const filas = [];
+  (e.angulos || [null, null, null, null, null, null]).forEach((a, i) => {
+    const [lo, hi] = e.limites[i];
+    const margen = a == null ? null : Math.min(a - lo, hi - a);
+    const pct = margen == null ? 0 : Math.max(0, Math.min(100, 100 * margen / ((hi - lo) / 2)));
+    filas.push(`<tr><td>J${i + 1}</td><td class="mono">${a == null ? "—" : a.toFixed(2) + "°"}</td>
+      <td><div class="barra" title="${margen == null ? "" : margen.toFixed(1) + "° al límite"}"><i style="width:${pct}%;background:${margen != null && margen < 10 ? "var(--mal)" : "var(--ok)"}"></i></div></td>
+      <td><button data-j="${i + 1}" data-s="-1" ${bloqueo ? "disabled" : ""}>−</button> <button data-j="${i + 1}" data-s="1" ${bloqueo ? "disabled" : ""}>+</button></td></tr>`);
+  });
+  $("juntas").innerHTML = filas.join("");
+  $("coords").textContent = "coords [x, y, z, rx, ry, rz]: " + (e.coords ? e.coords.map(v => v.toFixed(1)).join(", ") : "—");
+
+  $("pinzaLectura").textContent = e.pinza == null ? "—" : e.pinza + (e.pinza_moviendo ? " (moviéndose)" : "");
+  ["pinzaAbrir", "pinzaCerrar"].forEach(id => $(id).disabled = bloqueo);
+  if (e.ultima_pinza) {
+    const p = e.ultima_pinza;
+    $("ultimaPinza").textContent = `Última: consigna ${p.consigna} a v${p.velocidad} → lectura ${p.lectura_final}, tiempo mecánico ${p.t_reposo_s} s`;
+  }
+
+  $("poses").innerHTML = Object.entries(e.poses).map(([n, p]) => {
+    const q = p && p.angulos_deg;
+    return `<tr><td>${n}</td><td class="mono">${q ? q.map(v => v.toFixed(1)).join(", ") : "<span class='suave'>pendiente</span>"}</td>
+      <td><button data-pose="${n}" ${e.ocupado ? "disabled" : ""}>Guardar aquí</button></td></tr>`;
+  }).join("");
+
+  const j = e.j12;
+  $("pasos").innerHTML = j.pasos.map((p, i) => `<li class="${i < j.siguiente ? "hecho" : i === j.siguiente ? "actual" : ""}">${p.tipo === "mover" ? "mover a " + p.detalle + (p.vertical ? " (vertical)" : "") : p.tipo + " " + p.detalle}</li>`).join("");
+  $("j12msg").innerHTML = j.errores.map(t => `<li class="err">${t}</li>`).join("") + j.pendientes.map(t => `<li class="pend">pendiente: ${t}</li>`).join("");
+  $("tolerancia").textContent = j.tolerancia_llegada == null ? "Sin --tolerancia-llegada: la ejecución está deshabilitada (sale de J06)."
+    : `Tolerancia de llegada ${j.tolerancia_llegada}° · agarre ${j.agarre_automatico ? "verificado con pinza.con_pieza" : "confirmado a la vista (falta J11)"}`;
+  const posesFaltan = j.pendientes.some(t => t.endsWith("angulos_deg"));
+  $("pasoJ12").disabled = bloqueo || j.esperando_agarre || j.tolerancia_llegada == null || j.errores.length > 0 || posesFaltan;
+  $("agarre").hidden = !j.esperando_agarre;
+
+  $("registro").innerHTML = e.registro.slice().reverse().map(r => `<div class="${r.tipo}"><span class="mono">${r.hora}</span> ${r.texto}</div>`).join("");
+}
+
+async function refrescar() {
+  try {
+    const r = await fetch("/api/estado", {headers: {"X-Token": token}});
+    if (r.ok) pintar(await r.json()); else $("conexion").textContent = "acceso denegado";
+  } catch (e) { $("conexion").textContent = "sin conexión"; $("conexion").className = "chip mal"; }
+}
+
+$("paro").onclick = () => orden("/api/parar");
+$("armar").onclick = () => { orden("/api/armar", {texto: $("textoArmar").value.trim()}); $("textoArmar").value = ""; };
+$("desarmar").onclick = () => orden("/api/desarmar");
+$("juntas").onclick = ev => {
+  const b = ev.target.closest("button[data-j]"); if (!b) return;
+  orden("/api/articulacion", {joint: +b.dataset.j, delta: +b.dataset.s * parseFloat($("paso").value), velocidad: vel("velocidad")});
+};
+$("pinzaAbrir").onclick = () => orden("/api/pinza", {consigna: parseInt($("consAbrir").value, 10), velocidad: vel("velPinza")});
+$("pinzaCerrar").onclick = () => orden("/api/pinza", {consigna: parseInt($("consCerrar").value, 10), velocidad: vel("velPinza")});
+$("poses").onclick = ev => { const b = ev.target.closest("button[data-pose]"); if (b) orden("/api/guardar_pose", {nombre: b.dataset.pose}); };
+$("pasoJ12").onclick = () => orden("/api/j12/paso", {velocidad: vel("velocidad")});
+$("reiniciarJ12").onclick = () => orden("/api/j12/reiniciar");
+$("agarreSi").onclick = () => orden("/api/j12/agarre", {ok: true});
+$("agarreNo").onclick = () => orden("/api/j12/agarre", {ok: false});
+document.addEventListener("keydown", ev => { if (ev.key === "Escape") orden("/api/parar"); });
+
+refrescar();
+setInterval(refrescar, 400);
+</script>
+</body>
+</html>

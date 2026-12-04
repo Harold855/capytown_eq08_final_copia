@@ -82,6 +82,7 @@ python3 -m jetcobot.ensayo_pinza --estado abierta --consigna 100 --velocidad 10 
 ## Fase 5 · Modelo y poses de la estación 1 (el brazo apenas se mueve)
 
 - [ ] `comprobar_modelo -n 8` (MoveIt de laboratorio en marcha, sin ejecutar trayectorias, `allow_trajectory_execution:=false`, dominio ROS propio). Las poses entre lecturas se alcanzan con `control_articular --amplio`; no se suelta torque.
+- [ ] **Alternativa con página:** `python3 -m jetcobot.consola --zona-segura --tolerancia-llegada <J06>` hace lo mismo que `ensenar_poses` desde el navegador (túnel SSH) y además ejecuta J12 paso a paso. Ver README.
 - [ ] **Enseñar el J12 sin soltar torque:** `ensenar_poses` mueve UNA articulación por orden (≤ 5° por paso, tope duro 10°; velocidad ≤ 10), con 5° de margen a los límites, y guarda lo leído en una copia nueva de `plantillas/j12_poses.json`. Es lento pero cada paso se ve. Pide `SI` una vez y ante cualquier anomalía detiene el brazo y termina.
   ```bash
   python3 -m jetcobot.ensenar_poses --zona-segura --velocidad 5 --paso-max 5 --salida experimentos/sesion_20261203_a/poses_j12.json

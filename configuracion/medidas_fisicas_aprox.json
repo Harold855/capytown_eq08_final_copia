@@ -10,28 +10,87 @@
     "hueco_cerrada_sin_cubo_mm": 14,
     "recorrido_de_una_garra_hasta_tocar_el_cubo_mm": 24
   },
-  "cubo": {"ancho_mm": 30, "alto_mm": 30, "diagonal_cara_mm": 40, "nota": "el nominal usado hasta ahora era 25 mm"},
+  "cubo": {
+    "ancho_mm": 30,
+    "alto_mm": 30,
+    "diagonal_cara_mm": 40,
+    "nota": "el nominal usado hasta ahora era 25 mm"
+  },
   "roscar": {
-    "alto_sin_lidar_mm": 74, "alto_lidar_mm": 32, "largo_mm": 168, "ancho_mm": 109,
-    "parachoques": {"ancho_adicional_mm": 42, "largo_mm": 128},
-    "antena": {"alto_mm": 90, "grosor_mm": 8, "posicion": "aproximadamente a la mitad del alto del ROSCar (ambiguo: confirmar)"},
-    "camara": {"alto_centro_desde_base_mm": 185, "lado_mm": 13, "sobresale_de_su_placa_mm": 22}
+    "alto_sin_lidar_mm": 74,
+    "alto_lidar_mm": 32,
+    "largo_mm": 168,
+    "ancho_mm": 109,
+    "parachoques": {
+      "ancho_adicional_mm": 42,
+      "largo_mm": 128
+    },
+    "antena": {
+      "alto_mm": 90,
+      "grosor_mm": 8,
+      "posicion": "aproximadamente a la mitad del alto del ROSCar (ambiguo: confirmar)"
+    },
+    "camara": {
+      "alto_centro_desde_base_mm": 185,
+      "lado_mm": 13,
+      "sobresale_de_su_placa_mm": 22
+    }
   },
   "cuna": {
-    "ancho_mm": 90, "largo_mm": 100, "alto_desde_su_base_mm": 60, "profundidad_mm": 25,
+    "ancho_mm": 90,
+    "largo_mm": 100,
+    "alto_desde_su_base_mm": 60,
+    "profundidad_mm": 25,
     "montaje": "cesto con patas sobre el techo del ROSCar, no sobre el capó (más bajo); su profundidad cae sobre el LiDAR",
     "capacidad": "un cubo, quizá uno y medio; el cubo sobresale un poco del borde"
   },
   "derivados": {
     "_nota": "aritmética sobre los valores de arriba; no son medidas",
-    "ancho_exterior_pinza_abierta_mm": {"valor": 79, "formula": "59 + 2·10", "etiqueta": "Seguro"},
-    "holgura_lateral_con_cubo_en_apertura_100pct_mm": {"valor": 14.5, "formula": "(59 − 30) / 2", "etiqueta": "Seguro"},
-    "recorrido_esperado_de_una_garra_hasta_tocar_el_cubo_mm": {"valor": 14.5, "formula": "(59 − 30) / 2", "etiqueta": "Probable", "nota": "no coincide con los 24 mm medidos, que se parecen al recorrido completo (59 − 14) / 2 = 22,5: repetir la medida"},
-    "holgura_por_lado_en_la_cuna_mm": {"valor": "5,5 a 10,5", "formula": "(90 − 79) / 2 a (100 − 79) / 2 con apertura al 100 %", "etiqueta": "Probable", "nota": "depende de qué lado de la cuna queda a lo largo de las garras; con apertura parcial sube"},
-    "suelo_de_la_cuna_sobre_el_piso_mm": {"valor": 109, "formula": "74 + 60 − 25", "etiqueta": "Probable", "nota": "supone que el alto sin LiDAR es la altura del techo y que el alto de la cuna incluye las patas; el LiDAR (106 mm) queda justo bajo ese suelo"},
-    "centro_del_cubo_en_la_cuna_sobre_el_piso_mm": {"valor": 124, "formula": "109 + 30 / 2", "etiqueta": "Probable"},
-    "cubo_sobresale_del_borde_de_la_cuna_mm": {"valor": 5, "formula": "30 − 25", "etiqueta": "Seguro", "nota": "coincide con «sobresale un poco»"},
-    "tcp_agarre_en_6_link_mm": {"valor": 121.65, "formula": "16,65 (punto del firmware) + 105", "etiqueta": "Especulando", "nota": "solo si la brida coincide con el punto que informa el firmware; hoy el URDF experimental usa 126,65"}
+    "ancho_exterior_pinza_abierta_mm": {
+      "valor": 79,
+      "formula": "59 + 2·10",
+      "etiqueta": "Seguro"
+    },
+    "holgura_lateral_con_cubo_en_apertura_100pct_mm": {
+      "valor": 14.5,
+      "formula": "(59 − 30) / 2",
+      "etiqueta": "Seguro"
+    },
+    "recorrido_esperado_de_una_garra_hasta_tocar_el_cubo_mm": {
+      "valor": 14.5,
+      "formula": "(59 − 30) / 2",
+      "etiqueta": "Probable",
+      "nota": "no coincide con los 24 mm medidos, que se parecen al recorrido completo (59 − 14) / 2 = 22,5: repetir la medida"
+    },
+    "holgura_por_lado_en_la_cuna_mm": {
+      "valor": "5,5 a 10,5",
+      "formula": "(90 − 79) / 2 a (100 − 79) / 2 con apertura al 100 %",
+      "etiqueta": "Probable",
+      "nota": "depende de qué lado de la cuna queda a lo largo de las garras; con apertura parcial sube"
+    },
+    "suelo_de_la_cuna_sobre_el_piso_mm": {
+      "valor": 109,
+      "formula": "74 + 60 − 25",
+      "etiqueta": "Probable",
+      "nota": "supone que el alto sin LiDAR es la altura del techo y que el alto de la cuna incluye las patas; el LiDAR (106 mm) queda justo bajo ese suelo"
+    },
+    "centro_del_cubo_en_la_cuna_sobre_el_piso_mm": {
+      "valor": 124,
+      "formula": "109 + 30 / 2",
+      "etiqueta": "Probable"
+    },
+    "cubo_sobresale_del_borde_de_la_cuna_mm": {
+      "valor": 5,
+      "formula": "30 − 25",
+      "etiqueta": "Seguro",
+      "nota": "coincide con «sobresale un poco»"
+    },
+    "tcp_agarre_en_6_link_mm": {
+      "valor": 121.65,
+      "formula": "16,65 (punto del firmware) + 105",
+      "etiqueta": "Especulando",
+      "nota": "solo si la brida coincide con el punto que informa el firmware; hoy el URDF experimental usa 126,65"
+    }
   },
   "inconsistencias_con_lo_anterior": [
     "El cubo mide 30 mm, no 25 mm: cambia la holgura de agarre y toda cota apoyada en 25 mm.",
@@ -45,5 +104,103 @@
     "espesor y alto de la garra en la dirección perpendicular a la apertura",
     "posición de la cámara y de la antena en el carro respecto de la cuna (la cámara está a 185 mm del piso, sobre el borde de la cuna)",
     "recorrido real de una garra hasta tocar el cubo (repetir)"
-  ]
+  ],
+  "tablero_j12_brazo3": {
+    "_aviso": "Medidas del 04/12/2026 para el primer pick & place (brazo 3), a cinta, en mm. El marco O es el de las flechas impresas (origen = su intersección); el marco L es el de las letras X e Y. Ningún código las lee.",
+    "origen_O_en_base": {
+      "x_mm": 95,
+      "y_mm": 0
+    },
+    "pose_reset": {
+      "angulos_deg": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        -45
+      ],
+      "pinza": 100,
+      "altura_pinza_sobre_el_cubo_mm": 410,
+      "nota": "coincide con el z = 409,1 mm leído por diagnostico en el brazo 3"
+    },
+    "cubo_origen": {
+      "marco_O_mm": [
+        127,
+        0
+      ],
+      "marco_L_mm": [
+        90,
+        30
+      ]
+    },
+    "casilla_blanca": {
+      "marco_O_mm": [
+        58,
+        155
+      ],
+      "marco_L_mm": [
+        20,
+        195
+      ],
+      "nota": "el 04/12 la lista rotulaba «desde el centro de la base» las medidas del marco L: no pueden ser del marco de la base (diferirían 130 mm en x respecto de las de O)"
+    },
+    "derivados": {
+      "_nota": "aritmética sobre las medidas; supone x del marco O paralelo a x de la base, +y a la izquierda como el firmware, y el cubo apoyado en el plano de la base",
+      "origen_L_en_O_mm": {
+        "valor": [
+          37,
+          -30
+        ],
+        "formula": "cubo: O − L = (127−90, 0−30); casilla: (58−20, 155−195)=(38,−40)",
+        "etiqueta": "Probable",
+        "nota": "las dos casillas difieren 10 mm en y: esa es la incertidumbre"
+      },
+      "cubo_en_base_mm": {
+        "valor": [
+          222,
+          0
+        ],
+        "formula": "95 + 127",
+        "etiqueta": "Probable"
+      },
+      "casilla_en_base_mm": {
+        "valor": [
+          153,
+          155
+        ],
+        "formula": "95 + 58 ; 155",
+        "etiqueta": "Probable",
+        "nota": "vía el marco L resulta (152, 165): 10 mm de diferencia en y"
+      },
+      "radio_y_azimut": {
+        "cubo": {
+          "radio_mm": 222,
+          "azimut_deg": 0
+        },
+        "casilla": {
+          "radio_mm": 218,
+          "azimut_deg": 45
+        },
+        "etiqueta": "Probable"
+      },
+      "distancia_entre_cubo_y_casilla_mm": {
+        "valor": 174,
+        "formula": "hipot(222−153, 0−155)",
+        "etiqueta": "Probable"
+      },
+      "z_centro_del_cubo_en_base_mm": {
+        "valor": 15,
+        "formula": "cubo de 30 mm sobre el plano z = 0 de la base",
+        "etiqueta": "Especulando",
+        "nota": "confirmar que el tablero está al nivel del plano de la base"
+      }
+    },
+    "pendiente_de_confirmar": [
+      "¿+y del tablero (hacia la casilla blanca) es el lado izquierdo del brazo cuando mira a +x? Si no, el azimut de la casilla es −45° y J1 cambia de signo",
+      "¿el cubo y la casilla están al nivel del plano de la base del brazo?",
+      "¿las flechas impresas son paralelas a los ejes x e y del brazo?",
+      "repetir la medida y de la casilla blanca (155 mm en el marco O contra 165 mm vía el marco L)"
+    ]
+  }
 }

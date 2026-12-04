@@ -81,7 +81,14 @@ python3 -m jetcobot.ensayo_pinza --estado con_pieza --rep 1 --guardar --zona-seg
 ## Fase 5 · Modelo y poses de la estación 1 (el brazo apenas se mueve)
 
 - [ ] `comprobar_modelo -n 8` (MoveIt de laboratorio en marcha, sin ejecutar trayectorias, `allow_trajectory_execution:=false`, dominio ROS propio). Las poses entre lecturas se alcanzan con `control_articular --amplio`; no se suelta torque.
-- [ ] **Brecha:** no hay herramienta para llevar el brazo a una pose enseñada sin soltar torque. Opciones, a decidir con el docente:
+- [ ] **Enseñar el J12 sin soltar torque:** `ensenar_poses` mueve UNA articulación por orden (≤ 5° por paso, tope duro 10°; velocidad ≤ 10), con 5° de margen a los límites, y guarda lo leído en una copia nueva de `plantillas/j12_poses.json`. Es lento pero cada paso se ve. Pide `SI` una vez y ante cualquier anomalía detiene el brazo y termina.
+  ```bash
+  python3 -m jetcobot.ensenar_poses --zona-segura --velocidad 5 --paso-max 5 --salida experimentos/sesion_20261203_a/poses_j12.json
+  # > estado | j 1 5 | j 2 -5 | guardar P2_agarre | pendientes | fin
+  python3 -m jetcobot.pick_place_tablero experimentos/sesion_20261203_a/poses_j12.json     # dry-run con las poses reales
+  ```
+  Guardar con la pinza abierta (la herramienta lo exige); P2 es la pose con el cubo entre las garras abiertas, sin cerrar. Para E1–E4 siguen las opciones de abajo.
+- [ ] Opciones para las poses de `mesas.json`, a decidir con el docente:
   - A (recomendada para empezar): teclear poses medidas con cinta (`editor_mesas introducir`) y que `verificar` las compruebe a baja velocidad. Riesgo: el firmware puede elegir una configuración articular inesperada; por eso el primer movimiento va a altura de tránsito, con el observador con la mano en el paro.
   - B: `asistente --desde-brazo` solo captura la pose actual; sirve si ya se llegó a ella por otro medio.
   - C: `asistente --soltar-torque` (el brazo puede caer): solo con autorización explícita del docente y sujetando el brazo.

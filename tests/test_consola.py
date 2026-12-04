@@ -103,6 +103,40 @@ class SeguridadTest(Base):
 
 
 class OrdenesTest(Base):
+    def test_pinza_ya_en_posicion_no_falla_ni_se_envia(self):
+        c = self.montar()
+        c.armar("SI")
+        self.mc.pinza = 97.                              # la pinza abierta del brazo 3 lee 97 con la orden 100
+        r = c.pinza(100, 10)
+        self.assertEqual(r["t_reposo_s"], 0.)
+        self.assertTrue(c.armado())
+        self.assertIsNone(self.mc._pin)
+
+    def test_la_lectura_de_estado_no_hace_fallar_una_orden(self):
+        c = self.montar()
+        c.armar("SI")
+        import threading
+        c._lock.acquire()                                # simula la lectura periódica con el puerto ocupado
+        threading.Timer(.2, c._lock.release).start()
+        c.articulacion(1, 2, 5)                          # espera hasta 1 s en vez de fallar con «Ocupado: None»
+        self.assertTrue(c.armado())
+
+    def test_otra_orden_en_curso_falla_rapido_con_su_nombre(self):
+        c = self.montar()
+        c.armar("SI")
+        c.ocupado = "J2 +5°"
+        with self.assertRaisesRegex(co.ErrorConsola, "Ocupado: J2"):
+            c.articulacion(1, 2, 5)
+
+    def test_salto_max_se_puede_subir_conscientemente(self):
+        c = self.montar(con_poses=True)
+        c.poses["poses"]["P3_aprox_destino"]["angulos_deg"][0] = 60.     # P1 está en 20°: salto de 40° pasa; con 30° no
+        c.salto_max = 30.
+        self.assertTrue(any("salto" in e for e in c.estado()["j12"]["errores"]))
+        c.salto_max = 90.
+        self.assertFalse(c.estado()["j12"]["errores"])
+
+
     def test_articulacion_pinza_y_registro(self):
         c = self.montar()
         c.armar("SI")

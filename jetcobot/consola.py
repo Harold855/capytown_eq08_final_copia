@@ -107,7 +107,7 @@ def mover_angulos(brazo, objetivo, velocidad, plazo=20., reloj=monotonic, espera
 
 class Consola:
     def __init__(self, brazo, config, poses, ruta_poses, tolerancia_llegada=None, simulado=False, reloj=monotonic,
-                 esperar=sleep, ruta_registro=None):
+                 esperar=sleep, ruta_registro=None, salto_max=ppt.SALTO_MAX_DEG):
         self.parar_evento = Event()
         self.brazo = BrazoInterrumpible(brazo, self.parar_evento)
         self.config, self.poses, self.ruta_poses = config, poses, ruta_poses
@@ -116,6 +116,7 @@ class Consola:
         self.ruta_registro, self.registro = ruta_registro, deque(maxlen=200)
         self._lock, self._armado_hasta, self.ocupado = Lock(), 0., None
         self.ultimo, self.paso_j12, self.esperando_agarre, self.ultima_pinza = {}, 0, False, None
+        self.salto_max, self._ultima_lectura = salto_max, -1e9
 
     # ---------------------------------------------------------------- estado y registro
     def anotar(self, texto, tipo="info"):
@@ -129,8 +130,9 @@ class Consola:
         return self.reloj() < self._armado_hasta
 
     def estado(self):
-        if self._lock.acquire(blocking=False):
+        if self.reloj() - self._ultima_lectura >= .35 and self._lock.acquire(blocking=False):
             try:
+                self._ultima_lectura = self.reloj()
                 b = self.brazo._b
                 self.ultimo = {"angulos": b.leer_angulos(), "coords": b.leer_coords(), "pinza": b.leer_pinza(),
                                "moviendo": b.en_movimiento(), "pinza_moviendo": b.pinza_en_movimiento()}
@@ -138,13 +140,13 @@ class Consola:
                 self.ultimo = {**self.ultimo, "error_lectura": str(e)}
             finally:
                 self._lock.release()
-        errores, pendientes, pasos, _ = ppt.revisar(self.poses, self.limites)
+        errores, pendientes, pasos, _ = ppt.revisar(self.poses, self.limites, self.salto_max)
         pinza = self.config.get("pinza", {})
         return {**self.ultimo, "simulado": self.simulado, "armado": self.armado(),
                 "armado_restante_s": round(max(0., self._armado_hasta - self.reloj()), 1), "ocupado": self.ocupado,
                 "limites": self.limites, "tope_paso": TOPE_PASO, "tope_velocidad": TOPE_VELOCIDAD,
                 "poses": {n: self.poses["poses"].get(n) for n in ppt.ORDEN},
-                "j12": {"errores": errores, "pendientes": pendientes, "pasos": pasos, "siguiente": self.paso_j12,
+                "j12": {"salto_max": self.salto_max, "errores": errores, "pendientes": pendientes, "pasos": pasos, "siguiente": self.paso_j12,
                         "esperando_agarre": self.esperando_agarre, "tolerancia_llegada": self.tolerancia,
                         "agarre_automatico": pinza.get("con_pieza") is not None and pinza.get("tolerancia") is not None},
                 "ultima_pinza": self.ultima_pinza, "registro": list(self.registro)}
@@ -176,8 +178,10 @@ class Consola:
     def _ejecutar(self, nombre, fn, exige_armado=True):
         if exige_armado and not self.armado():
             raise ErrorConsola("Consola sin armar")
-        if not self._lock.acquire(blocking=False):
+        if self.ocupado:
             raise ErrorConsola(f"Ocupado: {self.ocupado}")
+        if not self._lock.acquire(timeout=1.):        # la lectura periódica de estado puede tener el puerto unos 150 ms
+            raise ErrorConsola(f"Ocupado: {self.ocupado or 'el puerto serie'}")
         self.ocupado = nombre
         try:
             self.parar_evento.clear()
@@ -235,8 +239,8 @@ class Consola:
 
     def _pinza(self, consigna, v):
         actual = ep.leer_valor(self.brazo)
-        if abs(actual - consigna) < 2:
-            self.anotar(f"Pinza ya en {actual:g} (consigna {consigna})")
+        if abs(actual - consigna) < 5:           # la pinza abierta lee 97–99 para la orden 100: no hay cambio que medir
+            self.anotar(f"Pinza ya en {actual:g} (consigna {consigna}): no se envía")
             return {"lectura_final": actual, "t_reposo_s": 0.}
         r = ep.medir(self.brazo, consigna, v, reloj=self.reloj, esperar=self.esperar)
         self.ultima_pinza = {"consigna": consigna, "velocidad": v, "lectura_final": r["lectura_final"],
@@ -278,7 +282,7 @@ class Consola:
         v = self._velocidad(velocidad)
         if self.tolerancia is None:
             raise ErrorConsola("Arrancar la consola con --tolerancia-llegada (sale de J06)")
-        errores, pendientes, pasos, _ = ppt.revisar(self.poses, self.limites)
+        errores, pendientes, pasos, _ = ppt.revisar(self.poses, self.limites, self.salto_max)
         faltan = [p for p in pendientes if p.endswith("angulos_deg")]
         if errores or faltan:
             raise ErrorConsola("El dry-run de J12 no está limpio: " + "; ".join(errores + faltan))
@@ -296,8 +300,8 @@ class Consola:
                 self._en_reposo()
                 q = ca.leer_seis(self.brazo.leer_angulos())
                 salto = max(abs(a - b) for a, b in zip(q, objetivo))
-                if salto > ppt.SALTO_MAX_DEG:
-                    raise RuntimeError(f"Salto de {salto:.0f}° hasta {paso[1]} (tope {ppt.SALTO_MAX_DEG:g}°): acercar a mano primero")
+                if salto > self.salto_max:
+                    raise RuntimeError(f"Salto de {salto:.0f}° hasta {paso[1]} (tope {self.salto_max:g}°): acercar a mano primero")
                 final = mover_angulos(self.brazo, objetivo, v, reloj=self.reloj, esperar=self.esperar)
                 error = max(abs(a - b) for a, b in zip(final, objetivo))
                 if error > self.tolerancia:
@@ -469,11 +473,14 @@ def main(argv=None, abrir=abrir_brazo, servir=True):
     p.add_argument("--config", type=Path, default=Path("configuracion/jetcobot.json"))
     p.add_argument("--poses", type=Path, default=Path("plantillas/j12_poses.json"), help="plantilla o poses previas")
     p.add_argument("--salida-poses", type=Path, help="JSON de poses de esta sesión (por omisión, uno nuevo en --carpeta)")
+    p.add_argument("--salto-max", type=float, default=ppt.SALTO_MAX_DEG, help="salto articular máximo entre poses de J12 (°), hasta 90")
     p.add_argument("--carpeta", type=Path, default=Path("experimentos/consola"), help="registro y poses de la sesión")
     p.add_argument("--web-puerto", type=int, default=8090)
     a = p.parse_args(argv)
     if not a.simulado and not a.zona_segura:
         p.error("Con brazo real se requiere --zona-segura; --simulado para probar sin brazo")
+    if not (math.isfinite(a.salto_max) and 0 < a.salto_max <= 90):
+        p.error("Salto máximo entre 0 y 90°")
     if a.tolerancia_llegada is not None and not (math.isfinite(a.tolerancia_llegada) and 0 < a.tolerancia_llegada <= 5):
         p.error("Tolerancia de llegada entre 0 y 5°")
     sello = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -494,7 +501,7 @@ def main(argv=None, abrir=abrir_brazo, servir=True):
     salida.parent.mkdir(parents=True, exist_ok=True)
     carpeta.mkdir(parents=True, exist_ok=True)
     consola = Consola(brazo, config, poses, salida, a.tolerancia_llegada, a.simulado,
-                      ruta_registro=carpeta / f"registro_{sello}.jsonl")
+                      ruta_registro=carpeta / f"registro_{sello}.jsonl", salto_max=a.salto_max)
     consola.anotar(f"Consola {'SIMULADA' if a.simulado else 'REAL'}; poses en {salida}")
     token = secrets.token_urlsafe(16)
     servidor = ThreadingHTTPServer(("127.0.0.1", a.web_puerto), manejador(consola, token, a.web_puerto))

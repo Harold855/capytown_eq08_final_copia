@@ -25,7 +25,7 @@ def finitos(v, n):
     return isinstance(v, list) and len(v) == n and all(type(x) in (int, float) and math.isfinite(x) for x in v)
 
 
-def revisar(datos, limites):
+def revisar(datos, limites, salto_max=SALTO_MAX_DEG):
     """(errores, pendientes, pasos): los errores impiden el ensayo; los pendientes son datos aún sin medir."""
     errores, pendientes = [], []
     poses = datos.get("poses", {})
@@ -63,8 +63,8 @@ def revisar(datos, limites):
         delta = None
         if anterior is not None and finitos(q, 6) and finitos(anterior[1], 6):
             delta = max(abs(a - b) for a, b in zip(q, anterior[1]))
-            if delta > SALTO_MAX_DEG:
-                errores.append(f"{anterior[0]} → {paso[1]}: salto de {delta:.0f}° (tope {SALTO_MAX_DEG:g}°); falta una pose intermedia")
+            if delta > salto_max:
+                errores.append(f"{anterior[0]} → {paso[1]}: salto de {delta:.0f}° (tope {salto_max:g}°); falta una pose intermedia")
             c0, c1 = anterior[2], destino.get("coords")
             if len(paso) > 2 and finitos(c0, 6) and finitos(c1, 6):
                 if max(abs(c0[i] - c1[i]) for i in (0, 1)) > TOL_VERTICAL_MM:

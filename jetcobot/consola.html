@@ -157,7 +157,7 @@ function pintar(e) {
   $("pasos").innerHTML = j.pasos.map((p, i) => `<li class="${i < j.siguiente ? "hecho" : i === j.siguiente ? "actual" : ""}">${p.tipo === "mover" ? "mover a " + p.detalle + (p.vertical ? " (vertical)" : "") : p.tipo + " " + p.detalle}</li>`).join("");
   $("j12msg").innerHTML = j.errores.map(t => `<li class="err">${t}</li>`).join("") + j.pendientes.map(t => `<li class="pend">pendiente: ${t}</li>`).join("");
   $("tolerancia").textContent = j.tolerancia_llegada == null ? "Sin --tolerancia-llegada: la ejecución está deshabilitada (sale de J06)."
-    : `Tolerancia de llegada ${j.tolerancia_llegada}° · agarre ${j.agarre_automatico ? "verificado con pinza.con_pieza" : "confirmado a la vista (falta J11)"}`;
+    : `Tolerancia de llegada ${j.tolerancia_llegada}° · salto máx ${j.salto_max}° · agarre ${j.agarre_automatico ? "verificado con pinza.con_pieza" : "confirmado a la vista (falta J11)"}`;
   const posesFaltan = j.pendientes.some(t => t.endsWith("angulos_deg"));
   $("pasoJ12").disabled = bloqueo || j.esperando_agarre || j.tolerancia_llegada == null || j.errores.length > 0 || posesFaltan;
   $("agarre").hidden = !j.esperando_agarre;

@@ -224,3 +224,16 @@ El HTML del docente trae el simulador completo. Por parada: `tiempo de pit = tie
 ### carrito/ · código del carrito del Equipo 4
 
 `carrito/` contiene el paquete ROS 2 `granprix_carrito`, sus herramientas y el manual (`carrito/docs/`), tal como los entregaron los integrantes del ROSCar el 05/12/2026, sin cambios de código. `tests/test_carrito.py` corre su `pytest` dentro de la suite (21 pruebas con OpenCV 4.x; con 5.x se saltan las de visión). Las decisiones pendientes y las diferencias con el reglamento están en `carrito/NOTAS_REVISION.md`; `carrito_oficial_propuesta.yaml` es una propuesta, no la configuración usada.
+
+### Supervisor de estación provisional (carrito ↔ brazo)
+
+`jetcobot/supervisor_estacion.py` (núcleo sin MQTT) y `jetcobot/supervisor_mqtt.py` (corredor con `paho`) unen el contrato del curso con `app_equipo`: reciben `granprix/estacion/<n>/solicitud` del carrito, validan turno, dock, bandera, estado y pose (≤ 4 cm y 6°), llaman a `estrategia.cambiar(pose, pieza_trae)` y publican `estado` (retenido, con último testamento `OFFLINE`) y `resultado` (`ok`, `pieza_dejo`, `t_cambio`, `motivo`). Bandera roja, broker perdido más de 3 s o un cambio de más de `--t-max-cambio-s` cortan la maniobra y ordenan `detener()`; **nunca sueltan el torque** (el documento del curso lo pide en bandera roja, pero no hay recuperación validada: decidirlo con el docente). Tras un corte la estrategia queda en «requiere revisión» y rechaza solicitudes hasta reconciliar cuna, pinza y bandejas.
+
+```bash
+# banco, contra el broker local de la pista del carrito (`carrito/herramientas/pista_local.py --equipo 4 --sin-estaciones`)
+python -m jetcobot.supervisor_mqtt --estacion 2 --broker 127.0.0.1 --simulado
+# brazo real: exige jetcobot.json y la mesa de la estación completos, --zona-segura y confirmar SI
+python -m jetcobot.supervisor_mqtt --estacion 1 --broker 127.0.0.1 --brazo-directo --zona-segura --mesas configuracion/mesas.json
+```
+
+Probado con mensajes construidos con el `contrato.py` real del carrito, un brazo simulado y un cliente MQTT de mentira (`tests/test_supervisor_estacion.py`: 4 vueltas × 4 estaciones, rechazos con motivo, tiempo máximo, bandera roja, broker perdido, errores de la estrategia). **No** se ha probado con un broker real, con el piloto del carrito corriendo ni con el brazo. Es provisional: el supervisor oficial es del curso, su interfaz del brazo (`BrazoJetCobot`) no está confirmada con el docente, y cuando exista solo se entrega `app_equipo/`. La contraseña del broker va en `GRANPRIX_MQTT_CLAVE`.

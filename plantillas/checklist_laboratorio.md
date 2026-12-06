@@ -4,6 +4,7 @@ Marcar con fecha y responsable. Una sola persona da órdenes al brazo en cada en
 Registros en `plantillas/*.csv`; comprobar con `python -m jetcobot.validar_registros {geometria|ensayo|pit} archivo.csv`.
 Orden de ejecución paso a paso: `plantillas/guion_laboratorio.md`.
 Para la sustentación: `plantillas/guia_sustentacion_brazo.md`.
+Manual del código del brazo: `jetcobot/docs/Manual_codigo_jetcobot_equipo4.pdf`.
 Opciones de cada herramienta: `python -m jetcobot.<herramienta> --help`.
 
 ## A. Antes de mover nada (cada sesión)

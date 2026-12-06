@@ -1,4 +1,4 @@
-hora,articulacion,paso_deg,velocidad_api,final_deg,pedido_deg,error_final_menos_pedido_deg,se_quedo_corto
+hora_reloj_jetson,articulacion,paso_deg,velocidad_api,final_deg,pedido_deg,error_final_menos_pedido_deg,se_quedo_corto
 21:21:25,J1,+2,5,4.04,4.9,-0.86,si
 21:21:54,J1,+10,5,13.18,14.04,-0.86,si
 21:23:44,J1,-10,2,3.77,3.18,0.59,si

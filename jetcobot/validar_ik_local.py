@@ -1,4 +1,4 @@
-"""Validacion IK simulada - CapyTown EQ01.
+"""Validacion IK simulada - CapyTown Equipo 4.
 
 No ejecuta trayectorias ni controla hardware.
 """

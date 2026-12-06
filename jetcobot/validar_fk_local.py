@@ -1,4 +1,4 @@
-"""Validacion FK local - CapyTown EQ01.
+"""Validacion FK local - CapyTown Equipo 4.
 Solo consultas matematicas, sin accionamiento fisico.
 """
 

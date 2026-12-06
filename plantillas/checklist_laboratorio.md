@@ -1,4 +1,4 @@
-# Checklist de laboratorio · EQ01 · JetCobot
+# Checklist de laboratorio · Equipo 4 · JetCobot
 
 Marcar con fecha y responsable. Una sola persona da órdenes al brazo en cada ensayo. Dato que falta: `pendiente:<motivo>`, nunca 0.
 Registros en `plantillas/*.csv`; comprobar con `python -m jetcobot.validar_registros {geometria|ensayo|pit} archivo.csv`.

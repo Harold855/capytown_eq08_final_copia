@@ -1,4 +1,4 @@
-"""Adquisición experimental de pinza (J09–J11 y barrido de velocidad) - GranPrix EQ01.
+"""Adquisición experimental de pinza (J09–J11 y barrido de velocidad) - GranPrix Equipo 4.
 
 Mide el tiempo mecánico: desde la orden hasta la primera de varias lecturas quietas y estables, muestreando
 tan rápido como responde el puerto (sin esperas fijas). Solo acciona la pinza; el brazo no se mueve.

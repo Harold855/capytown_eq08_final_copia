@@ -1,4 +1,4 @@
-"""Trayectoria cartesiana preliminar EQ01.
+"""Trayectoria cartesiana preliminar Equipo 4.
 Solo planificacion. No controla hardware.
 """
 

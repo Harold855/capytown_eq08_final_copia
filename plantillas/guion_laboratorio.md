@@ -1,4 +1,4 @@
-# Guion de ejecución del laboratorio · EQ01 · JetCobot
+# Guion de ejecución del laboratorio · Equipo 4 · JetCobot
 
 Orden de trabajo para la sesión con el brazo. Complementa `checklist_laboratorio.md` (qué debe estar cerrado) con **qué hacer, en qué orden y cuándo parar**. Todo se ejecuta en la Jetson salvo que se indique lo contrario. Dato que falta: `pendiente:<motivo>`, nunca un valor inventado. La Jetson tiene el reloj mal: nombrar las carpetas a mano (`sesion_20261203_a`) y no fiarse de las fechas de archivo.
 

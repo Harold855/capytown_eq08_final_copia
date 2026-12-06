@@ -1,4 +1,4 @@
-"""Caracterización articular experimental (J05–J08) - GranPrix EQ01.
+"""Caracterización articular experimental (J05–J08) - GranPrix Equipo 4.
 
 Mueve UNA articulación con send_angle y registra cuándo empieza a moverse, cuándo queda quieta, dónde queda y
 cuánto se movieron las demás. Modos:

@@ -1,4 +1,4 @@
-"""Consola web de laboratorio del JetCobot (EQ01): estado, paro, articulaciones, pinza, poses J12 y pick & place paso a paso.
+"""Consola web de laboratorio del JetCobot (Equipo 4): estado, paro, articulaciones, pinza, poses J12 y pick & place paso a paso.
 
   python -m jetcobot.consola --simulado                                   # sin brazo, para probar la página
   python -m jetcobot.consola --zona-segura --tolerancia-llegada 1.5       # brazo real (jetcobot.json)

@@ -1,5 +1,7 @@
 # GranPrix Delivery · ROSCar 1 y estaciones JetCobot
 
+> **Estructura:** ver `ESTRUCTURA.md`. El programa del carro es `carrito/` (probado en el ROSCar real); `roscar/` es código alternativo sin uso en la carrera.
+
 Base de trabajo del grupo actual para programar el carro y ensayar las cuatro estaciones. [Repositorio base](https://github.com/codeplai/GranPrix/tree/285c82966a2de1d3b4eb39a64bad1415a14212db).
 
 ## Primer ensayo en laptop

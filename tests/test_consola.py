@@ -165,6 +165,61 @@ class OrdenesTest(Base):
             c.guardar_pose("otra")
 
 
+class RegistroYExportacionTest(Base):
+    def test_armar_acepta_la_casilla_o_el_texto_SI_y_nada_mas(self):
+        c = self.montar()
+        for malo in (False, None, "si", "", 1, "sí"):
+            with self.subTest(malo=malo), self.assertRaises(co.ErrorConsola):
+                c.armar(malo)
+        c.armar(True)
+        self.assertTrue(c.armado())
+        c.desarmar()
+        c.armar("SI")
+        self.assertTrue(c.armado())
+
+    def test_exportar_numera_registro_1_2_3_y_no_sobrescribe(self):
+        c = self.montar()
+        c.armar(True)
+        c.articulacion(1, 5, 5)
+        c.pinza(20, 10)
+        nombres = [c.exportar_csv()[0] for _ in range(3)]
+        self.assertEqual(nombres, ["registro_1.csv", "registro_2.csv", "registro_3.csv"])
+        for n in nombres:
+            self.assertTrue((self.dir / n).is_file())
+        (self.dir / "registro_4.csv").write_text("ya existe")
+        self.assertEqual(c.exportar_csv()[0], "registro_5.csv")
+        self.assertEqual((self.dir / "registro_4.csv").read_text(), "ya existe")
+
+    def test_el_csv_trae_los_resultados_de_cada_orden(self):
+        import csv as _csv
+        import io as _io
+        c = self.montar()
+        c.armar(True)
+        c.articulacion(2, 5, 5)
+        c.pinza(20, 10)
+        c.guardar_pose("P0_reposo")
+        nombre, texto = c.exportar_csv()
+        filas = list(_csv.DictReader(_io.StringIO(texto)))
+        self.assertEqual(list(filas[0])[:3], ["n", "hora_reloj_jetson", "tipo"])
+        j = next(f for f in filas if f["orden"] == "articulacion")
+        self.assertEqual((j["articulacion"], j["delta_deg"], j["velocidad"], j["pedido_deg"]), ("2", "5", "5", "5.0"))
+        self.assertAlmostEqual(float(j["final_deg"]), 4.7, delta=.05)
+        self.assertAlmostEqual(float(j["error_deg"]), -.3, delta=.05)
+        p = next(f for f in filas if f["orden"] == "pinza")
+        self.assertEqual(p["consigna"], "20")
+        self.assertGreater(float(p["t_mecanico_s"]), 1.)
+        self.assertEqual(next(f for f in filas if f["orden"] == "guardar_pose")["pose"], "P0_reposo")
+        self.assertEqual([f["n"] for f in filas], [str(i) for i in range(1, len(filas) + 1)])
+
+    def test_el_csv_no_se_interpreta_como_formula(self):
+        c = self.montar()
+        c.anotar("=HYPERLINK(\"http://x\")", "info")
+        c.anotar("-5 cosa", "info")
+        texto = c.exportar_csv()[1]
+        self.assertIn("'=HYPERLINK", texto)
+        self.assertIn("'-5 cosa", texto)
+
+
 class J12Test(Base):
     def correr(self, c, n):
         for _ in range(n):
@@ -266,6 +321,18 @@ class HttpTest(unittest.TestCase):
         self.assertEqual(self.pedir("/api/estado", host="evil.example:80")[0], 403)
         self.assertEqual(self.pedir(f"/?t={self.token}", token=False)[0], 200)
         self.assertEqual(self.pedir(f"/api/estado?t={self.token}", token=False)[0], 403)   # la API exige cabecera
+
+    def test_exportar_por_http_descarga_registro_n_csv(self):
+        self.pedir("/api/armar", {"confirmo": True})
+        self.pedir("/api/articulacion", {"joint": 1, "delta": 2, "velocidad": 5})
+        import urllib.request
+        for esperado in ("registro_1.csv", "registro_2.csv"):
+            r = urllib.request.Request(f"http://127.0.0.1:{self.puerto}/api/exportar", headers={"X-Token": self.token})
+            with urllib.request.urlopen(r, timeout=5) as f:
+                self.assertEqual(f.headers["X-Nombre"], esperado)
+                self.assertIn(esperado, f.headers["Content-Disposition"])
+                self.assertTrue(f.read().decode("utf-8-sig").startswith("n,hora_reloj_jetson"))
+        self.assertEqual(self.pedir("/api/exportar", token=False)[0], 403)
 
     def test_estado_y_ordenes(self):
         codigo, cuerpo = self.pedir("/api/estado")

@@ -122,12 +122,12 @@ Todas se lanzan con `python3 -m jetcobot.<nombre>` desde la raíz del repositori
 
 | Bloque | Qué hace |
 |---|---|
-| 1 · Seguridad | Armar escribiendo `SI`; caduca a los 120 s y se pierde con cualquier error o PARO |
-| 2 · Articulaciones | Paso de 1 a 10°, velocidad ≤ 10, margen de 5° a los límites; muestra ángulos y coordenadas |
+| 1 · Seguridad | Marcar la casilla «Confirmo: zona libre, brazo vigilado y paro físico a mano» y pulsar **Armar 120 s**; caduca a los 120 s, y con cualquier error, PARO o caducidad hay que volver a confirmar |
+| 2 · Articulaciones | Paso de 1 a 10° (botones 1°, 2°, 5°, 10°), velocidad ≤ 10, margen de 5° a los límites; muestra ángulos y coordenadas |
 | 3 · Pinza | Abrir y cerrar con la consigna elegida; muestra la lectura final y el tiempo mecánico |
 | 4 · Poses J12 | Guarda los ángulos leídos como P0–P5 |
 | 5 · Pick & place J12 | Un paso por clic, solo con el dry-run limpio; salto máximo entre poses configurable; el agarre se verifica con `pinza.con_pieza` o a la vista |
-| Registro | Cada orden queda en `experimentos/.../registro_*.jsonl` |
+| Registro | Ventana grande (con filtros y vista ampliada); cada orden queda en `experimentos/.../registro_*.jsonl`. El botón **Exportar CSV** descarga `registro_1.csv`, `registro_2.csv`… con los resultados de cada orden (articulación, pedido, final, error, consigna, lectura, tiempo mecánico) y guarda una copia en la Jetson |
 
 El botón **PARO** está siempre visible (y la tecla Esc): corta el movimiento en la siguiente lectura (~40 ms), ordena `stop()` y desarma. Es una herramienta de laboratorio: en la tanda la estación del equipo es el único que maneja el brazo, y mover desde una web contaría como intervención.
 

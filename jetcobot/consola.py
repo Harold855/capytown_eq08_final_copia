@@ -20,6 +20,8 @@ Reglas de seguridad (las mismas de las herramientas de consola):
 - No suelta torque ni envía coordenadas cartesianas.
 """
 import argparse
+import csv
+import io
 import json
 import math
 import secrets
@@ -39,6 +41,17 @@ from jetcobot.ensenar_poses import escribir as escribir_json
 
 ARMADO_S, TOPE_VELOCIDAD, TOPE_PASO = 120., 10, 10.
 HTML = Path(__file__).with_name("consola.html")
+COLUMNAS_CSV = ("hora_reloj_jetson", "tipo", "orden", "articulacion", "delta_deg", "velocidad", "pedido_deg", "final_deg", "error_deg",
+                "consigna", "lectura", "t_mecanico_s", "pose", "paso", "texto")
+
+
+def _celda(valor):
+    """Evita que una hoja de cálculo interprete el texto como fórmula."""
+    if valor is None:
+        return ""
+    if isinstance(valor, str) and valor[:1] in ("=", "+", "-", "@"):
+        return "'" + valor
+    return valor
 
 
 class ErrorConsola(Exception):
@@ -113,14 +126,15 @@ class Consola:
         self.config, self.poses, self.ruta_poses = config, poses, ruta_poses
         self.limites = config["limites_articulares_deg"]
         self.tolerancia, self.simulado, self.reloj, self.esperar = tolerancia_llegada, simulado, reloj, esperar
-        self.ruta_registro, self.registro = ruta_registro, deque(maxlen=200)
+        self.ruta_registro, self.registro = ruta_registro, deque(maxlen=5000)
         self._lock, self._armado_hasta, self.ocupado = Lock(), 0., None
         self.ultimo, self.paso_j12, self.esperando_agarre, self.ultima_pinza = {}, 0, False, None
         self.salto_max, self._ultima_lectura = salto_max, -1e9
 
     # ---------------------------------------------------------------- estado y registro
-    def anotar(self, texto, tipo="info"):
-        fila = {"hora": datetime.now().strftime("%H:%M:%S"), "tipo": tipo, "texto": texto}
+    def anotar(self, texto, tipo="info", **datos):
+        """Una línea del registro. `datos` (orden, articulacion, pedido_deg, final_deg, ...) alimenta las columnas del CSV."""
+        fila = {"hora": datetime.now().strftime("%H:%M:%S"), "tipo": tipo, "texto": texto, **datos}
         self.registro.append(fila)
         if self.ruta_registro:
             with open(self.ruta_registro, "a", encoding="utf-8") as f:
@@ -151,13 +165,35 @@ class Consola:
                         "agarre_automatico": pinza.get("con_pieza") is not None and pinza.get("tolerancia") is not None},
                 "ultima_pinza": self.ultima_pinza, "registro": list(self.registro)}
 
+    # ---------------------------------------------------------------- exportar
+    def exportar_csv(self):
+        """(nombre, texto): el registro de la sesión como CSV `registro_N.csv`; se guarda también junto al registro, sin sobrescribir."""
+        carpeta = Path(self.ruta_registro).parent if self.ruta_registro else None
+        n = 1
+        while carpeta is not None and (carpeta / f"registro_{n}.csv").exists():
+            n += 1
+        if carpeta is None:
+            n = self._exportaciones = getattr(self, "_exportaciones", 0) + 1
+        salida = io.StringIO()
+        w = csv.DictWriter(salida, fieldnames=("n",) + COLUMNAS_CSV, extrasaction="ignore")
+        w.writeheader()
+        for i, fila in enumerate(self.registro, 1):
+            w.writerow({"n": i, "hora_reloj_jetson": fila.get("hora"), **{k: _celda(fila.get(k)) for k in COLUMNAS_CSV[1:]}})
+        texto = salida.getvalue()
+        if carpeta is not None:
+            with open(carpeta / f"registro_{n}.csv", "x", encoding="utf-8-sig", newline="") as f:
+                f.write(texto)
+        self.anotar(f"Registro exportado a registro_{n}.csv ({len(self.registro)} líneas)")
+        return f"registro_{n}.csv", texto
+
     # ---------------------------------------------------------------- armado y paro
-    def armar(self, texto):
-        if texto != "SI":
-            raise ErrorConsola("Escribir SI para confirmar zona libre, brazo vigilado y paro físico a mano")
+    def armar(self, confirmo):
+        """`confirmo`: True (casilla marcada en la página) o el texto «SI»."""
+        if confirmo is not True and confirmo != "SI":
+            raise ErrorConsola("Marcar la confirmación: zona libre, brazo vigilado y paro físico a mano")
         self.parar_evento.clear()
         self._armado_hasta = self.reloj() + ARMADO_S
-        self.anotar("Armado (120 s)")
+        self.anotar("Armado (120 s)", orden="armar")
 
     def desarmar(self, motivo="Desarmado"):
         if self._armado_hasta:
@@ -172,7 +208,7 @@ class Consola:
                 self.brazo._b.detener()
             finally:
                 self._lock.release()
-        self.anotar("PARO: stop() enviado (no certifica la parada ni detiene la pinza)", "paro")
+        self.anotar("PARO: stop() enviado (no certifica la parada ni detiene la pinza)", "paro", orden="paro")
 
     # ---------------------------------------------------------------- ejecución protegida
     def _ejecutar(self, nombre, fn, exige_armado=True):
@@ -227,7 +263,9 @@ class Consola:
             ca.comprobar_limites(objetivo, self.limites)
             r = ca.mover(self.brazo, joint, objetivo[joint - 1], v, q, reloj=self.reloj, esperar=self.esperar)
             final = r["angulos"][joint - 1]
-            self.anotar(f"J{joint} {delta:+g}° → {final:.2f}° (pedido {objetivo[joint - 1]:.2f}°, v{v})")
+            self.anotar(f"J{joint} {delta:+g}° → {final:.2f}° (pedido {objetivo[joint - 1]:.2f}°, v{v})", orden="articulacion",
+                        articulacion=joint, delta_deg=delta, velocidad=v, pedido_deg=objetivo[joint - 1], final_deg=round(final, 2),
+                        error_deg=round(final - objetivo[joint - 1], 2))
             return {"final": final}
         return self._ejecutar(f"J{joint} {delta:+g}°", hacer)
 
@@ -240,12 +278,14 @@ class Consola:
     def _pinza(self, consigna, v):
         actual = ep.leer_valor(self.brazo)
         if abs(actual - consigna) < 5:           # la pinza abierta lee 97–99 para la orden 100: no hay cambio que medir
-            self.anotar(f"Pinza ya en {actual:g} (consigna {consigna}): no se envía")
+            self.anotar(f"Pinza ya en {actual:g} (consigna {consigna}): no se envía", orden="pinza", consigna=consigna,
+                        velocidad=v, lectura=actual, t_mecanico_s=0.)
             return {"lectura_final": actual, "t_reposo_s": 0.}
         r = ep.medir(self.brazo, consigna, v, reloj=self.reloj, esperar=self.esperar)
         self.ultima_pinza = {"consigna": consigna, "velocidad": v, "lectura_final": r["lectura_final"],
                              "t_reposo_s": round(r["t_reposo_s"], 3)}
-        self.anotar(f"Pinza {consigna} (v{v}): lectura {r['lectura_final']:g}, tiempo mecánico {r['t_reposo_s']:.2f} s")
+        self.anotar(f"Pinza {consigna} (v{v}): lectura {r['lectura_final']:g}, tiempo mecánico {r['t_reposo_s']:.2f} s", orden="pinza",
+                    consigna=consigna, velocidad=v, lectura=r["lectura_final"], t_mecanico_s=round(r["t_reposo_s"], 3))
         return self.ultima_pinza
 
     def guardar_pose(self, nombre):
@@ -260,7 +300,7 @@ class Consola:
             self.poses["poses"][nombre] = {"angulos_deg": q, "coords": coords}
             escribir_json(self.ruta_poses, self.poses)
             self.paso_j12, self.esperando_agarre = 0, False         # cambiar una pose reinicia la secuencia
-            self.anotar(f"Pose {nombre} guardada: {q}")
+            self.anotar(f"Pose {nombre} guardada: {q}", orden="guardar_pose", pose=nombre)
         return self._ejecutar(f"Guardar {nombre}", hacer, exige_armado=False)
 
     def reiniciar_j12(self):
@@ -306,20 +346,20 @@ class Consola:
                 error = max(abs(a - b) for a, b in zip(final, objetivo))
                 if error > self.tolerancia:
                     raise RuntimeError(f"{paso[1]}: llegó con {error:.2f}° de error (tolerancia {self.tolerancia:g}°)")
-                self.anotar(f"J12 paso {n}: {paso[1]} (error {error:.2f}°)")
+                self.anotar(f"J12 paso {n}: {paso[1]} (error {error:.2f}°)", orden="j12", paso=n, pose=paso[1], error_deg=round(error, 2))
             elif paso[0] == "pinza":
                 consigna = pinza_cfg.get("orden_abrir" if paso[1] == "abrir" else "orden_cerrar")
                 consigna = consigna if consigna is not None else (100 if paso[1] == "abrir" else 20)   # órdenes de J09/J10
                 self._en_reposo()
                 self._pinza(consigna, v)
-                self.anotar(f"J12 paso {n}: pinza {paso[1]}")
+                self.anotar(f"J12 paso {n}: pinza {paso[1]}", orden="j12", paso=n)
             else:                                     # verificar retención
                 lectura = ep.leer_valor(self.brazo)
                 ref, tol = pinza_cfg.get("con_pieza"), pinza_cfg.get("tolerancia")
                 if ref is not None and tol is not None:
                     if abs(lectura - ref) > tol:
                         raise RuntimeError(f"Agarre no confirmado: lectura {lectura:g}, esperada {ref:g} ± {tol:g}")
-                    self.anotar(f"J12 paso {n}: agarre confirmado (lectura {lectura:g})")
+                    self.anotar(f"J12 paso {n}: agarre confirmado (lectura {lectura:g})", orden="j12", paso=n, lectura=lectura)
                 else:
                     self.esperando_agarre = True
                     self.anotar(f"J12 paso {n}: lectura {lectura:g}; sin J11 en jetcobot.json → confirmar a la vista")
@@ -413,10 +453,12 @@ def manejador(consola, token, puerto_web):
         def log_message(self, *_):
             pass
 
-        def _responder(self, codigo, cuerpo, tipo="application/json"):
+        def _responder(self, codigo, cuerpo, tipo="application/json", cabeceras=()):
             datos = cuerpo.encode() if isinstance(cuerpo, str) else cuerpo
             self.send_response(codigo)
             self.send_header("Content-Type", tipo + "; charset=utf-8")
+            for k, v in cabeceras:
+                self.send_header(k, v)
             self.send_header("Content-Length", str(len(datos)))
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Frame-Options", "DENY")
@@ -437,6 +479,10 @@ def manejador(consola, token, puerto_web):
                 return self._responder(200, HTML.read_text(encoding="utf-8"), "text/html")
             if url.path == "/api/estado":
                 return self._responder(200, json.dumps(consola.estado(), ensure_ascii=False))
+            if url.path == "/api/exportar":
+                nombre, texto = consola.exportar_csv()
+                return self._responder(200, "\ufeff" + texto, "text/csv", (("Content-Disposition", f'attachment; filename="{nombre}"'),
+                                                                          ("X-Nombre", nombre)))
             self._responder(404, '{"error": "no existe"}')
 
         def do_POST(self):
@@ -449,7 +495,7 @@ def manejador(consola, token, puerto_web):
                 if not isinstance(datos, dict):
                     raise ErrorConsola("Cuerpo inválido")
                 g = datos.get
-                acciones = {"/api/parar": consola.parar, "/api/armar": lambda: consola.armar(g("texto")),
+                acciones = {"/api/parar": consola.parar, "/api/armar": lambda: consola.armar(True if g("confirmo") is True else g("texto")),
                             "/api/desarmar": consola.desarmar,
                             "/api/articulacion": lambda: consola.articulacion(g("joint"), g("delta"), g("velocidad")),
                             "/api/pinza": lambda: consola.pinza(g("consigna"), g("velocidad")),

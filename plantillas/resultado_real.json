@@ -1,0 +1,16 @@
+{
+  "_aviso": "Resultado REAL de la tanda; se rellena después y se compara con prediccion.json en el informe. Valores medidos de pit.csv/vueltas.csv/intervenciones.csv; dato ausente = null con motivo, nunca 0.",
+  "fecha": null,
+  "version_codigo": null,
+  "reintentos_totales": null,
+  "tiempo_por_vuelta_s": [
+    null,
+    null,
+    null,
+    null
+  ],
+  "pits_dentro_de_10s_de_16": null,
+  "manipulaciones_correctas_de_24": null,
+  "intervenciones": null,
+  "archivos_de_evidencia": []
+}

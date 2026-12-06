@@ -1,7 +1,7 @@
 # Informe de predicción vs resultado · EQ01 (máx. 2 páginas)
 
 > Plantilla según el contexto de trabajo (secciones 7 y 10 del HTML oficial); confirmar con el HTML y el docente qué se exige.
-> Entregar junto con la evidencia (CSV, ledger, rosbag, videos) y `plantillas/prediccion.json`. La predicción se firma
+> Entregar junto con la evidencia (CSV, ledger, rosbag, videos) y `plantillas/prediccion.json` (solo valores esperados, firmado y congelado) con `plantillas/resultado_real.json` (lo medido). La predicción se firma
 > **antes** de la tanda; el resultado real se rellena **después**. Dato ausente: `pendiente:<motivo>`, nunca 0.
 
 **Equipo:** EQ01 · **ROSCar:** 1 · **Fecha de la tanda:** … · **Versión del código (hash/ZIP):** … · **Semilla:** …

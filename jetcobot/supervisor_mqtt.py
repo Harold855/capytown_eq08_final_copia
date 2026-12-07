@@ -6,7 +6,7 @@
   # con el brazo real (PuertoConfirmado, mesas medidas, zona libre y paro a mano):
   python -m jetcobot.supervisor_mqtt --estacion 1 --broker 127.0.0.1 --brazo-directo --zona-segura --mesas configuracion/mesas.json
 
-El supervisor oficial es del curso; este solo existe para probar el carrito con nuestra estrategia. Usuario del broker
+El supervisor oficial fue compartido, este archivo solo existe para probar el carrito con nuestra estrategia. Usuario del broker
 `estacionN`, contraseña en la variable de entorno GRANPRIX_MQTT_CLAVE (nunca en la línea de comandos). Último testamento:
 estado OFFLINE. No importa `paho` hasta conectar; no suelta el torque; Ctrl+C detiene y cierra el puerto.
 Con el brazo real exige jetcobot.json completo y la mesa de la estación revisada (como `ensayo_intercambio --brazo-directo`)."""

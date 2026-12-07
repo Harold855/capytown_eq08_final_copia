@@ -1,12 +1,12 @@
 # Informe final · GranPrix Delivery Semiautónomo
 
-Equipo 4 · Robótica – CapyTown · ROSCar (Yahboom MicroROS-Pi5) y JetCobot myCobot 280 (brazo 3) · Datos al 07/12/2026
+Equipo 4 · Robótica – CapyTown · ROSCar (Yahboom MicroROS-Pi5) y JetCobot myCobot 280
 
 ## 1. Resumen
 
 Un carrito autónomo recorre un cuadrado de 2 m, se detiene en cuatro estaciones y, en dos de ellas, un brazo cambia la pieza que lleva, todo dentro de 10 s. El carrito ya completó una tanda real con AprilTags el 04/12 y dejó claro qué corregir. El brazo ya se maneja y se mide con seguridad, pero **todavía no hay un intercambio de pieza real**. Este informe usa solo datos medidos y lo que falta aparece como pendiente.
 
-## 2. Tanda real del carrito (04/12)
+## 2. Tanda real del carrito
 
 | Concepto | Resultado |
 |---|---|
@@ -18,8 +18,6 @@ Un carrito autónomo recorre un cuadrado de 2 m, se detiene en cuatro estaciones
 | Error al llegar a la estación | 12 a 21° en casi todas las paradas. El peor tramo (E1 a E2, vuelta 1) llegó a 35,7 cm y 51,7° |
 | Escala de distancia (cd) | Se estabilizó cerca de 0,97 |
 | Escala de giro (ca) | Subió de 0,98 a 1,21 y no se estabilizó |
-
-Según la rúbrica, con una sola vuelta válida la tanda vale 0 de 4 y con 6 intervenciones la autonomía vale 0 de 3. Pit, estación, evidencia y tablero siguen sin confirmarse con datos reales.
 
 ## 3. Qué falló y por qué
 
@@ -34,9 +32,9 @@ Según la rúbrica, con una sola vuelta válida la tanda vale 0 de 4 y con 6 int
 
 El error de unos 15° no está explicado del todo. Puede venir del giro o de la deriva durante los 2 m de avance, y es lo principal que falta entender.
 
-## 4. Brazo JetCobot (brazo 3)
+## 4. Brazo JetCobot
 
-Estas son las mediciones del 04/12. Sirven como orden de magnitud porque son pocos datos y no se pueden fijar como tolerancia definitiva.
+Estos valores sirven como orden de magnitud porque son pocos datos y no se pueden fijar como tolerancia definitiva.
 
 | Concepto | Valor |
 |---|---|

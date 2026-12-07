@@ -1,50 +1,34 @@
-"""Consola web de laboratorio del JetCobot (Equipo 4): estado, paro, articulaciones, pinza, poses J12 y pick & place paso a paso.
-
-  python -m jetcobot.consola --simulado                                   # sin brazo, para probar la página
-  python -m jetcobot.consola --zona-segura --tolerancia-llegada 1.5       # brazo real (jetcobot.json)
-  # desde la laptop:  ssh -L 8090:127.0.0.1:8090 jetson@<IP>   y abrir la URL que imprime (con ?t=...)
-
-Es una herramienta de LABORATORIO, no el programa de carrera: en la tanda la estación del equipo es el único worker del
-brazo (consigna, sección 4) y mover el brazo desde una web contaría como intervención. No sustituye el paro físico.
-
-Reglas de seguridad (las mismas de las herramientas de consola):
-- Escucha solo en 127.0.0.1 (se entra por túnel SSH); exige el token de esta ejecución en cada llamada y comprueba Host.
-- Un solo comando a la vez sobre el puerto serie; la lectura de estado no espera si hay un movimiento en curso.
-- Mover exige ARMAR escribiendo SI (zona libre, paro físico a mano); el armado caduca a los 120 s sin uso y se pierde
-  ante cualquier error o PARO. PARO funciona siempre: corta el movimiento en la siguiente lectura (~40 ms) y ordena stop().
-- Articulaciones: una por orden, paso ≤ 10°, velocidad ≤ 10, 5° de margen a los límites, pinza abierta.
-- Pinza: consignas y velocidad explícitas (≤ 10); mide lectura final y tiempo mecánico como `ensayo_pinza`.
-- J12: solo con el dry-run de `pick_place_tablero` sin errores y una tolerancia de llegada dada (sale de J06). Un paso
-  por clic; salto máximo de 45° por articulación; el agarre se verifica con `pinza.con_pieza` de jetcobot.json o, si
-  aún no está medido (J11), con confirmación visual explícita.
-- No suelta torque ni envía coordenadas cartesianas.
-"""
+"""Consola web de laboratorio (solo 127.0.0.1 + token): estado, PARO, articulaciones, pinza, poses y J12 paso a paso, con exportación CSV."""
 import argparse
-import csv
-import io
+import csv  # exportación del registro a CSV
+import io  # io.StringIO: arma el CSV en memoria
 import json
 import math
-import secrets
-from collections import deque
+import secrets  # token aleatorio y comparación en tiempo constante
+from collections import deque  # deque: registro de la sesión con tamaño máximo
 from datetime import datetime
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer  # servidor HTTP de la biblioteca estándar (sin dependencias)
 from pathlib import Path
-from threading import Event, Lock
+from threading import Event, Lock  # Event: señal de PARO; Lock: un solo comando a la vez sobre el puerto serie
 from time import monotonic, sleep
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, urlparse  # lee la ruta y el token de la URL
 
-from jetcobot import control_articular as ca
-from jetcobot import ensayo_pinza as ep
-from jetcobot import pick_place_tablero as ppt
+from jetcobot import control_articular as ca  # mover una articulación y comprobaciones previas
+from jetcobot import ensayo_pinza as ep  # medir la pinza (lectura y tiempo mecánico)
+from jetcobot import pick_place_tablero as ppt  # dry-run y guion de J12
 from jetcobot.brazo import BrazoPyMyCobot, abrir_brazo
-from jetcobot.ensenar_poses import escribir as escribir_json
+from jetcobot.ensenar_poses import escribir as escribir_json  # guardado atómico del JSON de poses
 
+# Armado caduca a los 120 s; velocidad máx. 10; paso máx. 10°.
 ARMADO_S, TOPE_VELOCIDAD, TOPE_PASO = 120., 10, 10.
+# página que sirve la consola
 HTML = Path(__file__).with_name("consola.html")
+# Columnas del CSV exportado (registro_N.csv).
 COLUMNAS_CSV = ("hora_reloj_jetson", "tipo", "orden", "articulacion", "delta_deg", "velocidad", "pedido_deg", "final_deg", "error_deg",
                 "consigna", "lectura", "t_mecanico_s", "pose", "paso", "texto")
 
 
+# Antepone ' a textos que empiezan con = + - @ para que Excel no los trate como fórmula.
 def _celda(valor):
     """Evita que una hoja de cálculo interprete el texto como fórmula."""
     if valor is None:
@@ -54,14 +38,17 @@ def _celda(valor):
     return valor
 
 
+# Error de validación: se muestra al operador y no mueve nada.
 class ErrorConsola(Exception):
     """Orden rechazada antes de enviar nada al brazo: el mensaje se muestra al operador."""
 
 
+# Se lanza si el operador pulsa PARO a mitad de un movimiento.
 class Parada(RuntimeError):
     """El operador pulsó PARO durante un movimiento."""
 
 
+# Envoltorio del brazo: tras PARO, la siguiente lectura lanza Parada y quien mueve ordena stop().
 class BrazoInterrumpible:
     """Envuelve el brazo: si se pidió PARO, la siguiente lectura lanza Parada (y quien mueve ordena stop())."""
     def __init__(self, brazo, parar):
@@ -87,6 +74,7 @@ class BrazoInterrumpible:
         return self._b.leer_coords()
 
 
+# Mueve las 6 articulaciones a la vez (send_angles) y espera a que queden quietas; ante fallo ordena stop().
 def mover_angulos(brazo, objetivo, velocidad, plazo=20., reloj=monotonic, esperar=sleep, periodo=0., estables=3,
                   tol_estable=.1):
     """send_angles y muestreo hasta quedar quieto. Devuelve los ángulos finales; ante cualquier fallo ordena stop()."""
@@ -118,10 +106,12 @@ def mover_angulos(brazo, objetivo, velocidad, plazo=20., reloj=monotonic, espera
     raise RuntimeError("El brazo no quedó quieto dentro del plazo")
 
 
+# Estado y órdenes de la consola; la usa el servidor HTTP (manejador).
 class Consola:
+    # tolerancia_llegada: ° aceptados en J12 (sale de J06); salto_max: ° máx. entre poses de J12.
     def __init__(self, brazo, config, poses, ruta_poses, tolerancia_llegada=None, simulado=False, reloj=monotonic,
                  esperar=sleep, ruta_registro=None, salto_max=ppt.SALTO_MAX_DEG):
-        self.parar_evento = Event()
+        self.parar_evento = Event()  # se activa con PARO
         self.brazo = BrazoInterrumpible(brazo, self.parar_evento)
         self.config, self.poses, self.ruta_poses = config, poses, ruta_poses
         self.limites = config["limites_articulares_deg"]
@@ -132,6 +122,7 @@ class Consola:
         self.salto_max, self._ultima_lectura = salto_max, -1e9
 
     # ---------------------------------------------------------------- estado y registro
+    # Añade una línea al registro y al archivo .jsonl; `datos` alimenta las columnas del CSV.
     def anotar(self, texto, tipo="info", **datos):
         """Una línea del registro. `datos` (orden, articulacion, pedido_deg, final_deg, ...) alimenta las columnas del CSV."""
         fila = {"hora": datetime.now().strftime("%H:%M:%S"), "tipo": tipo, "texto": texto, **datos}
@@ -140,9 +131,11 @@ class Consola:
             with open(self.ruta_registro, "a", encoding="utf-8") as f:
                 f.write(json.dumps(fila, ensure_ascii=False) + "\n")
 
+    # ¿Sigue vigente el armado (120 s)?
     def armado(self):
         return self.reloj() < self._armado_hasta
 
+    # Lee el brazo (como mucho cada 0,35 s y sin bloquear una orden) y arma el JSON que pinta la página.
     def estado(self):
         if self.reloj() - self._ultima_lectura >= .35 and self._lock.acquire(blocking=False):
             try:
@@ -166,6 +159,7 @@ class Consola:
                 "ultima_pinza": self.ultima_pinza, "registro": list(self.registro)}
 
     # ---------------------------------------------------------------- exportar
+    # Genera registro_N.csv con N libre (1, 2, 3...) y lo guarda junto al registro.
     def exportar_csv(self):
         """(nombre, texto): el registro de la sesión como CSV `registro_N.csv`; se guarda también junto al registro, sin sobrescribir."""
         carpeta = Path(self.ruta_registro).parent if self.ruta_registro else None
@@ -187,6 +181,7 @@ class Consola:
         return f"registro_{n}.csv", texto
 
     # ---------------------------------------------------------------- armado y paro
+    # Exige la confirmación marcada y abre una ventana de 120 s para mover.
     def armar(self, confirmo):
         """`confirmo`: True (casilla marcada en la página) o el texto «SI»."""
         if confirmo is not True and confirmo != "SI":
@@ -195,11 +190,13 @@ class Consola:
         self._armado_hasta = self.reloj() + ARMADO_S
         self.anotar("Armado (120 s)", orden="armar")
 
+    # Cierra la ventana de armado.
     def desarmar(self, motivo="Desarmado"):
         if self._armado_hasta:
             self.anotar(motivo)
         self._armado_hasta = 0.
 
+    # PARO: activa el evento, desarma y envía stop() (no certifica la parada).
     def parar(self):
         self.parar_evento.set()
         self.desarmar("PARO")
@@ -211,6 +208,7 @@ class Consola:
         self.anotar("PARO: stop() enviado (no certifica la parada ni detiene la pinza)", "paro", orden="paro")
 
     # ---------------------------------------------------------------- ejecución protegida
+    # Ejecuta una orden con candados: armado, un comando a la vez, renueva el armado y desarma ante error.
     def _ejecutar(self, nombre, fn, exige_armado=True):
         if exige_armado and not self.armado():
             raise ErrorConsola("Consola sin armar")
@@ -235,6 +233,7 @@ class Consola:
             self.ocupado = None
             self._lock.release()
 
+    # Servos activos y brazo/pinza quietos.
     def _en_reposo(self):
         b = self.brazo
         if b.mc.is_all_servo_enable() != 1:
@@ -243,12 +242,14 @@ class Consola:
             raise RuntimeError("Brazo o pinza en movimiento")
 
     @staticmethod
+    # Velocidad entera de 1 a 10.
     def _velocidad(v):
         if type(v) is not int or not 1 <= v <= TOPE_VELOCIDAD:
             raise ErrorConsola(f"Velocidad entera de 1 a {TOPE_VELOCIDAD}")
         return v
 
     # ---------------------------------------------------------------- órdenes
+    # Mueve una articulación `delta` grados (<= 10) y registra pedido, final y error.
     def articulacion(self, joint, delta, velocidad):
         if type(joint) is not int or not 1 <= joint <= 6 or type(delta) not in (int, float) or not math.isfinite(delta) \
                 or not 0 < abs(delta) <= TOPE_PASO:
@@ -269,12 +270,14 @@ class Consola:
             return {"final": final}
         return self._ejecutar(f"J{joint} {delta:+g}°", hacer)
 
+    # Orden de pinza 0-100 con medición.
     def pinza(self, consigna, velocidad):
         if type(consigna) is not int or not 0 <= consigna <= 100:
             raise ErrorConsola("Consigna de pinza entera de 0 a 100")
         v = self._velocidad(velocidad)
         return self._ejecutar(f"Pinza {consigna}", lambda: self._pinza(consigna, v))
 
+    # No reenvía si ya está a menos de 5 unidades de la consigna (la pinza abierta lee 97).
     def _pinza(self, consigna, v):
         actual = ep.leer_valor(self.brazo)
         if abs(actual - consigna) < 5:           # la pinza abierta lee 97–99 para la orden 100: no hay cambio que medir
@@ -288,6 +291,7 @@ class Consola:
                     consigna=consigna, velocidad=v, lectura=r["lectura_final"], t_mecanico_s=round(r["t_reposo_s"], 3))
         return self.ultima_pinza
 
+    # Guarda los ángulos y coordenadas LEÍDOS como P0..P5 (el brazo debe estar quieto).
     def guardar_pose(self, nombre):
         if nombre not in ppt.ORDEN:
             raise ErrorConsola("Pose desconocida: " + ", ".join(ppt.ORDEN))
@@ -303,10 +307,12 @@ class Consola:
             self.anotar(f"Pose {nombre} guardada: {q}", orden="guardar_pose", pose=nombre)
         return self._ejecutar(f"Guardar {nombre}", hacer, exige_armado=False)
 
+    # Vuelve al paso 1 de J12 sin mover el brazo.
     def reiniciar_j12(self):
         self.paso_j12, self.esperando_agarre = 0, False
         self.anotar("Secuencia J12 reiniciada (no mueve el brazo)")
 
+    # Confirmación visual del agarre cuando J11 aún no está en jetcobot.json.
     def confirmar_agarre(self, ok):
         if not self.esperando_agarre:
             raise ErrorConsola("No hay agarre pendiente de confirmar")
@@ -318,6 +324,7 @@ class Consola:
             self.paso_j12 = 0
             self.desarmar("Agarre rechazado: secuencia abortada")
 
+    # Ejecuta UN paso del guion J12 (solo con dry-run limpio y tolerancia de llegada).
     def paso_siguiente(self, velocidad):
         v = self._velocidad(velocidad)
         if self.tolerancia is None:
@@ -369,6 +376,7 @@ class Consola:
         return self._ejecutar(f"J12 paso {self.paso_j12 + 1}", hacer)
 
 
+# Brazo simulado con los métodos de pymycobot, para --simulado y las pruebas.
 class McSimulado:
     """Brazo simulado con nombres de pymycobot (para --simulado y las pruebas): 3·v °/s, pinza 40 unidades/s."""
     def __init__(self, reloj=monotonic, latencia=.01):
@@ -446,7 +454,9 @@ class McSimulado:
         self.cerrado = True
 
 
+# Crea el manejador HTTP: GET / y /api/estado y /api/exportar; POST /api/<orden>.
 def manejador(consola, token, puerto_web):
+    # solo se acepta el Host local (contra DNS rebinding)
     hosts = {f"127.0.0.1:{puerto_web}", f"localhost:{puerto_web}"}
 
     class H(BaseHTTPRequestHandler):
@@ -465,12 +475,14 @@ def manejador(consola, token, puerto_web):
             self.end_headers()
             self.wfile.write(datos)
 
+        # Comprueba Host y token (cabecera X-Token; en la URL solo para la página).
         def _permitido(self, url, solo_cabecera):
             if self.headers.get("Host") not in hosts:          # contra DNS rebinding
                 return False
             dado = self.headers.get("X-Token") or ("" if solo_cabecera else parse_qs(url.query).get("t", [""])[0])
             return secrets.compare_digest(dado, token)
 
+        # Página, estado y exportación CSV.
         def do_GET(self):
             url = urlparse(self.path)
             if not self._permitido(url, solo_cabecera=url.path != "/"):
@@ -485,6 +497,7 @@ def manejador(consola, token, puerto_web):
                                                                           ("X-Nombre", nombre)))
             self._responder(404, '{"error": "no existe"}')
 
+        # Órdenes (armar, parar, articulación, pinza, poses, J12).
         def do_POST(self):
             url = urlparse(self.path)
             if not self._permitido(url, solo_cabecera=True):
@@ -511,6 +524,7 @@ def manejador(consola, token, puerto_web):
     return H
 
 
+# CLI: --simulado o --zona-segura; escucha en 127.0.0.1 y muestra la URL con token.
 def main(argv=None, abrir=abrir_brazo, servir=True):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--simulado", action="store_true", help="sin brazo")

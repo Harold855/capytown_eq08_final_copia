@@ -1,16 +1,13 @@
-"""Validacion IK simulada - CapyTown Equipo 4.
-
-No ejecuta trayectorias ni controla hardware.
-"""
+"""Valida la cinemática inversa (IK) de MoveIt contra una cadena propia del URDF; no ejecuta trayectorias."""
 
 import json
 import os
 from pathlib import Path
 
-import numpy as np
-import rclpy
+import numpy as np  # cálculos numéricos
+import rclpy  # cliente ROS 2
 
-from moveit_msgs.msg import RobotState
+from moveit_msgs.msg import RobotState  # estado articular que se envía a MoveIt
 from moveit_msgs.srv import (
     GetPositionFK,
     GetPositionIK,
@@ -23,12 +20,15 @@ from jetcobot.alcance_nominal import (
 )
 
 
+# Nombres de las 6 articulaciones.
 JOINTS = [
     f"{i}_Joint" for i in range(1, 7)
 ]
 
+# largo del TCP supuesto (m) en esta validación preliminar
 TCP = 0.100
 
+# URDF de la Jetson (copia de laboratorio).
 URDF = (
     Path.home()
     / "jetcobot_colcon_ws/src/"
@@ -36,6 +36,7 @@ URDF = (
 )
 
 
+# Cadena de alcance_nominal cuya FK toma el eje x de 6_Link como eje de la herramienta.
 class CadenaJetCobot(Cadena):
 
     def fk(self, q, tcp):
@@ -60,6 +61,7 @@ class CadenaJetCobot(Cadena):
         return T[:3, 3] + tcp * eje, eje
 
 
+# Arma el RobotState para unos ángulos.
 def estado(q):
 
     s = RobotState()
@@ -72,6 +74,7 @@ def estado(q):
     return s
 
 
+# Llama a un servicio y espera la respuesta.
 def consultar(nodo, cliente, solicitud):
 
     futuro = cliente.call_async(solicitud)
@@ -86,6 +89,7 @@ def consultar(nodo, cliente, solicitud):
     return futuro.result()
 
 
+# FK de MoveIt para los ángulos q.
 def fk_moveit(nodo, cliente, q):
 
     req = GetPositionFK.Request()
@@ -109,6 +113,7 @@ def fk_moveit(nodo, cliente, q):
     return pose
 
 
+# Eje x de la herramienta a partir del cuaternión de la pose.
 def eje_x(pose):
 
     o = pose.pose.orientation
@@ -122,12 +127,14 @@ def eje_x(pose):
     ])
 
 
+# Posición de la pose como vector.
 def xyz(pose):
 
     p = pose.pose.position
     return np.array([p.x, p.y, p.z])
 
 
+# Compara IK/FK de MoveIt con la cadena propia en casos de prueba.
 def main():
 
     if os.environ.get("ROS_DOMAIN_ID") != "81":

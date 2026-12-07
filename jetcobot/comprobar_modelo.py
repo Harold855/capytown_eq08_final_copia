@@ -1,28 +1,31 @@
-"""Comprueba que el modelo de MoveIt (URDF, TCP y base) coincide con las coordenadas que informa el firmware del JetCobot."""
+"""Compara el modelo de MoveIt (URDF, TCP, base) con las coordenadas que informa el firmware, en 8+ poses."""
 import argparse
 from datetime import datetime
-import hashlib
+import hashlib  # huella de los JSON de configuración
 import json
-from math import acos, degrees, hypot, radians
+from math import acos, degrees, hypot, radians  # ángulo entre cuaterniones y distancias
 from pathlib import Path
-from statistics import mean, pstdev
+from statistics import mean, pstdev  # error medio y dispersión
 
-from app_equipo.geometria import Punto
+from app_equipo.geometria import Punto  # pose en metros y grados
 from .brazo import abrir_brazo, cargar_config
 from .seguridad import protegido
-from .moveit import abrir_moveit, cuaternion
+from .moveit import abrir_moveit, cuaternion  # FK de MoveIt (/compute_fk) y conversión a cuaternión
 
+# mínimo de poses para concluir
 MIN_POSES = 8
 VARIACION_MIN_DEG = 15.     # cada articulación debe moverse al menos esto entre las poses
 QUIETO_DEG = .3             # dos lecturas seguidas del mismo ángulo no deben diferir más que esto
 
 
+# Diferencia de orientación entre dos cuaterniones.
 def angulo_entre(q1, q2):
     """Ángulo, en grados, de la rotación que lleva el cuaternión q1 a q2."""
     d = abs(sum(a * b for a, b in zip(q1, q2)))
     return degrees(2 * acos(min(1., d)))
 
 
+# SHA-256 de los archivos: si cambian, la comprobación deja de valer.
 def huella(*rutas):
     """Hash de los archivos de configuración: si cambian, la comprobación deja de valer."""
     h = hashlib.sha256()
@@ -31,6 +34,7 @@ def huella(*rutas):
     return h.hexdigest()
 
 
+# Una pose: firmware frente a modelo (error de posición y de orientación).
 def muestra(angulos_deg, coords_mm_deg, fk, inclinacion):
     """Una pose: lo que dice el firmware frente a lo que calcula el modelo para los mismos ángulos."""
     (fx, fy, fz), q_modelo = fk([radians(a) for a in angulos_deg])
@@ -42,6 +46,7 @@ def muestra(angulos_deg, coords_mm_deg, fk, inclinacion):
             "error_pos_mm": hypot(*delta), "error_ang_deg": angulo_entre(q_firmware, q_modelo)}
 
 
+# Diagnóstico: error constante (TCP/base), variable (longitudes/offsets) o de convención de ángulos.
 def evaluar(muestras, tol_mm, tol_deg):
     """Resume y diagnostica: error constante (calibración de TCP o base) o variable (convención o modelo)."""
     if not muestras:
@@ -72,6 +77,7 @@ def evaluar(muestras, tol_mm, tol_deg):
     return r
 
 
+# Pide n poses al operador y lee dos veces para asegurar que el brazo está quieto.
 def capturar(leer, pedir, fk, inclinacion, n, avisar=print):
     """Pide n poses al operador (a mano o con otra herramienta), lee dos veces para asegurar que el brazo está quieto."""
     muestras = []
@@ -97,6 +103,7 @@ def capturar(leer, pedir, fk, inclinacion, n, avisar=print):
     return muestras
 
 
+# (ok, motivo): ¿existe la comprobación, pasó y es de estas mismas configuraciones?
 def modelo_valido(informe, moveit_json, jetcobot_json):
     """(ok, motivo): la comprobación existe, pasó y se hizo con estas mismas configuraciones."""
     informe = Path(informe)
@@ -110,6 +117,7 @@ def modelo_valido(informe, moveit_json, jetcobot_json):
     return True, ""
 
 
+# CLI: captura, evalúa y guarda experimentos/modelo_moveit.json; --analizar reevalúa sin brazo.
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--config", type=Path, default=Path("configuracion/jetcobot.json"))
@@ -151,6 +159,7 @@ def main(argv=None):
     return 0 if r["ok"] else 1
 
 
+# Resumen del diagnóstico.
 def imprimir(r):
     print(f"{r['n']} poses: posición máx {r['pos_max_mm']:.1f} mm (media {r['pos_media_mm']:.1f}), orientación máx {r['ang_max_deg']:.2f}° "
           f"(media {r['ang_media_deg']:.2f}); tolerancias {r['tol_mm']:g} mm y {r['tol_deg']:g}°")

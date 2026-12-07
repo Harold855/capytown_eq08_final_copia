@@ -1,30 +1,27 @@
-"""J12 en DRY-RUN: comprueba y presenta el guion de un Pick & Place aislado sin conectar con el brazo.
-
-  python -m jetcobot.pick_place_tablero plantillas/j12_poses.json [--config configuracion/jetcobot.json]
-No importa pymycobot ni abre el puerto, y no tiene opción de ejecutar: la ejecución real solo puede salir de un
-puerto autorizado cuando todas las condiciones de la lista (plantillas/checklist_laboratorio.md) estén cerradas.
-Secuencia: P0 reposo, abrir, P1 aproximación, P2 agarre, cerrar y verificar retención, subir a P1, P3 aproximación
-destino, P4 depósito, abrir, subir a P3, P5 retirada.
-Comprueba que no falte ninguna pose, el margen a los límites articulares, el salto entre poses consecutivas,
-que subir y bajar solo cambien z (si hay coordenadas) y la coherencia de la pinza. Devuelve 0 solo sin errores."""
+"""Dry-run del primer pick & place (J12): revisa poses y guion paso a paso SIN conectar con el brazo."""
 import argparse
 import json
 import math
 from pathlib import Path
 
+# Las seis poses que se enseñan, en orden.
 ORDEN = ("P0_reposo", "P1_aprox_origen", "P2_agarre", "P3_aprox_destino", "P4_deposito", "P5_retirada")
+# 5° de margen a límites; salto máx. 45° entre poses; subir/bajar con x,y iguales (±2 mm).
 MARGEN_DEG, SALTO_MAX_DEG, TOL_VERTICAL_MM = 5., 45., 2.
 # (movimiento, pose destino, pinza antes de mover o después, vertical)
+# Secuencia: (tipo, destino[, 'vertical']); tipos: mover, pinza, verificar.
 GUION = (("mover", "P0_reposo"), ("pinza", "abrir"), ("mover", "P1_aprox_origen"), ("mover", "P2_agarre", "vertical"),
          ("pinza", "cerrar"), ("verificar", "retención con cubo"), ("mover", "P1_aprox_origen", "vertical"),
          ("mover", "P3_aprox_destino"), ("mover", "P4_deposito", "vertical"), ("pinza", "abrir"),
          ("mover", "P3_aprox_destino", "vertical"), ("mover", "P5_retirada"))
 
 
+# ¿Lista de n números finitos?
 def finitos(v, n):
     return isinstance(v, list) and len(v) == n and all(type(x) in (int, float) and math.isfinite(x) for x in v)
 
 
+# Devuelve (errores, pendientes, pasos, tiempo estimado); la consola ejecuta J12 solo si no hay errores.
 def revisar(datos, limites, salto_max=SALTO_MAX_DEG):
     """(errores, pendientes, pasos): los errores impiden el ensayo; los pendientes son datos aún sin medir."""
     errores, pendientes = [], []
@@ -77,6 +74,7 @@ def revisar(datos, limites, salto_max=SALTO_MAX_DEG):
     return errores, pendientes, pasos, estimado
 
 
+# CLI: imprime el guion y los pendientes; código 0 solo sin errores.
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("poses", type=Path)

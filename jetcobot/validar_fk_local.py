@@ -1,16 +1,15 @@
-"""Validacion FK local - CapyTown Equipo 4.
-Solo consultas matematicas, sin accionamiento fisico.
-"""
+"""Valida la cinemática directa de MoveIt contra poses conocidas (solo consultas, sin mover el brazo)."""
 
 import json
 import math
 from pathlib import Path
 
-import numpy as np
-import rclpy
-from moveit_msgs.srv import GetPositionFK
+import numpy as np  # cálculos numéricos
+import rclpy  # cliente ROS 2 para Python
+from moveit_msgs.srv import GetPositionFK  # servicio /compute_fk de MoveIt
 
 
+# Poses de prueba: nombre, ángulos y coordenadas esperadas.
 POSES = [
     (
         "J05-00",
@@ -34,13 +33,16 @@ POSES = [
     )
 ]
 
+# Enlaces cuya pose se consulta.
 LINKS = ["6_Link", "jiazhua_Link"]
 
+# Nombres de las 6 articulaciones del URDF.
 JOINTS = [
     f"{i}_Joint" for i in range(1, 7)
 ]
 
 
+# Pide la FK de cada pose a MoveIt y compara con lo esperado.
 def main():
 
     ruta = Path(

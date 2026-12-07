@@ -1,31 +1,34 @@
-"""Valida los CSV de captura de laboratorio (plantillas/geometria.csv, ensayo.csv, pit.csv).
-
-  python -m jetcobot.validar_registros geometria registro.csv
-Un dato ausente se escribe `pendiente:<motivo>`, nunca vacío ni 0 ficticio. Los números deben ser finitos.
-Avisa (no falla) de un pit de más de 10 s. No sustituye los CSV, el ledger ni el rosbag de la rúbrica."""
+"""Valida los CSV de laboratorio (geometría, ensayo, pit): columnas, números finitos y «pendiente:<motivo>»."""
 import argparse
 import csv
 import math
 import sys
 from pathlib import Path
 
+# carpeta plantillas/ (cabeceras esperadas)
 PLANTILLAS = Path(__file__).resolve().parents[1] / "plantillas"
+# Columnas que deben ser número finito o pendiente:<motivo>.
 NUMERICOS = {
     "geometria": ("x_mm", "y_mm", "z_mm", "rx_deg", "ry_deg", "rz_deg", "incertidumbre"),
     "ensayo": ("consigna", "lectura", "velocidad_api", "duracion_s"),
     "pit": ("dx_m", "dy_m", "dtheta_deg", "error_pre_m", "error_post_m", "reintentos", "t_acople_s",
             "t_manipulacion_s", "t_comunicacion_s", "t_pit_total_s")}
+# Columnas que no pueden quedar vacías.
 OBLIGATORIOS = {"geometria": ("estacion", "brazo_id", "elemento", "marco", "metodo", "fecha", "validado"),
                 "ensayo": ("id", "estacion", "version", "resultado"),
                 "pit": ("vuelta", "estacion", "resultado")}
+# Valores permitidos de la columna resultado.
 RESULTADOS = {"ensayo": {"ok", "fallo", "parcial", "cancelado"}, "pit": {"ok", "fallo", "reintento", "cancelado"}}
+# un pit de más de 10 s solo da aviso
 PIT_MAX_S = 10.
 
 
+# ¿El dato está marcado como pendiente con motivo?
 def pendiente(valor):
     return valor.startswith("pendiente:") and len(valor) > len("pendiente:")
 
 
+# Lista de (fila, problema); la fila 0 es la cabecera.
 def revisar(tipo, ruta):
     """Lista de (fila, texto) con los problemas; fila 0 es la cabecera."""
     esperado = (PLANTILLAS / f"{tipo}.csv").read_text(encoding="utf-8").strip().split(",")
@@ -65,6 +68,7 @@ def revisar(tipo, ruta):
     return problemas
 
 
+# CLI: validar_registros {geometria|ensayo|pit} archivo.csv.
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("tipo", choices=sorted(NUMERICOS))

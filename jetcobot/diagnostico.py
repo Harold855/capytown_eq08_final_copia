@@ -1,25 +1,28 @@
-"""Diagnóstico del JetCobot de solo lectura (más una prueba de movimiento opcional con cronómetro)."""
+"""Diagnóstico del brazo: lee latencia, ruido, pose, pinza y límites sin mover (opcional: un movimiento corto cronometrado)."""
 import argparse
-from datetime import datetime
+from datetime import datetime  # hora del informe
 import json
 from pathlib import Path
-from statistics import median, pstdev
+from statistics import median, pstdev  # mediana de latencias y desviación del ruido
 from time import monotonic, sleep
 
-from app_equipo.cronometro import Cronometro
-from app_equipo.geometria import Punto, formatear
-from .brazo import API, API_OPCIONAL, abrir_brazo, cargar_config
+from app_equipo.cronometro import Cronometro  # mide cada operación
+from app_equipo.geometria import Punto, formatear  # Punto: pose en metros/grados; formatear: texto legible
+from .brazo import API, API_OPCIONAL, abrir_brazo, cargar_config  # API/API_OPCIONAL: métodos de pymycobot esperados
 from .seguridad import confirmar_zona, protegido
 
+# avisa si una articulación está a menos de 5° de su límite
 MARGEN_LIMITE_DEG = 5.
 
 
+# Convierte las coordenadas del firmware a Punto; nótese el orden: yaw=rz, rx, ry.
 def pose6(coords_mm_deg):
     """[x, y, z, rx, ry, rz] del brazo (mm y grados) como Punto (m y grados)."""
     x, y, z, rx, ry, rz = coords_mm_deg
     return Punto(x / 1000, y / 1000, z / 1000, rz, rx, ry)
 
 
+# Repite una lectura n veces: mediana, p95, máximo y fallos.
 def latencia(leer, n, reloj=monotonic):
     """Repite una lectura y cronometra cada una. Devuelve tiempos y cuántas fallaron (None)."""
     tiempos, valores = [], []
@@ -34,15 +37,18 @@ def latencia(leer, n, reloj=monotonic):
             "max_s": ordenado[-1]}, valores
 
 
+# Ruido: desviación estándar de cada componente con el brazo quieto.
 def dispersion(lecturas):
     """Desviación de cada componente con el brazo quieto: ruido de la lectura."""
     return [pstdev(c) for c in zip(*lecturas)] if len(lecturas) > 1 else None
 
 
+# Números (1-6) de las articulaciones cerca de su límite.
 def cerca_de_limites(angulos, limites, margen=MARGEN_LIMITE_DEG):
     return [i + 1 for i, (a, (lo, hi)) in enumerate(zip(angulos, limites)) if a - lo < margen or hi - a < margen]
 
 
+# Límites articulares del firmware, o None si no los expone.
 def leer_limites(mc):
     """Límites articulares del firmware, si expone get_joint_min/max_angle."""
     try:
@@ -51,6 +57,7 @@ def leer_limites(mc):
         return None
 
 
+# Solo lectura: devuelve (informe, fallos críticos).
 def diagnosticar(brazo, n=20, esperar=sleep, reloj=monotonic):
     """Lee sin mover. Devuelve el informe y la lista de fallos críticos."""
     cro = Cronometro(reloj)
@@ -86,12 +93,14 @@ def diagnosticar(brazo, n=20, esperar=sleep, reloj=monotonic):
     return informe, criticos
 
 
+# Opcional (--mover): sube dz_mm y vuelve; con --pinza abre y cierra vacía.
 def probar_movimiento(puerto, brazo, cro, dz_mm=10., pinza=False):
     """Sube dz_mm, vuelve, y (opcional) abre y cierra la pinza, cronometrando cada operación y su error residual."""
     c0 = brazo.leer_coords()
     p0 = pose6(c0)
     filas = []
 
+    # Ejecuta una operación del puerto, la cronometra y anota ok/error.
     def paso(nombre, operacion):
         with cro.medir(nombre):
             try:
@@ -114,6 +123,7 @@ def probar_movimiento(puerto, brazo, cro, dz_mm=10., pinza=False):
     return filas, residual
 
 
+# CLI; --mover exige --zona-segura y confirmar SI.
 def main(argv=None, pedir=input):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--config", type=Path, default=Path("configuracion/jetcobot.json"))
@@ -152,6 +162,7 @@ def main(argv=None, pedir=input):
     return 1 if criticos else 0
 
 
+# Resumen legible en pantalla.
 def imprimir(informe, criticos):
     print("API faltante:", ", ".join(informe["api_faltante"]) or "ninguna")
     if informe["api_opcional_faltante"]:

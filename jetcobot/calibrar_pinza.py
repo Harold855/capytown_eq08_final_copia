@@ -1,4 +1,4 @@
-"""Analiza datos J09–J11 sin conexión al hardware ni cambios en jetcobot.json."""
+"""Analiza los datos J09-J11 de la pinza sin hardware; propone umbrales sin tocar jetcobot.json."""
 import argparse
 import csv
 import json
@@ -6,10 +6,13 @@ import math
 from pathlib import Path
 from statistics import median
 
+# Estados medidos: abierta, vacía (sin pieza) y con_pieza.
 ESTADOS = ('abierta', 'vacia', 'con_pieza')
+# Columnas del CSV J09-J11.
 CAMPOS = ('estado', 'repeticion', 'consigna', 'velocidad', 'lectura', 'duracion_s', 'observacion_confirmada')
 
 
+# Crea un CSV con n repeticiones vacías por estado.
 def plantilla(ruta, n=5):
     ruta = Path(ruta)
     ruta.parent.mkdir(parents=True, exist_ok=True)
@@ -21,6 +24,7 @@ def plantilla(ruta, n=5):
                 w.writerow({'estado': estado, 'repeticion': i})
 
 
+# Lectura típica y tolerancia por estado (solo filas confirmadas a la vista); `margen` se suma al error observado.
 def analizar(filas, margen, minimo=5):
     if not math.isfinite(margen) or margen <= 0:
         raise ValueError('El margen adicional debe ser positivo y finito')
@@ -62,6 +66,7 @@ def analizar(filas, margen, minimo=5):
     return dict(modo='analisis_offline', estadisticas=stats, separacion_cierre=separacion, margen_adicional=margen, tolerancia_candidata=tol, motivos_bloqueo=razones, propuesta_pinza=propuesta, advertencia='Propuesta preliminar; validar con hardware autorizado y ensayos independientes. No modifica configuraciones.')
 
 
+# CLI con subcomandos plantilla y analizar.
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     sub = p.add_subparsers(dest='accion', required=True)

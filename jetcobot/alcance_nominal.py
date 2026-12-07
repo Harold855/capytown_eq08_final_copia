@@ -1,33 +1,20 @@
-"""Estudio de alcance con un URDF, sin brazo, sin ROS y sin MoveIt.
-
-Lee la cadena articular de un URDF plano (no xacro), resuelve IK numérica de posición con la
-herramienta vertical hacia abajo (giro de muñeca libre) y dice si cada punto de la cuna es
-alcanzable dentro de los límites articulares del modelo.
-
-Es un FILTRO PREVIO del modelo, no una prueba del brazo real: no comprueba colisiones de los
-eslabones, ni trayectorias, ni la calibración del firmware. Eso lo hacen `comprobar_modelo`,
-`editor_mesas planificar` y `editor_mesas verificar`.
-
-Geometría de entrada (metros, marco de la base del brazo; z = 0 en la cara de apoyo de la base):
-  --dock X Y YAW   origen nominal del carro en la base del brazo (yaw en grados)
-  --cuna X Y Z     punto de agarre en el marco del carro
-  --tcp L          distancia de la brida al punto de agarre, a lo largo del eje de la herramienta
-Sin --dock/--cuna usa la geometría NOMINAL del HTML del reto (no medida). Ver --help.
-"""
+"""Estudio de alcance con el URDF (sin brazo ni ROS): cinemática directa/inversa y casos de tolerancia del carro."""
 import argparse
 import json
 import sys
-import xml.etree.ElementTree as ET
+import xml.etree.ElementTree as ET  # lee el URDF
 from math import cos, degrees, hypot, radians, sin
 
-import numpy as np
+import numpy as np  # matrices y mínimos cuadrados amortiguados
 
 # Geometría NOMINAL del HTML (sección 4): NO son mediciones.
 #   brazo a la derecha del carro (yaw -90°: la derecha del carro apunta a la base), eje a 29 cm del centro del dock, cuna a 11 cm del centro del carro hacia el brazo
 #   (18 cm del eje), cara de la mesa a 15,8 cm del piso y cuna a unos 11 cm del piso.
+# Posición nominal supuesta: dock y cuna (m, grados); la cuna es provisional.
 NOMINAL = {"dock": (0.29, 0.0, -90.0), "cuna": (0.0, -0.11, -0.048)}
 
 
+# Roll/pitch/yaw -> matriz 3x3.
 def rpy_a_matriz(r, p, y):
     cr, sr, cp, sp, cy, sy = cos(r), sin(r), cos(p), sin(p), cos(y), sin(y)
     return np.array([[cy * cp, cy * sp * sr - sy * cr, cy * sp * cr + sy * sr],
@@ -35,6 +22,7 @@ def rpy_a_matriz(r, p, y):
                      [-sp, cp * sr, cp * cr]])
 
 
+# Matriz 4x4 de una articulación fija del URDF.
 def homogenea(xyz, rpy):
     t = np.eye(4)
     t[:3, :3] = rpy_a_matriz(*rpy)
@@ -42,6 +30,7 @@ def homogenea(xyz, rpy):
     return t
 
 
+# Rotación de q radianes alrededor de un eje.
 def rotacion_eje(eje, q):
     eje = np.asarray(eje, float) / np.linalg.norm(eje)
     k = np.array([[0, -eje[2], eje[1]], [eje[2], 0, -eje[0]], [-eje[1], eje[0], 0]])
@@ -50,10 +39,12 @@ def rotacion_eje(eje, q):
     return t
 
 
+# Lee 'x y z' de un atributo URDF.
 def numeros(texto, defecto):
     return [float(v) for v in texto.split()] if texto else defecto
 
 
+# Cadena serie base -> punta del URDF.
 class Cadena:
     """Cadena serie desde `base` hasta `punta` leída del URDF."""
 
@@ -82,6 +73,7 @@ class Cadena:
         self.inferior = np.array([j["limite"][0] if j["limite"] else -np.pi for j in self.moviles])
         self.superior = np.array([j["limite"][1] if j["limite"] else np.pi for j in self.moviles])
 
+    # Cinemática directa: posición del punto a `tcp` metros por el eje de la herramienta.
     def fk(self, q, tcp, eje_herramienta="z"):
         t, i = np.eye(4), 0
         for j in self.juntas:
@@ -93,6 +85,7 @@ class Cadena:
         eje = signo * t[:3, "xyz".index(eje_herramienta[-1])]
         return t[:3, 3] + tcp * eje, eje
 
+    # IK numérica con herramienta hacia abajo y 3° de margen a los límites.
     def ik_vertical(self, objetivo, tcp, intentos=40, iteraciones=200, semilla=0, eje_herramienta="z"):
         """Posición = objetivo y eje de herramienta hacia -z. Devuelve (q, error_m, error_deg) del mejor intento."""
         rng = np.random.default_rng(semilla)
@@ -101,6 +94,7 @@ class Cadena:
         margen = radians(3)
         lo, hi = self.inferior + margen, self.superior - margen
 
+        # error de posición + 0,1 · error de orientación
         def residuo(q):
             p, z = self.fk(q, tcp, eje_herramienta)
             return np.concatenate([p - objetivo, 0.1 * (z - abajo)])
@@ -128,6 +122,7 @@ class Cadena:
         return mejor
 
 
+# Misma composición que Mesa.cuna: dock · pose · cuna.
 def cuna_en_base(dock, cuna, dx, dy, dth):
     """Misma composición que app_equipo.geometria.Mesa.cuna: T_B_C = T_B_D · T_D_R · T_R_C."""
     bx, by, byaw = dock
@@ -138,6 +133,7 @@ def cuna_en_base(dock, cuna, dx, dy, dth):
     return np.array([bx + rx * cos(b) - ry * sin(b), by + rx * sin(b) + ry * cos(b), cz])
 
 
+# Centro y 8 direcciones a ±4 cm, cada una con ±6°.
 def casos_tolerancia(radio=0.04, angulo=6.0, direcciones=8):
     """Centro, ±4 cm en 8 direcciones (incluye diagonales del círculo) y cada uno con ±6°."""
     casos = [(0., 0., 0.), (0., 0., angulo), (0., 0., -angulo)]
@@ -148,6 +144,7 @@ def casos_tolerancia(radio=0.04, angulo=6.0, direcciones=8):
     return casos
 
 
+# CLI: --eje elige el eje de la herramienta (+x de 6_Link en este URDF).
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("urdf", help="URDF plano (generar con xacro si hace falta)")

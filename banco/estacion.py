@@ -1,4 +1,4 @@
-"""Ensayo aislado de una maniobra JetCobot con un brazo de banco."""
+"""Corre un intercambio de una estación en el banco sintético y muestra los pasos."""
 import argparse
 from dataclasses import asdict
 import json
@@ -9,6 +9,7 @@ from app_equipo.geometria import PoseDock, cargar_mesa
 from .tanda import BrazoBanco, Reloj, mesa_ficticia
 
 
+# CLI: estación, --ranura y --pose (dx dy dth).
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("estacion", type=int, choices=range(1,5))

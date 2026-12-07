@@ -1,31 +1,38 @@
+# Introduce, revisa, planifica y verifica las poses de configuracion/mesas.json (herramienta de las 4 estaciones).
 from contextlib import nullcontext
 """Introduce y verifica las poses de configuracion/mesas.json y las convierte en configuraciones articulares verificadas."""
 import argparse
 from datetime import datetime
-import hashlib
+import hashlib  # huella SHA-256 de las poses de una estación
 import json
 import os
 from pathlib import Path
-import re
+import re  # interpreta los nombres de pose (entrega2, recepcion3...)
 from time import monotonic
 
 from app_equipo.adaptador import PuertoConfirmado
-from app_equipo.estrategia import INTERCAMBIOS, planificar
-from app_equipo.geometria import PoseDock, Punto, angulo, cargar_mesa, formatear, rotar
+from app_equipo.estrategia import INTERCAMBIOS, planificar  # plan de movimientos de cada rol
+from app_equipo.geometria import PoseDock, Punto, angulo, cargar_mesa, formatear, rotar  # PoseDock: pose del carrito; Punto: pose del TCP; rotar: giro 2D
 from .brazo import abrir_brazo, cargar_config
 from .seguridad import confirmar_zona, protegido
-from .comprobar_modelo import modelo_valido
+from .comprobar_modelo import modelo_valido  # exige haber comparado MoveIt con el firmware
 from .moveit import abrir_moveit
 
+# ninguna articulación a menos de 3° de su límite
 MARGEN_ARTICULAR_DEG = 3.
-PUERTO = PuertoConfirmado  # se sustituye en las pruebas por uno con reloj virtual
+PUERTO = PuertoConfirmado  # se sustituye en las pruebas por uno con reloj virtual  # puerto con confirmación física (las pruebas lo cambian)
+# mínimo 25 mm entre ranuras (en el plano)
 SEPARACION_MIN_M = .025
+# el plano de tránsito debe quedar 3 cm sobre las piezas
 MARGEN_TRANSITO_M = .03
+# inclinación rx/ry permitida respecto a la del brazo
 TOLERANCIA_INCLINACION_DEG = 3.
+# Desviaciones extremas del carro a verificar: ±4 cm y ±6°.
 POSES_EXTREMAS = (PoseDock(.04, 0, 0), PoseDock(-.04, 0, 0), PoseDock(0, .04, 0), PoseDock(0, -.04, 0),
                   PoseDock(0, 0, 6.), PoseDock(0, 0, -6.))
 
 
+# Nombres de las poses de una estación según su rol.
 def nombres(estacion):
     """Nombres de las poses que hay que dar en una estación, en el orden del asistente."""
     entrada, salida = INTERCAMBIOS[estacion]
@@ -45,6 +52,7 @@ def _lugar(nombre):
     raise ValueError(f"Pose desconocida: {nombre}")
 
 
+# 'x y z rx ry rz' (mm y grados) -> Punto.
 def parsear_pose(texto):
     """'x y z rx ry rz' con x, y, z en mm y rx, ry, rz en grados → Punto (m y grados)."""
     numeros = re.findall(r"[-+]?\d+(?:[.,]\d+)?(?:[eE][-+]?\d+)?", texto)
@@ -59,6 +67,7 @@ def desde_brazo(coords_mm_deg):
     return Punto(x / 1000, y / 1000, z / 1000, rz, rx, ry)
 
 
+# Escribe la pose en el JSON como [x,y,z,rx,ry,rz] en metros y grados.
 def asignar(datos, estacion, nombre, punto):
     """Escribe la pose como [x, y, z, rx, ry, rz] (m y grados). `reposo` fija también z_transito."""
     est = datos[f"E{estacion}"]
@@ -85,6 +94,7 @@ def faltan(datos, estacion):
     return [n for n in nombres(estacion) if obtener(datos, estacion, n) is None]
 
 
+# Guarda con copia .bak y escritura atómica.
 def guardar(ruta, datos):
     """Escritura atómica con copia .bak: un corte no deja el JSON a medias."""
     ruta = Path(ruta)
@@ -96,6 +106,7 @@ def guardar(ruta, datos):
 
 
 # ------------------------------------------------------------------ revisión sin brazo
+# (faltan, errores, avisos): poses pendientes, inclinación, caja de trabajo, separación y tránsito.
 def revisar_estacion(datos, estacion, cfg=None):
     """(faltan, errores, avisos) de una estación. Los errores impiden usar la mesa; los avisos piden mirar."""
     pendientes = faltan(datos, estacion)
@@ -145,6 +156,7 @@ def clave(coords_mm_deg):
     return ",".join(f"{v:.1f}" for v in coords_mm_deg)
 
 
+# Secuencias reposo -> traslados -> reposo de cada ranura (y de los casos extremos).
 def secuencias(mesa, estacion, ranuras, extremos):
     """Cada caso comienza y termina en reposo y conserva sus puntos repetidos."""
     casos = [(r, PoseDock(0, 0, 0)) for r in ranuras]
@@ -167,6 +179,7 @@ def cargar_articulares(ruta):
     return json.loads(ruta.read_text(encoding="utf-8")) if ruta.is_file() else {}
 
 
+# Qué puntos aún no tienen configuración articular verificada con el brazo.
 def revisar_articulares(articulares, estacion, puntos, puerto, limites=None, tol_mm=2., tol_deg=2.):
     """Qué puntos de la secuencia no tienen configuración articular verificada o la tienen mala."""
     reg = articulares.get(f"E{estacion}", {})
@@ -187,6 +200,7 @@ def cerca(angulos, limites, margen=MARGEN_ARTICULAR_DEG):
     return [i + 1 for i, (a, (lo, hi)) in enumerate(zip(angulos, limites)) if a - lo < margen or hi - a < margen]
 
 
+# Quita puntos repetidos para no repetir la verificación física.
 def puntos_unicos(puntos):
     """La verificación física no necesita repetir un punto ya alcanzado: conserva el primer orden."""
     vistos, salida = set(), []
@@ -197,6 +211,7 @@ def puntos_unicos(puntos):
     return salida
 
 
+# Mueve el brazo punto a punto, lee ángulos y error residual y se detiene al primer fallo.
 def verificar_en_brazo(puerto, brazo, estacion, puntos, articulares, guardar_articulares, plazo_s=15., ahora=datetime.now,
                        limites=None, avisar=print):
     """Mueve el brazo a cada punto (en orden), lee dónde quedó y qué ángulos tiene, y lo guarda.
@@ -230,11 +245,13 @@ def verificar_en_brazo(puerto, brazo, estacion, puntos, articulares, guardar_art
     return hechos, fallos
 
 
+# Hash de las poses: una planificación solo vale para esas poses.
 def huella_estacion(datos, estacion):
     """Hash de las poses de una estación: una planificación vale solo para estas poses."""
     return hashlib.sha256(json.dumps(datos[f"E{estacion}"], sort_keys=True).encode()).hexdigest()
 
 
+# Casos sin planificar en MoveIt con las poses actuales.
 def revisar_trayectorias(informe, estacion, esperados, huella):
     """Qué casos de la secuencia no están planificados en MoveIt con las poses actuales."""
     reg = informe.get("estaciones", {}).get(f"E{estacion}")
@@ -255,12 +272,14 @@ def tabla_poses(datos, estacion):
     return filas
 
 
+# Inversa de Mesa.cuna: de una lectura TCP de la cuna a su pose en el carro.
 def cuna_relativa(dock, tcp):
     """Inversa de la transformación planar de Mesa.cuna para un carro en la cruz del dock."""
     x, y = rotar(tcp.x - dock.x, tcp.y - dock.y, -dock.yaw)
     return Punto(x, y, tcp.z - dock.z, angulo(tcp.yaw - dock.yaw), tcp.rx, tcp.ry)
 
 
+# Recorre las poses que faltan (tecleadas o capturadas del brazo con Enter).
 def asistente(datos, estacion, pedir, escribir, leer_brazo=None, soltar=None, recuperar=None):
     """Recorre las poses que faltan. Con brazo, Enter captura la pose actual; sin él, se teclea 'x y z rx ry rz'."""
     for n in faltan(datos, estacion):
@@ -298,6 +317,7 @@ def asistente(datos, estacion, pedir, escribir, leer_brazo=None, soltar=None, re
     return datos
 
 
+# CLI con subcomandos: mostrar, revisar, introducir, cuna-desde-tcp, asistente, planificar, verificar.
 def main(argv=None, pedir=input):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--mesas", type=Path, default=Path("configuracion/mesas.json"))
@@ -465,6 +485,7 @@ def main(argv=None, pedir=input):
     return 0 if casos and all(c["ok"] for c in casos) else 1
 
 
+# Subcomando verificar: exige zona libre, carro en el dock y paro a mano.
 def verificar_fisico(p, args, datos, cfg, cdatos, articulares, limites, pedir=input):
     """Mueve el brazo por la secuencia (cinemática inversa del firmware) y guarda ángulos y error residual."""
     if not args.zona_segura:

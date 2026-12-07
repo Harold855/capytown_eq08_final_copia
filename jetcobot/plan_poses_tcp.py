@@ -1,19 +1,13 @@
-"""Plan de medición del TCP: qué movimientos hacer para que `ajustar_tcp` pueda concluir. No mueve el brazo.
-
-  python -m jetcobot.plan_poses_tcp --inicio 2.72 0.08 -0.61 -1.14 -0.08 -44.2 [--amplitud 18] [--salida plan.json]
-`ajustar_tcp` necesita ≥8 poses distintas y que cada articulación varíe ≥15°. Sin liberar torque (no hay
-recuperación validada) las poses se alcanzan con `control_articular`, que mueve UNA articulación y vuelve: el plan es
-una estrella de ±amplitud alrededor de la pose inicial. Cada orden pide su confirmación humana y comprueba reposo,
-pinza abierta y margen; este plan solo las ordena y descarta las que dejarían una articulación sin margen.
-Con datos sintéticos sin ruido la estrella identifica TCP y convención (tests/test_plan_poses_tcp.py); con el brazo
-real el ruido y el modelo decidirán, y `ajustar_tcp` lo dirá."""
+"""Genera la lista de movimientos (estrella de ±amplitud por articulación) que necesita ajustar_tcp; no mueve el brazo."""
 import argparse
 import json
 from pathlib import Path
 
+# margen a límites 5°; paso máx. 30°; cada articulación debe variar 15°; mínimo 8 poses
 MARGEN_DEG, MAX_DELTA_DEG, MIN_VARIACION_DEG, MIN_POSES = 5., 30., 15., 8
 
 
+# Devuelve (pasos de control_articular, poses resultantes, avisos).
 def plan(inicio, limites, amplitud=18., carpeta="resultados/tcp", velocidad=5):
     """(pasos, poses, avisos). Un paso = una orden de control_articular; `poses` son las alcanzadas (incluida la inicial)."""
     if len(inicio) != 6 or not MIN_VARIACION_DEG <= amplitud <= MAX_DELTA_DEG:
@@ -45,6 +39,7 @@ def plan(inicio, limites, amplitud=18., carpeta="resultados/tcp", velocidad=5):
     return pasos, poses, avisos
 
 
+# CLI: --inicio con los 6 ángulos actuales (de diagnostico).
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--inicio", type=float, nargs=6, required=True, metavar="J", help="ángulos actuales (°), de `diagnostico`")

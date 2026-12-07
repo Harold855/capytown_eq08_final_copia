@@ -1,15 +1,17 @@
-"""IK y trayectorias (cartesianas y, si hace falta, articulares) usando la escena cargada en move_group."""
-from contextlib import contextmanager
-from copy import deepcopy
+"""Planifica con MoveIt 2 (servicios IK, FK, camino cartesiano y validez); sirve de validador de poses, no ejecuta en el brazo real."""
+from contextlib import contextmanager  # abrir_moveit se usa con `with`
+from copy import deepcopy  # copias de estados articulares sin alterar el original
 from dataclasses import dataclass
-from math import ceil, cos, radians, sin
+from math import ceil, cos, radians, sin  # ceil: pasos de interpolación; cos/sin: cuaternión
 from time import monotonic
 
 from app_equipo.geometria import finitos
-from app_equipo.puerto import comprobar_envio
+from app_equipo.puerto import comprobar_envio  # plazo e interrupción antes de cada llamada
 
 
 @dataclass(frozen=True)
+# Un tramo planificado: destino, articulaciones, estados inicial/final y trayectoria.
+# modo/fraccion: se anota si el tramo fue recto («cartesiano») o articular.
 class TramoPlaneado:
     punto: object
     articulaciones: tuple
@@ -20,6 +22,7 @@ class TramoPlaneado:
     fraccion: float = 1.       # fracción cartesiana que logró MoveIt (<1 solo en tramos articulares)
 
 
+# Posiciones articulares (rad) de las articulaciones pedidas.
 def posiciones(estado, nombres):
     j = estado.joint_state
     if len(j.name) != len(j.position) or len(set(j.name)) != len(j.name):
@@ -30,10 +33,12 @@ def posiciones(estado, nombres):
     return tuple(q[n] for n in nombres)
 
 
+# ¿Dos configuraciones articulares están a menos de `tolerancia`?
 def cercanas(a, b, tolerancia):
     return len(a) == len(b) and all(abs(x-y) <= tolerancia for x,y in zip(a,b))
 
 
+# Alarga los tiempos de la trayectoria por `factor` (escala de velocidad).
 def temporizar(muestras, factor):
     anterior = -1
     for punto in muestras:
@@ -48,12 +53,14 @@ def temporizar(muestras, factor):
             punto.accelerations = [a * factor**2 for a in punto.accelerations]
 
 
+# Tramos solo verticales (subir/bajar) nunca se resuelven por espacio articular.
 def solo_z(a, b):
     """True si ir de `a` a `b` solo cambia la altura: esos tramos nunca deben cambiar de configuración del brazo."""
     return (a is not None and a.rx == b.rx and a.ry == b.ry
             and all(abs(u - v) < 1e-6 for u, v in ((a.x, b.x), (a.y, b.y), (a.yaw, b.yaw))))
 
 
+# Punto del equipo -> mensaje Pose de ROS.
 def pose_ros(punto, inclinacion, tipo):
     rx, ry = (punto.rx, punto.ry) if punto.rx is not None else inclinacion
     if not finitos(rx, ry):
@@ -76,6 +83,7 @@ class _Pose:
         self.orientation = type("O", (), {})()
 
 
+# Orientación (rx, ry, rz) -> cuaternión, igual que usa el firmware.
 def cuaternion(punto, inclinacion):
     """(x, y, z, w) con el que se envía `punto` a MoveIt: la misma convención que usan IK y caminos cartesianos."""
     p = pose_ros(punto, inclinacion, _Pose)
@@ -83,9 +91,11 @@ def cuaternion(punto, inclinacion):
     return o.x, o.y, o.z, o.w
 
 
+# Campos de moveit.json que no pueden quedar sin medir.
 CLAVES = ("grupo", "base", "tcp", "envolvente_adjunta")
 
 
+# Revisa moveit.json sin ROS: grupo, articulaciones, TCP, envolvente y límites.
 def validar_datos(datos):
     """Comprueba configuracion/moveit.json sin ROS; lanza ValueError si falta algo por completar o medir."""
     numeros = [datos[k] for k in ("paso_m", "salto_max_rad", "escala_velocidad", "plazo_s", "tolerancia_articular_rad")]
@@ -105,11 +115,13 @@ def validar_datos(datos):
         raise ValueError("Completar el grupo, TCP, articulaciones, escena y parámetros de MoveIt")
 
 
+# Cliente de los servicios de move_group (IK, FK, camino cartesiano, validez de estado, escena).
 class PlanificadorMoveIt:
     reserva = 0.   # segundos que se reservan al ejecutar para la pinza
     articular = False   # si MoveIt no halla el camino recto, ir por espacio articular (IK sembrada + muestras validadas)
     girar = None   # función(timeout_s) que deja avanzar a un executor ajeno; sin ella se usa rclpy.spin_once
 
+    # nodo: nodo ROS 2; datos: moveit.json; inclinacion: (rx, ry) de la herramienta; girar: spin de un executor ajeno.
     def __init__(self, nodo, datos, inclinacion, girar=None):
         from geometry_msgs.msg import Pose
         from moveit_msgs.msg import PlanningSceneComponents, RobotTrajectory
@@ -141,9 +153,11 @@ class PlanificadorMoveIt:
         self._servicios = {k: (tipo, nodo.create_client(tipo, datos["servicios"][k]))
                            for k, tipo in servicios.items()}
 
+    # Construye la petición vacía de un servicio.
     def _peticion(self, servicio):
         return self._servicios[servicio][0].Request()
 
+    # Llama a un servicio con plazo y cancelación.
     def _servicio(self, servicio, peticion, limite, cancelar):
         import rclpy
 
@@ -172,10 +186,12 @@ class PlanificadorMoveIt:
                 cliente.remove_pending_request(futuro)
 
     @staticmethod
+    # Resumen de la escena de colisión (huella de objetos).
     def geometria_escena(escena):
         return (escena.world, escena.robot_state.attached_collision_objects,
                 escena.allowed_collision_matrix, escena.link_padding, escena.link_scale, escena.fixed_frame_transforms)
 
+    # Lee la escena de move_group y comprueba los objetos requeridos y la envolvente.
     def leer_escena(self, limite, cancelar):
         req = self._peticion("escena")
         req.components.components = self._componentes
@@ -187,6 +203,7 @@ class PlanificadorMoveIt:
         posiciones(escena.robot_state, self.articulaciones)
         return escena
 
+    # Pose del TCP del modelo para ángulos q (rad).
     def fk_tcp(self, escena, q, limite, cancelar=None):
         """Pose del TCP según el modelo para las articulaciones `q` (rad): ((x, y, z) en m, (x, y, z, w))."""
         estado = deepcopy(escena.robot_state)
@@ -204,12 +221,14 @@ class PlanificadorMoveIt:
         o = p.pose.orientation
         return (p.pose.position.x, p.pose.position.y, p.pose.position.z), (o.x, o.y, o.z, o.w)
 
+    # ¿El estado es válido (sin colisión ni autocolisión)?
     def _valido(self, estado, limite, cancelar):
         req = self._peticion("estado")
         req.robot_state, req.group_name = estado, self.grupo
         if self._servicio("estado", req, limite, cancelar).valid is not True:
             raise ValueError("Estado articular inválido o en colisión")
 
+    # Cinemática inversa sin colisiones, sembrada con el estado anterior.
     def _ik(self, semilla, punto, limite, cancelar):
         """Estado articular (RobotState) que alcanza `punto`, sin colisiones, partiendo de la semilla `semilla`."""
         req = self._peticion("ik")
@@ -225,6 +244,7 @@ class PlanificadorMoveIt:
             raise ValueError("MoveIt no halló una IK libre de colisiones")
         return respuesta.solution
 
+    # IK de la pose de reposo (inicio de cada secuencia).
     def resolver_reposo(self, escena, punto, limite, cancelar):
         try:
             solucion = self._ik(escena.robot_state, punto, limite, cancelar)
@@ -236,11 +256,13 @@ class PlanificadorMoveIt:
         return estado
 
     @staticmethod
+    # Copia el estado con nuevas posiciones articulares.
     def _aplicar_articulaciones(estado, nombres, nuevas):
         cambios = dict(zip(nombres, nuevas))
         estado.joint_state.position = [cambios.get(n, q) for n,q in
                                        zip(estado.joint_state.name, estado.joint_state.position)]
 
+    # Camino recto del TCP; devuelve trayectoria y fracción lograda (<1 = incompleto).
     def _cartesiano(self, estado, punto, limite, cancelar):
         req = self._peticion("tramo")
         req.header.frame_id = self.base
@@ -257,6 +279,7 @@ class PlanificadorMoveIt:
             req.max_acceleration_scaling_factor = self.escala
         return self._servicio("tramo", req, limite, cancelar), escala_nativa
 
+    # Alternativa por espacio articular: no conserva la orientación y valida muestra a muestra.
     def _articular(self, estado, punto, limite, cancelar):
         """RobotTrajectory por espacio articular: IK sembrada con `estado` e interpolación lineal en el espacio
         de articulaciones, con cada muestra validada contra colisiones. El TCP NO sigue una recta."""
@@ -282,6 +305,7 @@ class PlanificadorMoveIt:
         tray.joint_trajectory.points = muestras
         return tray
 
+    # Planifica toda la secuencia; la semilla de un tramo es el final del anterior.
     def planificar(self, estado, puntos, limite, cancelar=None):
         """Conserva cada destino. La semilla de un tramo es el final del anterior.
 
@@ -333,6 +357,7 @@ class PlanificadorMoveIt:
 
 
 @contextmanager
+# Contexto que crea el planificador (y el nodo si no se da) y lo cierra al salir.
 def abrir_moveit(datos, inclinacion, nodo=None, girar=None):
     """Planificador sobre `nodo` (si se da) o sobre un nodo propio. Solo inicia y cierra rclpy si lo inició él.
 
@@ -356,6 +381,7 @@ def abrir_moveit(datos, inclinacion, nodo=None, girar=None):
             rclpy.shutdown()
 
 
+# Segundos que tardaría la secuencia planificada.
 def duracion_s(tramos):
     """Segundos que tardará en ejecutarse la secuencia planificada (suma del tiempo final de cada trayectoria)."""
     total = 0.
@@ -367,6 +393,7 @@ def duracion_s(tramos):
     return total
 
 
+# HIPÓTESIS: ejecuta por un puerto autorizado las trayectorias que aprobó MoveIt (la API oficial no existe aún).
 class PuertoConTrayectorias:
     """Ejecuta por el puerto autorizado las mismas trayectorias que aprobó MoveIt."""
     def __init__(self, planificador, puerto_autorizado, caja):
@@ -377,6 +404,7 @@ class PuertoConTrayectorias:
         self._tramos, self._i, self._escena = [], 0, None
         self.duracion_estimada_s = None
 
+    # Espera a que el estado articular sea estable.
     def _posicion_quieta(self, nombres, limite, cancelar):
         comprobar_envio(limite - monotonic(), cancelar)
         q = self.puerto.estado_articular(plazo_s=limite - monotonic(), cancelar=cancelar)
@@ -385,6 +413,7 @@ class PuertoConTrayectorias:
         comprobar_envio(limite - monotonic(), cancelar)
         return tuple(q[n] for n in nombres)
 
+    # Planifica todo antes de mover y comprueba que cabe en el plazo (suma `reserva_s` de la pinza).
     def validar_recorrido(self, puntos, *, plazo_s=None, cancelar=None):
         self._tramos, self._i, self._escena = [], 0, None
         self.duracion_estimada_s = None
@@ -409,6 +438,7 @@ class PuertoConTrayectorias:
         self._escena = deepcopy(self.plan.geometria_escena(escena))
         return True
 
+    # Ejecuta el tramo ya planificado y confirma el estado final.
     def mover(self, punto, *, plazo_s=None, cancelar=None):
         plazo = self.plan.plazo if plazo_s is None else plazo_s
         comprobar_envio(plazo, cancelar)
@@ -434,6 +464,7 @@ class PuertoConTrayectorias:
         self._i += 1
         return True
 
+    # Delegan en el puerto autorizado.
     def abrir(self, **opciones):
         comprobar_envio(opciones.get("plazo_s"), opciones.get("cancelar"))
         return self.puerto.abrir(**opciones)

@@ -1,21 +1,24 @@
-"""Revisa que las configuraciones estén completas y sean coherentes."""
+"""Revisa qué falta o es inválido en los JSON de configuracion/ (null = sin medir); no mueve nada."""
 import argparse
 import json
 from pathlib import Path
 
-from app_equipo.geometria import cargar_mesa
-from roscar.nucleo.carrera import Carrera
+from app_equipo.geometria import cargar_mesa  # valida que las mesas se puedan construir
+from roscar.nucleo.carrera import Carrera  # construye la carrera para comprobar los parámetros del carro
 from roscar.nucleo.movimiento import Limites, Sintonizacion
 from roscar.nucleo.navegacion import Escalas, Marco
 
+# Archivo de configuración que revisa cada comprobación.
 ARCHIVOS = {"roscar": "roscar1.json", "ros": "ros.json", "vision": "vision.json", "mesas": "mesas.json",
             "evidencia": "evidencia.json", "jetcobot": "jetcobot.json", "moveit": "moveit.json"}
 
 
+# Campos que pueden seguir en null sin bloquear.
 OPCIONALES = ("presupuesto.", "limites_articulares_deg", "puerto_serie", "baudios",
               "pinza.orden_abrir", "pinza.orden_cerrar", "pinza.velocidad")  # topes sin medir no se vigilan; el resto lo da el diagnóstico o la línea de comandos
 
 
+# Rutas de los campos obligatorios todavía en null.
 def pendientes(valor, ruta=""):
     """Rutas de los campos obligatorios todavía en null."""
     if valor is None:
@@ -29,10 +32,12 @@ def pendientes(valor, ruta=""):
             yield from pendientes(v, f"{ruta}[{i}]")
 
 
+# ¿No queda ningún null obligatorio?
 def completo(valor):
     return not any(True for _ in pendientes(valor))
 
 
+# Ejecuta una construcción y devuelve el error como texto si falla.
 def _intentar(descripcion, construir):
     try:
         construir()
@@ -41,6 +46,7 @@ def _intentar(descripcion, construir):
     return []
 
 
+# Valores incoherentes de roscar1.json (código alternativo del carro).
 def invalidos_roscar(d):
     errores = []
     equipo = d["equipo"]
@@ -73,6 +79,7 @@ def invalidos_roscar(d):
     return errores
 
 
+# Tópicos y dominios ROS.
 def invalidos_ros(d, roscar):
     errores = []
     for clave in ("odom", "imagen", "entrada_mux"):
@@ -95,6 +102,7 @@ def invalidos_ros(d, roscar):
     return errores
 
 
+# Cámara y tags.
 def invalidos_vision(d):
     errores = []
     ids = [e["id_tag"] for e in d["estaciones"].values() if e["id_tag"] is not None]
@@ -111,6 +119,7 @@ def invalidos_vision(d):
     return errores
 
 
+# Carpeta y archivos de evidencia.
 def invalidos_evidencia(d):
     errores = []
     if not d["bag_topicos"] or not all(isinstance(t, str) and t.startswith("/") for t in d["bag_topicos"] + d["bag_opcionales"]):
@@ -123,6 +132,7 @@ def invalidos_evidencia(d):
     return errores
 
 
+# jetcobot.json: velocidades, tolerancias y lecturas de pinza distinguibles.
 def invalidos_jetcobot(d):
     if not completo({k: v for k, v in d.items() if k not in ("limites_articulares_deg", "puerto_serie", "baudios")}):
         return []
@@ -137,6 +147,7 @@ def invalidos_jetcobot(d):
     return []
 
 
+# moveit.json: grupo, articulaciones y parámetros de planificación.
 def invalidos_moveit(d):
     if not all(isinstance(d[k], str) and d[k] for k in ("grupo", "base", "tcp", "envolvente_adjunta")) or not d["articulaciones"]:
         return []   # todavía por completar: se informa como pendiente
@@ -148,6 +159,7 @@ def invalidos_moveit(d):
     return []
 
 
+# mesas.json: poses y ranuras de cada estación.
 def invalidos_mesas(d):
     errores = []
     for nombre, datos in d.items():
@@ -156,6 +168,7 @@ def invalidos_mesas(d):
     return errores
 
 
+# Devuelve {archivo: (pendientes, inválidos)}.
 def revisar(carpeta):
     """Devuelve {archivo: (pendientes, invalidos)}."""
     datos = {k: json.loads((Path(carpeta) / f).read_text(encoding="utf-8")) for k, f in ARCHIVOS.items()}
@@ -171,6 +184,7 @@ def revisar(carpeta):
             for k in ARCHIVOS}
 
 
+# Lo que impide correr la carrera (las mesas del brazo no cuentan).
 def bloqueos(roscar, ros, vision):
     """Pendientes e inválidos que impiden correr la carrera (las mesas del brazo no cuentan)."""
     mensajes = [f"falta {origen}.{ruta}" for origen, d in (("roscar1", roscar), ("ros", ros), ("vision", vision))
@@ -178,6 +192,7 @@ def bloqueos(roscar, ros, vision):
     return mensajes + invalidos_roscar(roscar) + invalidos_ros(ros, roscar) + invalidos_vision(vision)
 
 
+# CLI: `--parcial` solo informa lo pendiente.
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--carpeta", default="configuracion")

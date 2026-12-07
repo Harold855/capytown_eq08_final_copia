@@ -1,29 +1,26 @@
-"""Port a Python del simulador de la pestaña «Simulador» del HTML del docente, para la predicción firmada.
-
-  python -m roscar.herramientas.simulador_prediccion --tswap 6 --semilla 28 --vueltas 4
-  python -m roscar.herramientas.simulador_prediccion --sd 1,1 --sa=-1 ... --json   (los negativos con coma: --sa=-0,3)
-
-Reproduce el bloque `SIM-START … SIM-END` del HTML (mismo generador mulberry32, mismas fórmulas y mismo orden de
-llamadas al azar), así que una semilla da la misma corrida que la página. Calcula lo que la página no muestra directo:
-reintentos totales y tiempo de cada vuelta. La tabla «40 corridas» usa las semillas `semilla·1000 + n` (n = 1…40).
-Constantes del simulador, no ajustables: v = 0,10 m/s, ω = 0,5 rad/s, tolerancia angular 6°, +4 s por reintento.
-El simulador no modela fallos del brazo: el único dato del brazo es el tiempo de intercambio (`tswap`).
-Sin pit no hay reintentos: una llegada fuera de tolerancia es una pieza caída (`llegadas_fuera_de_tolerancia`)."""
+"""Port a Python del simulador oficial (pestaña Simulador): reintentos totales y tiempo por vuelta para la predicción firmada."""
 import argparse
 import json
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass  # Parametros como estructura simple
 
+# grados -> radianes
 DEG = math.pi / 180
+# Docks E1-E4 en el mapa (m).
 DOCKS = ((.40, .40), (2.40, .40), (2.40, 2.40), (.40, 2.40))
 NOMH = (-math.pi / 2, 0., math.pi / 2, math.pi)           # rumbo nominal al llegar a cada dock
+# lado del circuito: 2,0 m
 SIDE = DOCKS[1][0] - DOCKS[0][0]
+# Constantes fijas: v (m/s), w (rad/s), tolerancia angular (°) y segundos extra por reintento.
 V, W, HTOL, RETRY_T = .10, .5, 6., 4.
+# Nombre de la estrategia -> modo interno del simulador.
 MODOS = {"sin_pit": "open", "reset": "reset", "recal": "recal"}
+# máscara de 32 bits: reproduce la aritmética entera de JavaScript
 _M = 0xFFFFFFFF
 
 
 @dataclass
+# Los parámetros ajustables de la página: errores de escala, ruidos, alfa, tolerancia, tiempo de intercambio, vueltas y semilla.
 class Parametros:
     sd: float = 1.          # error real de escala, distancia (%)
     sa: float = -1.2        # error real de escala, giro (%)
@@ -37,10 +34,12 @@ class Parametros:
     seed: int = 7
 
 
+# Math.imul de JavaScript (producto de 32 bits).
 def _imul(a, b):
     return (a * b) & _M
 
 
+# Generador pseudoaleatorio de la página: misma semilla -> misma corrida.
 def mulberry32(semilla):
     estado = [semilla & _M]
 
@@ -53,6 +52,7 @@ def mulberry32(semilla):
     return siguiente
 
 
+# Números uniformes y normales (Box-Muller) con el mismo orden de llamadas que la página.
 class Azar:
     def __init__(self, semilla):
         self.u = mulberry32(semilla)
@@ -64,6 +64,7 @@ class Azar:
         return math.sqrt(-2 * math.log(x)) * math.cos(2 * math.pi * self.u())
 
 
+# Normaliza un ángulo a (-pi, pi].
 def wrap(a):
     while a > math.pi:
         a -= 2 * math.pi
@@ -72,12 +73,14 @@ def wrap(a):
     return a
 
 
+# Una corrida: tramo (giro + avance con escalas estimadas) y pit en cada dock.
 def simular(p, modo, vueltas, semilla):
     """Lista de paradas, una por dock visitado. `modo`: 'open' (sin pit), 'reset' o 'recal'."""
     R = Azar(semilla)
     sd, sa = 1 + p.sd / 100, 1 + p.sa / 100
     tag, tag_a = p.tag / 100, .4 * DEG
 
+    # medición con ruido de la cámara (tag): posición y ángulo
     def medir(T):
         return (T[0] + R.n() * tag, T[1] + R.n() * tag, T[2] + R.n() * tag_a)
 
@@ -127,12 +130,14 @@ def simular(p, modo, vueltas, semilla):
     return registros
 
 
+# Duración de cada vuelta.
 def tiempos_por_vuelta(registros, vueltas):
     """Segundos de cada vuelta: de la llegada de la anterior a la llegada a E1 de esta."""
     cortes = [0.] + [registros[4 * v + 3]["t1"] for v in range(vueltas)]
     return [cortes[v + 1] - cortes[v] for v in range(vueltas)]
 
 
+# Tabla de las tres estrategias promediando 40 corridas (semillas semilla·1000+n).
 def comparar(p, corridas=40):
     """La tabla de la página (promedio de 40 corridas) más reintentos y tiempo de cada vuelta."""
     salida = {}
@@ -158,6 +163,7 @@ def comparar(p, corridas=40):
     return salida
 
 
+# CLI: tabla de las tres estrategias, o una corrida con --estrategia/--json.
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     for nombre, defecto, ayuda in (("sd", 1., "error real de escala, distancia (%)"), ("sa", -1.2, "error real de escala, giro (%)"),

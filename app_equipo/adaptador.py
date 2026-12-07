@@ -1,13 +1,14 @@
-"""Puerto de maniobra confirmado: un retorno normal significa que la operación terminó de verdad."""
+"""Puerto del brazo con confirmación física: un retorno normal significa que la operación terminó de verdad."""
 from dataclasses import dataclass
-from math import hypot
-from time import monotonic, sleep
+from math import hypot  # distancia entre coordenadas leídas y destino
+from time import monotonic, sleep  # reloj y pausa inyectables (virtuales en pruebas)
 from typing import Protocol
 
-from .geometria import angulo, finitos
-from .puerto import comprobar_envio
+from .geometria import angulo, finitos  # diferencia angular normalizada y validación numérica
+from .puerto import comprobar_envio  # comprueba plazo y cancelación antes de cada orden
 
 
+# Lo mínimo que hay que preguntarle al brazo (implementado por jetcobot/brazo.py).
 class BrazoBajoNivel(Protocol):
     """Lo mínimo que hay que preguntarle al brazo. Las lecturas devuelven None si no se pudieron obtener.
 
@@ -26,6 +27,7 @@ class BrazoBajoNivel(Protocol):
 
 
 @dataclass(frozen=True)
+# Tolerancias, lecturas de la pinza, área de trabajo y velocidades; sale de jetcobot.json.
 class ConfigBrazo:
     velocidad: float                      # 1–100, velocidad de las órdenes
     tolerancia_pos_mm: float              # error de posición aceptado al confirmar
@@ -45,17 +47,21 @@ class ConfigBrazo:
     velocidad_pinza: float | None = None  # velocidad de la pinza (por defecto, la del brazo)
 
     @property
+    # Orden que se envía para abrir (por omisión, la lectura de abierta).
     def consigna_abrir(self):
         return self.pinza_abierta if self.orden_abrir is None else self.orden_abrir
 
     @property
+    # Orden que se envía para cerrar.
     def consigna_cerrar(self):
         return self.pinza_vacia if self.orden_cerrar is None else self.orden_cerrar
 
     @property
+    # Velocidad de la pinza (por omisión, la del brazo).
     def rapidez_pinza(self):
         return self.velocidad if self.velocidad_pinza is None else self.velocidad_pinza
 
+    # Valida rangos y exige que «con pieza» y «vacía» se distingan.
     def __post_init__(self):
         if (type(self.velocidad_max) is not int or not finitos(self.velocidad)
                 or not 1 <= self.velocidad <= self.velocidad_max <= 100):
@@ -79,6 +85,7 @@ class ConfigBrazo:
             raise ValueError("Configuración del brazo incompleta o incoherente (¿pinza con pieza y vacía indistinguibles?)")
 
 
+# Implementa PuertoManiobra: espera la confirmación física y ordena detener() ante fallo.
 class PuertoConfirmado:
     """Implementa PuertoManiobra sobre un BrazoBajoNivel esperando confirmación física de cada operación.
 
@@ -86,12 +93,14 @@ class PuertoConfirmado:
     `abrir` y `cerrar` leen la pinza. Ante plazo vencido o interrupción detiene el movimiento y lanza
     TimeoutError o Interrumpido; nunca devuelve True sin haberlo comprobado.
     """
+    # marca que este puerto sí confirma cada operación
     confirma_operaciones = True
 
     def __init__(self, brazo: BrazoBajoNivel, config: ConfigBrazo, reloj=monotonic, esperar=sleep):
         self.brazo, self.cfg, self.reloj, self.esperar = brazo, config, reloj, esperar
 
     # -- validación previa a cualquier movimiento
+    # Punto -> [x,y,z (mm), rx,ry,rz (°)] para el firmware.
     def coords_destino(self, p):
         """[x, y, z] en mm y [rx, ry, rz] en grados que se envían al brazo para este punto."""
         rx, ry = (p.rx, p.ry) if p.rx is not None else (self.cfg.inclinacion_deg or (None, None))
@@ -99,6 +108,7 @@ class PuertoConfirmado:
             raise ValueError("El punto no trae inclinación y el brazo no tiene una configurada")
         return [p.x * 1000, p.y * 1000, p.z * 1000, rx, ry, p.yaw]
 
+    # Revisa que todos los puntos caben en el área de trabajo y tienen inclinación.
     def validar_recorrido(self, puntos):
         """Filtro cartesiano del banco. La validación de trayectorias la aporta MoveIt."""
         try:
@@ -111,6 +121,7 @@ class PuertoConfirmado:
         return True
 
     # -- esperas con plazo e interrupción
+    # Espera a que `condicion()` se cumpla de forma estable durante estable_s; si no, detiene y lanza.
     def _esperar(self, condicion, plazo_s, cancelar, que):
         """Espera hasta que `condicion()` sea cierta de forma estable; si no, detiene el brazo y lanza la causa."""
         limite = self.reloj() + plazo_s
@@ -131,6 +142,7 @@ class PuertoConfirmado:
                 return
             self.esperar(min(self.cfg.periodo_s, max(limite - self.reloj(), 0.)))
 
+    # stop() de mejor esfuerzo.
     def _detener(self):
         try:
             self.brazo.detener()
@@ -138,6 +150,7 @@ class PuertoConfirmado:
             pass  # la parada es de mejor esfuerzo: el fallo original es el que se informa
 
     # -- operaciones
+    # Envía coordenadas y espera: brazo quieto y a menos de tolerancia_pos_mm / tolerancia_ang_deg.
     def mover(self, punto, *, plazo_s=None, cancelar=None):
         destino = self.coords_destino(punto)
         if not self.validar_recorrido((punto,)):
@@ -151,6 +164,7 @@ class PuertoConfirmado:
             self._detener()
             raise
 
+        # True cuando está quieto y en el destino.
         def en_posicion():
             if self.brazo.en_movimiento() is not False:
                 return False
@@ -161,6 +175,7 @@ class PuertoConfirmado:
         self._esperar(en_posicion, plazo - (self.reloj() - inicio), cancelar, "llegar al punto")
         return True
 
+    # Envía la orden de pinza, espera a que quede quieta y evalúa la lectura final.
     def _pinza(self, orden, alcanzado, plazo_s, cancelar, que):
         plazo = self.cfg.plazo_pinza_s if plazo_s is None else min(plazo_s, self.cfg.plazo_pinza_s)
         comprobar_envio(plazo, cancelar)
@@ -171,11 +186,13 @@ class PuertoConfirmado:
             self._detener()
             raise
 
+        # pinza quieta y lectura válida
         def quieta():
             return self.brazo.pinza_en_movimiento() is False and self.brazo.leer_pinza() is not None
         self._esperar(quieta, plazo - (self.reloj() - inicio), cancelar, que)
         return alcanzado(self.brazo.leer_pinza())
 
+    # True solo si la lectura final es la de abierta.
     def abrir(self, *, plazo_s=None, cancelar=None):
         abierta = self._pinza(self.cfg.consigna_abrir, lambda v: v is not None and abs(v - self.cfg.pinza_abierta) <= self.cfg.tolerancia_pinza,
                               plazo_s, cancelar, "abrir la pinza")

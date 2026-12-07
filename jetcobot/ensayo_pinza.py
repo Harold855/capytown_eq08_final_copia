@@ -1,24 +1,23 @@
-"""Adquisición experimental de pinza (J09–J11 y barrido de velocidad) - GranPrix Equipo 4.
-
-Mide el tiempo mecánico: desde la orden hasta la primera de varias lecturas quietas y estables, muestreando
-tan rápido como responde el puerto (sin esperas fijas). Solo acciona la pinza; el brazo no se mueve.
-"""
+"""Mide la pinza sin mover el brazo: lectura final y tiempo mecánico por orden, o barrido de velocidades (J09-J11)."""
 import argparse
 import csv
 import json
 import math
-import os
+import os  # os.replace: guardado atómico del CSV
 from pathlib import Path
 from time import monotonic, sleep
 
 from jetcobot.brazo import abrir_brazo
-from jetcobot.calibrar_pinza import CAMPOS, ESTADOS
+from jetcobot.calibrar_pinza import CAMPOS, ESTADOS  # columnas del CSV J09-J11 y estados (abierta, vacia, con_pieza)
 
+# Columnas del CSV del barrido (una fila por acción cerrar/abrir).
 CAMPOS_BARRIDO = ("ciclo", "accion", "consigna", "velocidad", "con_pieza", "lectura_inicial", "lectura_final",
                   "t_inicio_mov_s", "t_reposo_s", "t_confirmado_s", "muestras")
+# por encima de 10 hace falta --permitir-hasta
 VELOCIDAD_LIBRE = 10   # por encima hace falta --permitir-hasta
 
 
+# Lectura de pinza válida (0-100) o error.
 def leer_valor(brazo):
     valor = brazo.leer_pinza()
     if valor is None or not math.isfinite(valor):
@@ -28,6 +27,7 @@ def leer_valor(brazo):
     return valor
 
 
+# El brazo y la pinza deben estar quietos antes de ordenar.
 def comprobar_reposo(brazo):
     if brazo.mc.is_moving() != 0:
         raise RuntimeError("Estado del brazo no seguro")
@@ -35,13 +35,15 @@ def comprobar_reposo(brazo):
         raise RuntimeError("Pinza en movimiento o estado desconocido")
 
 
+# Pide escribir SI.
 def confirmar(mensaje, pedir=input):
     if pedir(mensaje + " [SI/no]: ").strip() != "SI":
         raise RuntimeError("Ensayo cancelado")
 
 
+# Ordena la pinza; t_reposo = primera lectura de la racha final quieta; t_confirmado = cuando la racha es estable.
 def medir(brazo, consigna, velocidad, plazo=5.0, reloj=monotonic, esperar=sleep, periodo=0.,
-          estables=3, tol_estable=1.0, cambio_min=2.0):
+          estables=3, tol_estable=1.0, cambio_min=2.0):  # estables: lecturas quietas seguidas; tol_estable: unidades de pinza; cambio_min: cambio mínimo para dar la orden por efectiva
     """Ordena la pinza y devuelve tiempos (s, desde la orden) y lecturas.
 
     t_reposo_s: primera lectura de la racha final quieta (|Δ| ≤ tol_estable y sin movimiento);
@@ -75,6 +77,7 @@ def medir(brazo, consigna, velocidad, plazo=5.0, reloj=monotonic, esperar=sleep,
     raise RuntimeError("Estabilizacion no confirmada")
 
 
+# Cierra y abre por cada velocidad y repetición; se detiene al primer fallo.
 def barrido(brazo, velocidades, orden_abrir, orden_cerrar, repeticiones, escribir, con_pieza=False, medir_=medir):
     """Para cada velocidad y repetición: cerrar y abrir. Escribe una fila por acción. Se detiene al primer fallo."""
     ciclo = 0
@@ -88,6 +91,7 @@ def barrido(brazo, velocidades, orden_abrir, orden_cerrar, repeticiones, escribi
                           "muestras": json.dumps(r["muestras"])})
 
 
+# Mediana y máximo de t_reposo por (acción, velocidad).
 def resumir_barrido(filas):
     """Mediana y máximo de t_reposo por (acción, velocidad)."""
     from statistics import median
@@ -97,6 +101,7 @@ def resumir_barrido(filas):
     return {f"{a}@{v}": {"n": len(t), "mediana_s": median(t), "max_s": max(t)} for (a, v), t in sorted(grupos.items())}
 
 
+# Abre un CSV nuevo (modo «x»: no sobrescribe) y devuelve su función de escritura.
 def escritor_exclusivo(ruta, campos):
     ruta = Path(ruta)
     ruta.parent.mkdir(parents=True, exist_ok=True)
@@ -110,6 +115,7 @@ def escritor_exclusivo(ruta, campos):
     return escribir, archivo
 
 
+# Tope de velocidad: 10 salvo --permitir-hasta, sin pasar de velocidad_max del JSON.
 def limite_velocidad(p, args, datos):
     tope = args.permitir_hasta or VELOCIDAD_LIBRE
     if tope > min(100, datos.get("velocidad_max", 100)):
@@ -117,6 +123,7 @@ def limite_velocidad(p, args, datos):
     return tope
 
 
+# CLI: una medición (--estado/--consigna) o un barrido (--barrido).
 def main(argv=None, pedir=input, abrir=abrir_brazo):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--estado", choices=ESTADOS)
@@ -167,6 +174,7 @@ def main(argv=None, pedir=input, abrir=abrir_brazo):
         p.error("Consigna fuera de rango")
     if not 1 <= args.velocidad <= tope:
         p.error(f"Velocidad experimental limitada a {tope}")
+    # CSV de la tabla J09-J11; --guardar solo rellena filas vacías
     ruta = Path("experimentos/jetcobot/J09_J11_pinza.csv")
     if args.guardar:
         if args.rep is None:

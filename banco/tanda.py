@@ -1,19 +1,20 @@
-"""Ejecutar desde la raíz con python -m banco.tanda. Todo dato aquí es sintético."""
+"""Banco sintético: reloj virtual, brazo falso y un circuito completo de 4 vueltas para probar sin hardware (datos no reales)."""
 import argparse
 from dataclasses import asdict
 import json
-import sys
+import sys  # salida de errores
 from math import cos, radians, sin
 from pathlib import Path
 
 from app_equipo.estrategia import EstrategiaDeCambio
 from app_equipo.geometria import Mesa, PoseDock, Punto, angulo, rotar
-from roscar.nucleo.carrera import Carrera
-from roscar.nucleo.navegacion import Escalas, Marco
+from roscar.nucleo.carrera import Carrera  # lógica de carrera del código alternativo roscar/
+from roscar.nucleo.navegacion import Escalas, Marco  # Escalas cd/ca y marcos de los docks
 from roscar.nucleo.tipos import Lectura, Respuesta
-from roscar.registro import RegistroTanda
+from roscar.registro import RegistroTanda  # CSV y tablero de la tanda
 
 
+# Reloj virtual: avanza solo con paso(); se llama como una función.
 class Reloj:
     def __init__(self):
         self.t = 0.
@@ -21,16 +22,19 @@ class Reloj:
     def __call__(self):
         return self.t
 
+    # Avanza el reloj y devuelve la hora.
     def paso(self, segundos):
         self.t += segundos
         return self.t
 
 
+# Brazo falso: cada operación tarda `segundos_por_paso` de reloj virtual y siempre confirma.
 class BrazoBanco:
     def __init__(self, reloj, segundos_por_paso):
         self.reloj, self.duracion = reloj, segundos_por_paso
         self.acciones = []
 
+    # Caja de trabajo del banco (±30 cm, z entre -12 y 20 cm).
     def validar_recorrido(self, puntos):
         return all(abs(p.x) <= 0.3 and abs(p.y) <= 0.3 and -0.12 <= p.z <= 0.2 for p in puntos)
 
@@ -50,12 +54,14 @@ class BrazoBanco:
         return True
 
 
+# Mesa de ejemplo con 4+4 ranuras; NO son medidas reales.
 def mesa_ficticia():
     return Mesa(Punto(.10, 0, 0, 0), Punto(0, -.08, -.04, 0), Punto(0, 0, .12, 0), .12,
                 tuple(Punto(i*.03, .12, 0, 0) for i in range(4)),
                 tuple(Punto(i*.03, -.12, 0, 0) for i in range(4)))
 
 
+# 4 estaciones + carro simulado con escalas reales distintas de las estimadas (cd_real, ca_real).
 class Circuito:
     def __init__(self, cd_real=1.03, ca_real=1.02, paso_brazo=.2):
         self.reloj = Reloj()
@@ -123,6 +129,7 @@ class Circuito:
         return self.confirmar_freno()
 
 
+# CLI: --vueltas, --json, --registro; resumen 16 pits / 10 s.
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--vueltas", type=int, choices=range(1, 5), default=4)

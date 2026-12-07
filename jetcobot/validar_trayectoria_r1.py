@@ -1,14 +1,12 @@
-"""Trayectoria cartesiana preliminar Equipo 4.
-Solo planificacion. No controla hardware.
-"""
+"""Trayectoria cartesiana preliminar con MoveIt (solo planificación, sin hardware)."""
 
-import copy
+import copy  # copy.deepcopy: copias de estados para encadenar tramos
 import json
 import os
 from pathlib import Path
 
-import numpy as np
-import rclpy
+import numpy as np  # cálculos numéricos
+import rclpy  # cliente ROS 2
 
 from moveit_msgs.srv import (
     GetPositionFK,
@@ -28,6 +26,7 @@ from jetcobot.validar_ik_local import (
 )
 
 
+# Planifica reposo -> aproximación -> agarre -> ... con /compute_cartesian_path y guarda el resultado.
 def main():
 
     if (

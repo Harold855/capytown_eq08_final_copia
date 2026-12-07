@@ -1,12 +1,13 @@
-"""Medir una foto o una ráfaga guardada con la calibración del ROSCar 1."""
+"""Mide la pose del carro en una imagen con el código alternativo roscar/vision."""
 import argparse
 from dataclasses import asdict
 import json
 from pathlib import Path
-import cv2
-from roscar.vision import CamaraDock
+import cv2  # OpenCV: lee la imagen y detecta el tag
+from roscar.vision import CamaraDock  # modelo de cámara y detección del dock
 
 
+# CLI: una o varias imágenes de la estación -> pose del carro (dx, dy, dth); varias usan la ráfaga de vision.json.
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("estacion", type=int, choices=range(1,5))

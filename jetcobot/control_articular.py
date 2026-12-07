@@ -1,30 +1,23 @@
-"""Caracterización articular experimental (J05–J08) - GranPrix Equipo 4.
-
-Mueve UNA articulación con send_angle y registra cuándo empieza a moverse, cuándo queda quieta, dónde queda y
-cuánto se movieron las demás. Modos:
-  J05  movimiento único (--delta)
-  J06  repetibilidad: --repeticiones N, ida y vuelta entre el ángulo inicial y el objetivo
-  J07  velocidades: --velocidades V1 V2 ..., cada una con sus repeticiones
-  J08  la tolerancia (--tolerancia) se elige con lo medido en J06; no se adivina
-Escribe un CSV con una fila por movimiento (incluye los seis ángulos y las coordenadas finales, que sirven
-para ajustar el TCP) y un JSON con el resumen. Nunca sobrescribe registros.
-"""
-import argparse
-import csv
+"""Mueve UNA articulación con send_angle y registra tiempos, sesgo y repetibilidad (J05-J08) en CSV/JSON."""
+import argparse  # argumentos de la línea de comandos
+import csv  # CSV con una fila por movimiento
 import json
 import math
 from pathlib import Path
-from statistics import mean, median, pstdev
-from time import monotonic, sleep
+from statistics import mean, median, pstdev  # mean: sesgo; median: tiempos; pstdev: repetibilidad
+from time import monotonic, sleep  # monotonic: reloj que no salta; sleep: pausa entre lecturas
 
-from jetcobot.brazo import abrir_brazo
+from jetcobot.brazo import abrir_brazo  # abre el puerto serie con las comprobaciones de seguridad
 
+# Columnas del CSV (los seis ángulos y las coordenadas finales sirven luego para ajustar el TCP).
 CAMPOS = ("ciclo", "joint", "velocidad", "sentido", "inicial_deg", "objetivo_deg", "final_deg", "delta_solicitado_deg",
           "delta_real_deg", "error_deg", "t_inicio_mov_s", "t_reposo_s", "resolucion_s", "llegada", "otros_max_deg",
           "angulos_finales", "coords_finales")
+# Sin --amplio: paso <= 2°; velocidad <= 10; 5° de margen a los límites articulares.
 DELTA_LIBRE, VELOCIDAD_LIBRE, MARGEN_LIMITE = 2., 10, 5.
 
 
+# Valida una lectura de 6 valores finitos; si no, lanza «Lectura incompleta/no valida».
 def leer_seis(valores):
     if valores is None or len(valores) != 6:
         raise RuntimeError("Lectura incompleta")
@@ -33,6 +26,7 @@ def leer_seis(valores):
     return list(valores)
 
 
+# Reintenta (5 x 20 ms) las lecturas vacías que el firmware da tras una orden.
 def leer_con_reintentos(leer, esperar=sleep, intentos=5, pausa=.02):
     """Lee seis valores. El firmware devuelve a veces una respuesta vacía justo después de una orden: se repite la
     lectura hasta `intentos` veces seguidas (unos 0,1 s); una lectura vacía persistente sigue siendo un error."""
@@ -45,6 +39,7 @@ def leer_con_reintentos(leer, esperar=sleep, intentos=5, pausa=.02):
             esperar(pausa)
 
 
+# Antes de mover: servos activos, brazo y pinza quietos y pinza abierta (lectura 95-100).
 def comprobar_inicio(brazo, exigir_pinza_abierta=True):
     if brazo.mc.is_all_servo_enable() != 1:
         raise RuntimeError("Servos no habilitados")
@@ -57,22 +52,26 @@ def comprobar_inicio(brazo, exigir_pinza_abierta=True):
         raise RuntimeError("Pinza abierta no confirmada")
 
 
+# Rechaza si alguna articulación queda a menos de `margen` grados de su límite.
 def comprobar_limites(angulos, limites, margen=MARGEN_LIMITE):
     for j, (valor, (inferior, superior)) in enumerate(zip(angulos, limites), 1):
         if not inferior + margen <= valor <= superior - margen:
             raise RuntimeError(f"Margen articular insuficiente en la articulación {j}")
 
 
+# Ordena el movimiento y mide cuándo arranca y cuándo queda quieta; `referencia`: ángulos antes de mover.
 def mover(brazo, joint, objetivo, velocidad, referencia, plazo=8., reloj=monotonic, esperar=sleep, periodo=0.,
-          estables=3, tol_estable=.1, tol_otros=1.):
+          estables=3, tol_estable=.1, tol_otros=1.):  # estables: lecturas quietas seguidas; tol_estable: ° para ‘quieto’; tol_otros: ° máx. que puede moverse otra articulación
     """Envía la orden y muestrea hasta que la articulación queda quieta (sin exigir llegar: eso se evalúa aparte).
 
     Devuelve tiempos desde la orden: t_inicio_mov_s (primer cambio o bandera de movimiento) y t_reposo_s (primera
     lectura de la racha final quieta). Detiene el brazo y lanza RuntimeError si otra articulación se mueve más de
     tol_otros o si vence el plazo."""
+    # índice 0-based de la articulación
     i = joint - 1
     t0 = reloj()
     brazo.mc.send_angle(joint, objetivo, velocidad)
+    # inicio: primer movimiento; racha: lecturas quietas consecutivas; instantes: sellos de tiempo
     inicio, racha, instantes = None, [], []
     try:
         while reloj() - t0 < plazo:
@@ -87,6 +86,7 @@ def mover(brazo, joint, objetivo, velocidad, referencia, plazo=8., reloj=monoton
                 mov = brazo.mc.is_moving()
             if mov not in (0, 1):
                 raise RuntimeError("Estado de movimiento invalido")
+            # cuánto se movió la articulación más inestable que no es la ordenada
             otros = max(abs(q[j] - referencia[j]) for j in range(6) if j != i)
             if otros > tol_otros:
                 raise RuntimeError("Movimiento inesperado en otras articulaciones")
@@ -108,6 +108,7 @@ def mover(brazo, joint, objetivo, velocidad, referencia, plazo=8., reloj=monoton
     raise RuntimeError("La articulación no quedó quieta dentro del plazo")
 
 
+# Ida y vuelta entre el ángulo inicial y el objetivo, por velocidad y repetición; `mover_` se inyecta en pruebas.
 def serie(brazo, joint, delta, velocidades, repeticiones, tolerancia, limites, escribir, mover_=mover):
     """Ida y vuelta entre el ángulo inicial y el objetivo; una fila por movimiento. Devuelve las filas."""
     i = joint - 1
@@ -135,6 +136,7 @@ def serie(brazo, joint, delta, velocidades, repeticiones, tolerancia, limites, e
     return filas
 
 
+# Por velocidad y sentido: error medio (sesgo), repetibilidad, velocidad efectiva y llegadas.
 def resumir(filas, tolerancia):
     """Por velocidad y sentido: error medio (sesgo), repetibilidad (desviación del ángulo final) y velocidad media."""
     grupos = {}
@@ -158,6 +160,7 @@ def resumir(filas, tolerancia):
             "nota": "Los tiempos tienen la resolución de una lectura (resolucion_s): en movimientos cortos la velocidad media sale subestimada. La tolerancia de confirmación debe cubrir el error máximo observado con margen; el sesgo constante puede compensarse en la orden."}
 
 
+# CLI: valida argumentos, confirma con SI y escribe CSV/JSON nuevos (nunca sobrescribe).
 def main(argv=None, pedir=input, abrir=abrir_brazo):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--joint", type=int, choices=range(1, 7), required=True)
@@ -175,6 +178,7 @@ def main(argv=None, pedir=input, abrir=abrir_brazo):
     args = p.parse_args(argv)
     if not args.zona_segura:
         p.error("Se requiere --zona-segura")
+    # --amplio autoriza hasta 30° por movimiento
     tope_delta = 30. if args.amplio else DELTA_LIBRE
     if not math.isfinite(args.delta) or not 1 <= abs(args.delta) <= tope_delta:
         p.error(f"Desplazamiento experimental limitado a 1–{tope_delta:g} grados")

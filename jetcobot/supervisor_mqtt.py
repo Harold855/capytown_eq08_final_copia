@@ -1,33 +1,23 @@
-"""Corredor MQTT del supervisor de estación: conecta `SupervisorEstacion` con un broker.
-
-  # sin brazo (puerto de banco), contra el broker local de la pista del carrito:
-  python -m jetcobot.supervisor_mqtt --estacion 2 --broker 127.0.0.1 --simulado
-
-  # con el brazo real (PuertoConfirmado, mesas medidas, zona libre y paro a mano):
-  python -m jetcobot.supervisor_mqtt --estacion 1 --broker 127.0.0.1 --brazo-directo --zona-segura --mesas configuracion/mesas.json
-
-El supervisor oficial fue compartido, este archivo solo existe para probar el carrito con nuestra estrategia. Usuario del broker
-`estacionN`, contraseña en la variable de entorno GRANPRIX_MQTT_CLAVE (nunca en la línea de comandos). Último testamento:
-estado OFFLINE. No importa `paho` hasta conectar; no suelta el torque; Ctrl+C detiene y cierra el puerto.
-Con el brazo real exige jetcobot.json completo y la mesa de la estación revisada (como `ensayo_intercambio --brazo-directo`)."""
+"""Corredor MQTT del supervisor provisional: conecta SupervisorEstacion con el broker (paho) y elige brazo simulado o real."""
 import argparse
 import json
-import os
-from contextlib import ExitStack
+import os  # lee GRANPRIX_MQTT_CLAVE del entorno
+from contextlib import ExitStack  # cierra el brazo al salir
 from pathlib import Path
-from threading import Event
+from threading import Event  # señal para parar el bucle
 from time import monotonic
 
-from app_equipo.adaptador import PuertoConfirmado
+from app_equipo.adaptador import PuertoConfirmado  # puerto del brazo con confirmación física
 from app_equipo.estrategia import EstrategiaDeCambio
-from app_equipo.geometria import cargar_mesa
+from app_equipo.geometria import cargar_mesa  # mesa de la estación desde mesas.json
 from banco.tanda import BrazoBanco, Reloj, mesa_ficticia
 from .brazo import abrir_brazo, cargar_config
-from .editor_mesas import revisar_estacion
+from .editor_mesas import revisar_estacion  # exige mesa completa antes de usar el brazo real
 from .seguridad import confirmar_zona, protegido
 from .supervisor_estacion import ConfigSupervisor, SupervisorEstacion
 
 
+# Crea el cliente MQTT (paho 1.x o 2.x) con usuario y último testamento OFFLINE.
 def cliente_paho(identificador, usuario, clave, ultima_voluntad):
     import paho.mqtt.client as mqtt
     try:
@@ -41,19 +31,23 @@ def cliente_paho(identificador, usuario, clave, ultima_voluntad):
     return c
 
 
+# Bucle principal: callbacks de conexión/mensaje y publicación de lo que devuelve sup.paso().
 def correr(sup, cliente, broker, puerto, parar=None, reloj=monotonic, esperar=None, iteraciones=None):
     """Conecta, procesa mensajes y llama a `sup.paso` a ~10 Hz hasta que `parar` se active (o se agoten las iteraciones)."""
     parar = parar or Event()
     esperar = esperar or parar.wait
 
+    # Al conectar: suscribe y avisa al supervisor.
     def al_conectar(c, *args):
         for t in sup.suscripciones():
             c.subscribe(t, qos=1)
         sup.enlace(reloj(), True)
 
+    # Al caer el broker: arranca el contador de 3 s.
     def al_desconectar(c, *args):
         sup.enlace(reloj(), False)
 
+    # Decodifica el JSON; un mensaje inválido se descarta sin detener nada.
     def al_mensaje(c, datos, m):
         try:
             sup.recibir(reloj(), m.topic, json.loads(m.payload.decode("utf-8")))
@@ -77,6 +71,7 @@ def correr(sup, cliente, broker, puerto, parar=None, reloj=monotonic, esperar=No
         cliente.disconnect()
 
 
+# CLI: --simulado o --brazo-directo (+ --zona-segura); crea estrategia y supervisor.
 def main(argv=None, crear_cliente=cliente_paho, abrir=abrir_brazo, pedir=input, **opciones):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--estacion", type=int, choices=range(1, 5), required=True)
@@ -101,6 +96,7 @@ def main(argv=None, crear_cliente=cliente_paho, abrir=abrir_brazo, pedir=input, 
         p.error("El plazo de la estrategia debe ser positivo y no superar el tiempo máximo del cambio")
     parar = Event()
     try:
+        # pila: garantiza cierre del puerto del brazo
         with ExitStack() as pila:
             if a.brazo_directo:
                 datos = json.loads(a.mesas.read_text(encoding="utf-8"))

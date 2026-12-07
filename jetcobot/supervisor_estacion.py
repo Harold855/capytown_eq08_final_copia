@@ -1,32 +1,23 @@
-"""Supervisor de estación PROVISIONAL para laboratorio: une el contrato MQTT del curso con `app_equipo`.
-
-El supervisor oficial es del curso y en el repositorio del curso figura como «Pendiente» (`vendor/granprix/estacion/README.md`);
-cuando lo publiquen, el equipo solo entrega `app_equipo/` y este módulo deja de usarse. Mientras tanto sirve para probar de punta
-a punta el carrito con la estrategia del brazo (docs/arquitectura/02-jetcobot-estacion.md):
-
-  carrito ──solicitud──► validar turno, dock, bandera, estado y pose (≤ 4 cm y 6°) ──► estrategia.cambiar(pose, pieza_trae)
-          ◄──resultado── (ok, pieza_dejo, t_cambio, motivo)
-
-No importa MQTT ni ROS: recibe mensajes ya decodificados y devuelve lo que hay que publicar `(tópico, mensaje, qos, retenido)`.
-Seguridad: bandera roja, broker perdido más de 3 s o un cambio que supera el tiempo máximo cortan la maniobra
-(`estrategia.interrumpir()`) y ordenan `detener()`. **Nunca suelta el torque**: no hay recuperación validada. `detener()` no
-certifica la parada ni detiene la pinza; el paro físico manda. Un cambio cortado deja a la estrategia en «requiere revisión»:
-las solicitudes siguientes se rechazan hasta reconciliar cuna, pinza y bandejas."""
-import logging
+"""Supervisor de estación PROVISIONAL (sin MQTT): valida solicitudes del carrito y llama a la estrategia; corta ante bandera roja, broker caído o tiempo máximo."""
+import logging  # registro de eventos del supervisor
 import math
-from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from concurrent.futures import ThreadPoolExecutor  # ejecuta cambiar() en un hilo para poder vigilar el tiempo
+from dataclasses import dataclass  # ConfigSupervisor inmutable
 
-from app_equipo.geometria import PoseDock
+from app_equipo.geometria import PoseDock  # pose (dx, dy, dth) en m y grados
 
 log = logging.getLogger(__name__)
 
+# Estados que publica la estación en estacion/<n>/estado.
 LIBRE, ESPERANDO, CAMBIANDO, LISTA, OFFLINE = "LIBRE", "ESPERANDO", "CAMBIANDO", "LISTA", "OFFLINE"
+# Fases de la tanda en las que los equipos de Race Control pueden pedir pit.
 FASES_CON_TURNO = ("calentamiento", "carrera")
+# Tras 3 s sin broker se congela el brazo (reglamento).
 SIN_BROKER_S = 3.
 
 
 @dataclass(frozen=True)
+# Parámetros: estación, equipo aceptado en laboratorio, tolerancias (4 cm, 6°) y tiempo máximo del cambio.
 class ConfigSupervisor:
     estacion: int
     equipo_por_defecto: int | None = None     # laboratorio: equipo aceptado si Race Control aún no publica turno
@@ -37,7 +28,9 @@ class ConfigSupervisor:
     periodo_latido_s: float = 1.
 
 
+# Máquina de estados LIBRE -> ESPERANDO -> CAMBIANDO -> LISTA; recibe mensajes y devuelve publicaciones.
 class SupervisorEstacion:
+    # detener: función que envía stop() al brazo; ejecutor: hilo (o falso en pruebas).
     def __init__(self, cfg, estrategia, detener, ejecutor=None):
         """`estrategia`: objeto con `cambiar(pose, pieza_trae)` e `interrumpir()`; `detener`: callable sin argumentos."""
         self.cfg, self.estrategia, self.detener = cfg, estrategia, detener
@@ -50,9 +43,11 @@ class SupervisorEstacion:
 
     # ------------------------------------------------------------- tópicos
     @property
+    # Prefijo de tópicos: granprix/estacion/<n>.
     def base(self):
         return f"granprix/estacion/{self.cfg.estacion}"
 
+    # Tópicos que debe leer esta estación.
     def suscripciones(self):
         return ["granprix/carrera/#", f"{self.base}/#"]
 
@@ -61,6 +56,7 @@ class SupervisorEstacion:
         return f"{self.base}/estado", {"v": 1, "ts": 0, "estado": OFFLINE}
 
     # ------------------------------------------------------------- turno
+    # Quién puede pedir pit: el turno de la estación, la tanda en curso o el equipo de laboratorio.
     def equipo_con_turno(self):
         if self._turno_visto:
             return self.turno_estacion
@@ -68,11 +64,13 @@ class SupervisorEstacion:
             return list(self.equipos)
         return self.cfg.equipo_por_defecto
 
+    # ¿Puede este equipo pedir pit ahora?
     def _tiene_turno(self, equipo):
         turno = self.equipo_con_turno()
         return equipo in turno if isinstance(turno, list) else turno is not None and equipo == turno
 
     # ------------------------------------------------------------- entrada
+    # Entrada de mensajes MQTT ya decodificados (estado de carrera, bandera, turno, solicitud).
     def recibir(self, t, topico, msg):
         if topico == "granprix/carrera/estado":
             self.fase = str(msg.get("fase", self.fase))
@@ -95,12 +93,14 @@ class SupervisorEstacion:
         elif self._sin_broker_desde is None:
             self._sin_broker_desde = t
 
+    # Interrumpe la estrategia y ordena detener(); nunca suelta el torque.
     def _cortar(self, motivo):
         log.warning("E%d: %s: corto la maniobra y ordeno detener()", self.cfg.estacion, motivo)
         self.congelado = True
         self.estrategia.interrumpir()
         self.detener()
 
+    # Bandera roja corta la maniobra; la verde levanta el bloqueo si hay broker.
     def _bandera(self, t, roja):
         if roja and not self.roja:
             self._cortar("bandera roja")
@@ -108,10 +108,12 @@ class SupervisorEstacion:
             self.congelado = self._sin_broker_desde is not None
         self.roja = roja
 
+    # Publica resultado ok=false con el motivo (el carrito reintenta, hasta 2 veces).
     def _rechazar(self, t, equipo, motivo):
         log.info("E%d: solicitud rechazada (equipo %s): %s", self.cfg.estacion, equipo, motivo)
         self._publicar("resultado", {"v": 1, "ts": round(t, 3), "equipo": equipo, "ok": False, "motivo": motivo})
 
+    # Valida y lanza cambiar(): formato, dock, turno, bandera, estado ESPERANDO y pose dentro de tolerancia.
     def _solicitud(self, t, msg):
         equipo = msg.get("equipo")
         try:
@@ -137,6 +139,7 @@ class SupervisorEstacion:
         self._cambiar(t, CAMBIANDO)
 
     # ------------------------------------------------------------- reloj del supervisor
+    # Se llama a ~10 Hz: vigila tiempos, actualiza estado y devuelve lo que hay que publicar.
     def paso(self, t):
         """Llamar a ~10 Hz con la hora actual. Devuelve las publicaciones pendientes."""
         if self._sin_broker_desde is not None and t - self._sin_broker_desde > SIN_BROKER_S and not self.congelado:
@@ -152,9 +155,11 @@ class SupervisorEstacion:
         salida, self._salida = self._salida, []
         return salida
 
+    # ESPERANDO si hay turno y no hay bloqueo; si no, LIBRE.
     def _reposo(self):
         return ESPERANDO if self.equipo_con_turno() not in (None, []) and not (self.roja or self.congelado) else LIBRE
 
+    # Recoge el resultado de la estrategia, o corta si supera el tiempo máximo o hay bloqueo.
     def _vigilar(self, t):
         if self._tarea.done():
             try:
@@ -171,6 +176,7 @@ class SupervisorEstacion:
         elif self.congelado:           # bandera roja o broker perdido durante la maniobra
             self._terminar(t, False, None, round(t - self._t_inicio, 2), "maniobra interrumpida")
 
+    # Publica el resultado (ok, pieza_dejo, t_cambio, motivo) y pasa a LISTA.
     def _terminar(self, t, ok, pieza, t_cambio, motivo):
         msg = {"v": 1, "ts": round(t, 3), "equipo": self._equipo, "ok": bool(ok), "pieza_dejo": pieza,
                "t_cambio": None if t_cambio is None else round(t_cambio, 3)}
@@ -187,9 +193,11 @@ class SupervisorEstacion:
             self.estado = estado
             self._publicar_estado(t)
 
+    # Estado retenido (QoS 1) que sirve también de latido.
     def _publicar_estado(self, t):
         self._t_latido = t
         self._salida.append((f"{self.base}/estado", {"v": 1, "ts": round(t, 3), "estado": self.estado}, 1, True))
 
+    # Encola (tópico, mensaje, qos, retenido) para el corredor MQTT.
     def _publicar(self, canal, msg):
         self._salida.append((f"{self.base}/{canal}", msg, 1, False))

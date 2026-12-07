@@ -1,21 +1,16 @@
-"""Analiza los CSV de `control_articular` (J06–J08): sesgo, repetibilidad, velocidad efectiva y tolerancia candidata.
-
-  python -m jetcobot.analizar_articular resultados/J06_*.csv [--salida analisis.json]
-Agrupa por articulación y velocidad de la API. Todo es EVIDENCIA de esos movimientos, no calibración: no escribe en
-jetcobot.json ni en moveit.json. La tolerancia candidata cubre el error máximo observado (no se afloja para aprobar) y
-solo se propone con ≥10 movimientos por articulación; la velocidad en rad/s es la mediana medida a esa velocidad de la
-API y vale solo para ella (la API no usa grados/s). La resolución de las lecturas subestima la velocidad en
-movimientos cortos."""
+"""Resume los CSV de control_articular: sesgo, repetibilidad, velocidad efectiva y tolerancia candidata por articulación."""
 import argparse
 import csv
 import json
-from math import ceil, radians
+from math import ceil, radians  # ceil: redondea la tolerancia candidata; radians: °/s a rad/s
 from pathlib import Path
 from statistics import mean, median, pstdev
 
+# mínimo de movimientos para proponer una tolerancia
 MIN_MOVIMIENTOS = 10
 
 
+# Lee y valida los CSV (columnas de control_articular).
 def leer(rutas):
     filas = []
     for r in rutas:
@@ -29,6 +24,7 @@ def leer(rutas):
     return filas
 
 
+# float o None si el campo viene vacío.
 def numero(v):
     try:
         return float(v)
@@ -36,6 +32,7 @@ def numero(v):
         return None
 
 
+# Agrupa por (articulación, velocidad) y calcula estadísticas.
 def analizar(filas):
     grupos = {}
     for f in filas:
@@ -83,6 +80,7 @@ def analizar(filas):
             "advertencia": "Evidencia de estos movimientos; no es calibración ni se escribe en la configuración."}
 
 
+# CLI: imprime la tabla; no escribe en jetcobot.json.
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("csv", nargs="+", type=Path)

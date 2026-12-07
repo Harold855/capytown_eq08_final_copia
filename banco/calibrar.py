@@ -1,4 +1,4 @@
-"""Calcula escalas residuales desde mediciones firmadas de una sesión del ROSCar 1."""
+"""Estima las escalas del carro (cd distancia, ca giro) como mediana de medido/comandado en una sesión de mediciones."""
 import argparse
 import csv
 import json
@@ -6,6 +6,7 @@ from math import isfinite
 from statistics import median
 
 
+# filas: CSV con robot, sesion, tipo (recta_m|giro_deg), comandado y medido; devuelve cd y ca (mediana, n, mín, máx).
 def estimar(filas, sesion):
     grupos = {"recta_m": [], "giro_deg": []}
     for fila in filas:

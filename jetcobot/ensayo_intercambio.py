@@ -1,25 +1,26 @@
-"""Ejecuta E1–E4 en banco o desde un puerto de trayectorias del supervisor."""
+"""Ejecuta un intercambio E1-E4 completo (banco, puerto del supervisor o brazo directo) y guarda JSON/CSV con tiempos."""
 import argparse
-from contextlib import ExitStack
-from csv import DictWriter
-from dataclasses import asdict
-from importlib import import_module
+from contextlib import ExitStack  # ExitStack: cierra varios recursos (brazo, MoveIt) al salir
+from csv import DictWriter  # escribe operaciones.csv
+from dataclasses import asdict  # dataclass -> dict para el JSON
+from importlib import import_module  # carga el módulo de --puerto-supervisor por nombre
 import json
 from pathlib import Path
 from time import monotonic
 
 from app_equipo.adaptador import PuertoConfirmado
-from app_equipo.cronometro import Cronometro, PuertoCronometrado
-from app_equipo.estrategia import EstrategiaDeCambio, INTERCAMBIOS
+from app_equipo.cronometro import Cronometro, PuertoCronometrado  # mide cada operación del puerto
+from app_equipo.estrategia import EstrategiaDeCambio, INTERCAMBIOS  # la estrategia y qué pieza recibe/entrega cada rol
 from app_equipo.geometria import PoseDock, cargar_mesa, finitos
-from banco.tanda import BrazoBanco, Reloj, mesa_ficticia
+from banco.tanda import BrazoBanco, Reloj, mesa_ficticia  # brazo y reloj sintéticos del banco
 from .brazo import abrir_brazo, cargar_config
 from .seguridad import confirmar_zona, protegido
 from .comprobar_modelo import modelo_valido
-from .editor_mesas import revisar_estacion
-from .moveit import PuertoConTrayectorias, abrir_moveit
+from .editor_mesas import revisar_estacion  # valida que la mesa esté completa antes de mover
+from .moveit import PuertoConTrayectorias, abrir_moveit  # ruta alternativa (hipótesis): ejecutar con MoveIt
 
 
+# Corre cambiar() con cronómetro y arma el informe (operaciones, margen, avisos).
 def ensayar(estacion, ranura, pose, mesa, puerto, plazo, reloj=monotonic):
     cronometro = Cronometro(reloj)
     estrategia = EstrategiaDeCambio(estacion, mesa, PuertoCronometrado(puerto, cronometro),
@@ -38,6 +39,7 @@ def ensayar(estacion, ranura, pose, mesa, puerto, plazo, reloj=monotonic):
             "pasos_confirmados": [{"t_s": t, **asdict(p)} for p,t in estrategia.ultimo_registro]}
 
 
+# Escribe intercambio.json y operaciones.csv en una carpeta nueva.
 def guardar(destino, informe):
     destino.mkdir(parents=True, exist_ok=False)
     (destino/"intercambio.json").write_text(json.dumps(informe, indent=2, ensure_ascii=False), encoding="utf-8")
@@ -47,6 +49,7 @@ def guardar(destino, informe):
         csv.writerows(informe["operaciones"])
 
 
+# CLI: banco por omisión; --brazo-directo (con --zona-segura) usa el brazo real.
 def main(argv=None, pedir=input):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("estacion", type=int, choices=range(1,5))
@@ -66,6 +69,7 @@ def main(argv=None, pedir=input):
     p.add_argument("--modelo", type=Path, default=Path("experimentos/modelo_moveit.json"))
     p.add_argument("--sin-modelo", action="store_true", help="usar MoveIt sin haber comprobado el modelo contra el firmware")
     args = p.parse_args(argv)
+    # fisico: este ensayo mueve el brazo real
     fisico = bool(args.puerto_supervisor or args.brazo_directo)
     if args.puerto_supervisor and args.brazo_directo:
         p.error("--puerto-supervisor y --brazo-directo son excluyentes")

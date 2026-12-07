@@ -1,18 +1,14 @@
-"""Presupuesto de un pit (≤10 s desde el frenado hasta el arranque) con los tiempos medidos del brazo.
-
-  python -m jetcobot.presupuesto_pit [plantillas/presupuesto_pit.json] [--reserva-moveit 2.0]
-Cuenta las operaciones de cada estación con la estrategia real (`app_equipo.estrategia.planificar`) y suma el tiempo
-de pinza medido. Dice cuánto queda para movimientos, acople, comunicación y arranque, y qué `reserva_s` de moveit.json
-hace falta. Con `t_mover_s` y `otros_s` rellenos da el total. Es aritmética sobre mediciones: no predice el pit real."""
+"""Reparte los 10 s del pit con los tiempos medidos de la pinza y cuenta las operaciones de cada estación."""
 import argparse
 import json
 from pathlib import Path
 
-from app_equipo.estrategia import INTERCAMBIOS, planificar
+from app_equipo.estrategia import INTERCAMBIOS, planificar  # usa la secuencia real de la estrategia
 from app_equipo.geometria import PoseDock
-from banco.tanda import mesa_ficticia
+from banco.tanda import mesa_ficticia  # mesa de ejemplo para contar pasos
 
 
+# Cuenta (movimientos, cierres, aperturas) de cada estación.
 def operaciones():
     """{estación: (movimientos, cierres, aperturas)} según la secuencia de la estrategia."""
     cuenta = {}
@@ -23,11 +19,13 @@ def operaciones():
     return cuenta
 
 
+# Valor medido (media o máx.) o None si aún está pendiente.
 def valor(d, clave, estadistica):
     v = d["pinza"][clave][estadistica]
     return v if isinstance(v, (int, float)) else None
 
 
+# Tiempo de pinza por estación, hueco que queda para movimientos/acople/comunicación y reserva_s necesaria.
 def presupuesto(datos, reserva_moveit=None):
     """Lista por estación con tiempos de pinza (media y máximo medidos), huecos y avisos."""
     limite, filas = datos["limite_pit_s"], []
@@ -56,6 +54,7 @@ def presupuesto(datos, reserva_moveit=None):
     return filas
 
 
+# CLI: lee plantillas/presupuesto_pit.json.
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("datos", nargs="?", type=Path, default=Path("plantillas/presupuesto_pit.json"))

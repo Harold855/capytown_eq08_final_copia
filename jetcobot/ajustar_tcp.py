@@ -1,28 +1,21 @@
-"""Ajuste offline del punto y los ejes que informa el firmware (get_coords) respecto al modelo URDF.
-
-Sin brazo, sin ROS y sin MoveIt. Con pares (ángulos, coordenadas) leídos del brazo calcula:
-  · posición: el punto p, fijo en el enlace (por omisión 6_Link), y opcionalmente un desfase b de la base, tales
-    que  coords_firmware ≈ t_enlace(q) + R_enlace(q)·p + b   (mínimos cuadrados);
-  · orientación: con qué orden se componen rx, ry, rz del firmware y qué rotación fija C los relaciona con el enlace:
-    R_firmware ≈ R_enlace(q)·C. La convención correcta es la que deja C casi constante entre poses.
-Las poses deben variar varias articulaciones; con poses casi iguales el ajuste no separa TCP de base ni distingue
-convenciones, y lo dice. El resultado propone un enlace fijo para el URDF del equipo; no modifica nada.
-Fuentes admitidas: CSV de control_articular, JSON de diagnostico, de J05 y de comprobar_modelo.
-"""
+"""Ajuste offline (sin brazo): dónde está en 6_Link el punto que informa el firmware y qué convención usa para rx, ry, rz."""
 import argparse
 import csv
 from datetime import datetime
-from itertools import permutations
+from itertools import permutations  # prueba los 6 órdenes de ejes (zyx, yzx...)
 import json
 from math import acos, atan2, degrees
 from pathlib import Path
 
-import numpy as np
+import numpy as np  # álgebra de matrices
 
-from .alcance_nominal import Cadena, rotacion_eje
+from .alcance_nominal import Cadena, rotacion_eje  # Cadena: cinemática directa del URDF
 
+# URDF del fabricante (solo lectura)
 URDF = Path("modelo_jetcobot/jetcobot_description/urdf/jetcobot.urdf")
+# residuo aceptable del ajuste
 TOL_MM, TOL_DEG = 2., 2.
+# Pares (ángulos, coordenadas) que se buscan en los registros.
 PARES = (("angulos_finales", "coords_finales"), ("angulos_iniciales", "coords_iniciales"),
          ("angulos_deg", "firmware_mm_deg"))
 
@@ -35,6 +28,7 @@ def _par(a, c):
     return (tuple(a), tuple(c)) if len(a) == 6 and len(c) == 6 else None
 
 
+# Saca los pares ángulos/coordenadas de cualquier JSON/CSV de las herramientas.
 def extraer(datos):
     """Pares (ángulos°, coords mm/°) de cualquier JSON de las herramientas del equipo."""
     pares = []
@@ -54,6 +48,7 @@ def extraer(datos):
     return pares
 
 
+# Lee las fuentes y junta las muestras.
 def cargar(rutas):
     pares = []
     for r in map(Path, rutas):
@@ -69,6 +64,7 @@ def cargar(rutas):
     return [{"angulos_deg": list(a), "coords": list(c)} for a, c in unicos]
 
 
+# Pose del enlace 6_Link para unos ángulos (grados).
 def fk(cadena, q_deg):
     t, i = np.eye(4), 0
     q = np.radians(q_deg)
@@ -87,6 +83,7 @@ def _r(eje, g):
             "z": np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]])}[eje]
 
 
+# Rotación del firmware según el orden de ejes probado.
 def rotacion_firmware(rx, ry, rz, orden):
     """Producto de rotaciones elementales en el orden dado: 'zyx' = Rz(rz)·Ry(ry)·Rx(rx) (el RPY de ROS)."""
     angulos = {"x": rx, "y": ry, "z": rz}
@@ -96,10 +93,12 @@ def rotacion_firmware(rx, ry, rz, orden):
     return r
 
 
+# Ángulo entre dos rotaciones.
 def angulo_rot(a, b):
     return degrees(acos(np.clip((np.trace(a.T @ b) - 1) / 2, -1, 1)))
 
 
+# Rotación media (para la rotación fija C entre firmware y enlace).
 def promedio_rot(rs):
     u, _, vt = np.linalg.svd(sum(rs))
     m = u @ vt
@@ -109,10 +108,12 @@ def promedio_rot(rs):
     return m
 
 
+# Matriz -> roll, pitch, yaw.
 def rpy(r):
     return [degrees(atan2(r[2, 1], r[2, 2])), degrees(-np.arcsin(np.clip(r[2, 0], -1, 1))), degrees(atan2(r[1, 0], r[0, 0]))]
 
 
+# Mínimos cuadrados: TCP p en 6_Link, desfase b de la base y la convención más constante.
 def ajustar(muestras, cadena):
     if not muestras:
         raise ValueError("Sin pares ángulos–coordenadas")
@@ -158,6 +159,7 @@ def ajustar(muestras, cadena):
                             "rpy_rad": [round(np.radians(v), 5) for v in c["C_rpy_deg"]], "orden_firmware": c["orden"]}}
 
 
+# Texto URDF para una COPIA del modelo (nunca el del fabricante).
 def fragmento_urdf(enlace_fijo, padre, nombre="tcp_firmware"):
     """URDF del punto de referencia del firmware como enlace fijo hijo de `padre` (para el `tcp` de moveit.json)."""
     xyz, rpy = (" ".join(f"{round(v, 5) + 0.:.5f}" for v in enlace_fijo[k]) for k in ("xyz_m", "rpy_rad"))
@@ -165,6 +167,7 @@ def fragmento_urdf(enlace_fijo, padre, nombre="tcp_firmware"):
             f'  <child link="{nombre}"/>\n  <origin xyz="{xyz}" rpy="{rpy}"/>\n</joint>')
 
 
+# CLI: imprime TCP, desfase, convención y el fragmento URDF.
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("fuentes", nargs="+", type=Path, help="CSV/JSON con ángulos y coordenadas del brazo")

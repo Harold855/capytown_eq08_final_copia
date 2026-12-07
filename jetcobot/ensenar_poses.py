@@ -1,37 +1,27 @@
-"""Enseñanza de las poses de J12 moviendo UNA articulación por orden, sin soltar el torque.
-
-  python -m jetcobot.ensenar_poses --zona-segura --velocidad 5 --salida experimentos/sesion/poses_j12.json
-
-Parte de `plantillas/j12_poses.json` y escribe una copia nueva con las poses que se vayan guardando (ángulos y
-coordenadas leídos del brazo, nunca calculados). Comandos, uno por línea:
-  j N D        mueve la articulación N (1–6) D grados; |D| ≤ --paso-max (tope duro 10°)
-  estado       ángulos, coordenadas, pinza y margen a los límites
-  guardar P    guarda la pose actual con el nombre de la plantilla (P0_reposo, P1_aprox_origen, ...)
-  pendientes   poses que aún faltan
-  fin          termina
-Cada movimiento exige servos habilitados, brazo y pinza en reposo, pinza abierta y 5° de margen a los límites;
-cualquier anomalía (otra articulación se mueve, no queda quieto, lectura incompleta) detiene el brazo y termina la
-sesión. No hay órdenes de pinza ni de coordenadas: la pinza solo se opera con `ensayo_pinza`. Sirve para llevar el
-brazo a una pose sin liberar el torque (no hay recuperación validada); es lento, pero cada paso es verificable."""
+"""Lleva el brazo a una pose moviendo UNA articulación por orden (sin soltar el torque) y guarda lo leído."""
 import argparse
 import json
 import math
-import os
+import os  # os.replace: escritura atómica del JSON
 from pathlib import Path
 from time import monotonic, sleep
 
-from jetcobot import control_articular as ca
+from jetcobot import control_articular as ca  # reutiliza mover, límites y comprobaciones de J05-J08
 from jetcobot.brazo import abrir_brazo
-from jetcobot.seguridad import confirmar_zona, protegido
+from jetcobot.seguridad import confirmar_zona, protegido  # confirmación SI y parada/cierre garantizados
 
+# paso articular máximo por orden (tope duro)
 PASO_MAX_DEG = 10.
+# velocidad máxima de la API permitida aquí
 VELOCIDAD_MAX = 10
 
 
+# Grados que le quedan a cada articulación hasta su límite más cercano.
 def margenes(angulos, limites):
     return [round(min(a - lo, hi - a), 1) for a, (lo, hi) in zip(angulos, limites)]
 
 
+# Guarda el JSON de poses de forma atómica (archivo .tmp + os.replace).
 def escribir(ruta, datos):
     """Reescribe el archivo de salida de forma atómica."""
     tmp = Path(str(ruta) + ".tmp")
@@ -39,10 +29,12 @@ def escribir(ruta, datos):
     os.replace(tmp, ruta)
 
 
+# Nombres de las poses (P0..P5) que aún no se han guardado.
 def pendientes(datos):
     return [n for n, p in datos["poses"].items() if not p.get("angulos_deg")]
 
 
+# Bucle interactivo de comandos: j N D, estado, guardar P, pendientes, fin.
 def sesion(brazo, limites, datos, salida, velocidad, paso_max, pedir=input, mover_=None, imprimir=print,
            reloj=monotonic, esperar=sleep):
     """Bucle de comandos. Devuelve cuando el operador escribe `fin`; lanza ante cualquier anomalía."""
@@ -94,6 +86,7 @@ def sesion(brazo, limites, datos, salida, velocidad, paso_max, pedir=input, move
             imprimir("Comandos: j N D | estado | guardar P | pendientes | fin")
 
 
+# CLI: valida, abre el brazo dentro de `protegido`, pide SI y entra en la sesión.
 def main(argv=None, pedir=input, abrir=abrir_brazo):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--velocidad", type=int, required=True, help=f"1–{VELOCIDAD_MAX}")

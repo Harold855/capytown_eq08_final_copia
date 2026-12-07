@@ -1,6 +1,11 @@
 # Pick & place por enseñanza (teach and replay) · brazo 3 · 07/12/2026
 
-Hecho por los integrantes del brazo en el laboratorio. Los dos archivos están **tal como corrieron**, sin cambios nuestros.
+Hecho por los integrantes del brazo en el laboratorio. Los archivos de esta carpeta están **tal como llegaron**, sin cambios nuestros.
+
+- `estacion_brazo.py`: estación E1 real por MQTT. Escucha la solicitud del carro, llama al pick & place y publica el resultado. Trae su cliente MQTT mínimo. **Sin probar con el carro real** al corte de las 17:00.
+- `pista_local_07dic.py` y `piloto_carro_07dic.py`: versiones del 07/12 del equipo del ROSCar (`--reales N` para no simular la estación N, y un piloto que ya no corrige su posición).
+- `contexto_avance_20261207.md`: estado del equipo a las 17:00.
+- `ciclos_brazo.csv`: ciclos de la sesión leídos del terminal (19 ciclos, 14 correctos y 5 abortados por pinza vacía).
 
 - `pick_place_simple_FINAL.pyw`: script de un solo archivo (enseñar a mano con los servos sueltos, ir, calibrar pinza, ciclo). Se ejecuta con `python` desde la raíz del repositorio del brazo y escribe `pick_place_poses.json` junto a él. La extensión `.pyw` solo importa en Windows; en el Jetson se corre igual.
 - `pick_place_poses_FINAL.json`: poses enseñadas (ángulos y coordenadas leídas) y parámetros de pinza.
@@ -31,3 +36,13 @@ Un cubo en una posición fija se lleva con éxito al techo del ROSCar (no sobre 
 ## Para el informe y la integración
 
 Esto es teach and replay. Cada pose se enseña a mano y se repite igual, así que funciona mientras el carro llegue al mismo punto. Para integrar con el ROSCar conviene medir cuánto desvío del carro tolera el depósito (mover el carro 1 y 2 cm a cada lado y ver si el cubo cae en el techo). Ese dato dice si basta con poses fijas o hace falta compensar.
+
+## Resultado de la configuración final (3 ciclos seguidos, 07/12)
+
+Velocidad 60 en tramos largos, 25 en los finos y 100 en la pinza, con `--t-suelta 0.5` y `--abrir 100`. Tiempo dentro del pit (agarrar, soltar y subir) de 7,89 a 8,04 s. Ciclo completo de 12,38 a 12,54 s. Pinza con cierre a 5 (vacía 6, con cubo 19). Con cierre a 20 la lectura es 21 vacía y 22 con cubo, y no se distingue.
+
+## Para tener en cuenta
+
+- El tiempo del pit del carro empieza al frenar y suma la medición con la cámara antes de pedir el cambio. Los 8 s del brazo no son el pit completo.
+- La velocidad 60 es muy superior a las velocidades medidas del brazo (5 a 10). Si aparecen fallos de agarre, es lo primero a revisar.
+- `estacion_brazo.py` ignora si cada movimiento llegó y no revisa la bandera ni el turno más allá de la bandera roja. Solo cubre E1.

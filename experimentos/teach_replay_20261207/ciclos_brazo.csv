@@ -1,0 +1,20 @@
+vel,vel_fino,vel_pinza,resultado,total_s,t_pit_s,nota
+20,10,,FALLO,10.08,,pinza vacia (poses antes de reensenar)
+20,,,OK,21.09,,sin alto_origen
+20,,,OK,16.74,,
+20,,,OK,16.65,,
+20,,,OK,41.80,,transito con J6 en 153 grados (giro excesivo)
+15,10,,OK,50.93,,transito con J6 en 153 grados
+15,10,,OK,22.93,,J6 corregido a -68
+40,25,100,OK,11.76,,sin reposo
+60,35,100,OK,8.32,6.66,sin reposo y t-suelta 0.5
+60,35,100,OK,11.01,8.83,con reposo
+60,35,100,FALLO,4.64,,pinza vacia tras reensenar agarre
+60,35,100,FALLO,4.65,,pinza vacia
+60,20,100,FALLO,4.62,,lineal y abrir 60
+40,20,100,FALLO,6.15,,lineal y abrir 100
+20,10,,OK,19.04,11.28,tras reensenar agarre
+30,15,100,OK,17.12,10.29,con alto_origen
+60,25,100,OK,12.46,8.04,configuracion final
+60,25,100,OK,12.54,8.01,configuracion final
+60,25,100,OK,12.38,7.89,configuracion final

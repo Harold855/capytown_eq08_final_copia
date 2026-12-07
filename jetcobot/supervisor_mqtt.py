@@ -1,4 +1,4 @@
-"""Corredor MQTT del supervisor de estación PROVISIONAL (laboratorio): conecta `SupervisorEstacion` con un broker.
+"""Corredor MQTT del supervisor de estación: conecta `SupervisorEstacion` con un broker.
 
   # sin brazo (puerto de banco), contra el broker local de la pista del carrito:
   python -m jetcobot.supervisor_mqtt --estacion 2 --broker 127.0.0.1 --simulado

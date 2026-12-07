@@ -51,7 +51,7 @@ El pick & place se enseñó a mano, llevando el brazo a cada pose y guardando lo
 | Tarea | Estado |
 |---|---|
 | Pick & place de E1 con cubo | Hecho |
-| Enlace con el carrito por MQTT | Escrito y probado solo en local, falta el carro real |
+| Enlace con el carrito por MQTT | Escrito y probado solo en local. Sin prueba en pista, el brazo y el carro quedaron en redes distintas |
 | Intercambio en E2 y E3 | Pendiente, nunca se probó |
 | Pit completo de 10 s con carro y brazo | Pendiente, el brazo usa unos 8 s y la medición del carro suma varios más |
 

@@ -1,4 +1,6 @@
-"""Corredor MQTT del supervisor provisional: conecta SupervisorEstacion con el broker (paho) y elige brazo simulado o real."""
+"""Corredor MQTT del supervisor provisional: conecta SupervisorEstacion con el broker (paho) y elige brazo simulado o real.
+
+El supervisor oficial fue compartido por el curso; este archivo solo sirve para probar el carrito con nuestra estrategia."""
 import argparse
 import json
 import os  # lee GRANPRIX_MQTT_CLAVE del entorno

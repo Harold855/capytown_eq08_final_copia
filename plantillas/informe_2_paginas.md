@@ -1,12 +1,12 @@
 # Informe final · GranPrix Delivery Semiautónomo
 
-**Equipo 4 · Robótica – CapyTown** · ROSCar (Yahboom MicroROS-Pi5) + JetCobot myCobot 280 (brazo 3) · Datos al 07/12/2026
+**Equipo 4 · Robótica – CapyTown** · ROSCar (Yahboom MicroROS-Pi5) + JetCobot myCobot 280 
 
 ## 1. Resumen
 
 Un carrito autónomo recorre un cuadrado de 2 m, se detiene en cuatro estaciones y, en dos de ellas, un brazo cambia la pieza que lleva, todo dentro de 10 s. El **carrito** ya completó una tanda real con AprilTags (04/12) y nos dejó claro qué corregir. El **brazo** ya se maneja y se mide con seguridad, pero **todavía no hay un intercambio de pieza real**. Este informe usa solo datos medidos; lo que falta aparece como *pendiente*.
 
-## 2. Tanda real del carrito (04/12)
+## 2. Tanda real del carrito 
 
 | Concepto | Resultado |
 |---|---|
@@ -19,8 +19,6 @@ Un carrito autónomo recorre un cuadrado de 2 m, se detiene en cuatro estaciones
 | Escala de distancia (`cd`) | Se estabilizó cerca de 0,97 |
 | Escala de giro (`ca`) | Subió de 0,98 a 1,21 **sin estabilizarse** |
 
-**Frente a la rúbrica:** con una sola vuelta válida la tanda vale 0 de 4, y con 6 intervenciones la autonomía vale 0 de 3. Pit, estación, evidencia y tablero siguen sin confirmarse con datos reales.
-
 ## 3. Qué falló y por qué
 
 | Qué se vio | Causa | Qué lo corrige |
@@ -32,11 +30,9 @@ Un carrito autónomo recorre un cuadrado de 2 m, se detiene en cuatro estaciones
 | Mensajes de conexión perdida y puerto ocupado | Quedaban programas viejos corriendo y dos copias del carro | Cerrar todo y relanzar en orden |
 | Giros débiles y cámara que se corta | Batería por debajo de ~7 V | Empezar cada tanda con 8,2 V o más |
 
-El error de unos 15° no está explicado del todo: puede venir del giro o de la deriva en los 2 m de avance. Es lo principal que falta por entender.
+El error de unos 15° no está explicado del todo, porque puede venir del giro o de la deriva en los 2 m de avance. Es lo principal que falta por entender.
 
-## 4. Brazo JetCobot (brazo 3)
-
-**Lo medido hasta ahora (04/12):**
+## 4. Brazo JetCobot 
 
 | Concepto | Valor |
 |---|---|
@@ -47,7 +43,7 @@ El error de unos 15° no está explicado del todo: puede venir del giro o de la 
 | Cubo | 30 mm; la pinza abre 59 mm |
 | Tablero de prueba | Cubo a 222 mm y casilla a (153, 155) mm de la base, con unos 10 mm de duda |
 
-Esos valores sirven como orden de magnitud: son pocos datos y no se pueden fijar como tolerancia definitiva.
+Esos valores sirven como orden de magnitud, porque son pocos datos y no se pueden fijar como tolerancia definitiva.
 
 **Estado de las tareas del brazo:**
 

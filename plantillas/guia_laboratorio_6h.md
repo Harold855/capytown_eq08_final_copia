@@ -44,9 +44,19 @@ Zona libre, observador con la mano en el paro físico, un comando a la vez, nunc
 
 ### Hora 2:45 a 4:00 · Una estación con cuna fija (sin carro)
 
-- [ ] Colocar una cuna (caja de 90×100×60 mm) en una posición fija marcada en el piso, como si fuera el carro en el dock con dx, dy, dθ en cero. Marcar la cruz del dock con cinta.
-- [ ] Medir `dock_en_base`: posición y ángulo de esa cruz respecto al centro de la base.
-- [ ] Enseñar la cuna (`cuna_en_carro`), la ranura 1 (`entregas`), `reposo` y `z_transito`. Una sola ranura basta para empezar.
+- [ ] Colocar el carro (o una cuna de 90×100×60 mm sobre una caja de la altura del carro) en una posición fija marcada en el piso, como si estuviera en el dock con dx, dy, dθ en cero. Marcar la cruz del dock con cinta.
+- [ ] **Enseñar en vez de calcular.** Plantilla y enseñanza con el brazo (sin soltar el torque, una articulación por orden, pinza abierta):
+  ```bash
+  python3 -m jetcobot.poses_a_mesas plantilla 1 experimentos/sesion_hoy/poses_e1.json
+  python3 -m jetcobot.ensenar_poses --poses experimentos/sesion_hoy/poses_e1.json --zona-segura --velocidad 5 --paso-max 5 --salida experimentos/sesion_hoy/poses_e1_hechas.json
+  # o la consola web con --poses y --salto-max
+  ```
+  Se enseña `entrega1` (cubo entre las garras abiertas en la ranura), `cuna_con_carro_en_cruz` (donde se suelta el cubo en la cuna), `reposo` (a 3 cm sobre las piezas, es el plano de tránsito) y las demás ranuras si hay tiempo.
+- [ ] **Lo único que se mide:** `dock_en_base` (x, y y ángulo de la cruz respecto al centro de la base, con cinta y escuadra, unos 10 min). Se necesita para compensar el desvío del carro. Se escribe con `editor_mesas introducir 1 dock_en_base "x y z rx ry rz"` (mm y grados).
+- [ ] Pasar lo enseñado a `mesas.json` (la cuna se convierte al marco del carro):
+  ```bash
+  python3 -m jetcobot.poses_a_mesas importar 1 experimentos/sesion_hoy/poses_e1_hechas.json --dock-nominal
+  ```
 - [ ] `editor_mesas verificar 1 --ranuras 1` en vacío y luego `ensayo_intercambio 1 --ranura 1 --plazo-s 30 --brazo-directo --zona-segura`.
 - [ ] Meta: 5 intercambios seguidos ranura → cuna. `plantillas/ensayo.csv` con tiempos. Si sobra tiempo, E4 (cuna → ranura).
 
@@ -97,10 +107,10 @@ Solo si la estación contestó bien sin carro.
 | Poses P0 a P5 | Consola, una articulación por orden | 40 min | J12 |
 | Lectura de la pinza con cubo (J11) | 5 cierres con cubo | 10 min | Detectar agarre |
 | Tiempo de cada operación del brazo | `ensayo_intercambio` y consola | Sale solo | Presupuesto del pit |
-| Posición de la cruz del dock respecto a la base (`dock_en_base`) | Cinta y escuadra, marcas en el piso | 15 min | Compensar la pose del carro |
-| Posición de la cuna en el carro (`cuna_en_carro`) | Enseñarla con el brazo con el carro en el dock | 15 min | Dejar la pieza |
+| Posición de la cruz del dock respecto a la base (`dock_en_base`) | **Medir** con cinta y escuadra, marcas en el piso. Es lo único de la estación que no se enseña | 15 min | Compensar la pose del carro |
+| Posición de la cuna en el carro (`cuna_en_carro`) | **Enseñar** con el brazo con el carro en la cruz (`poses_a_mesas`) | 15 min | Dejar la pieza |
 | Ubicación real de la cuna (techo o ménsula lateral) | Mirar el carro y decidir con los compañeros del ROSCar | 5 min | El reglamento y la descripción actual no coinciden |
-| Poses de las ranuras (1 a 4) y `z_transito` | Enseñarlas con el brazo | 30 min | Estación |
+| Poses de las ranuras (1 a 4) y `z_transito` | **Enseñarlas** con el brazo (`reposo` a 3 cm sobre las piezas) | 30 min | Estación |
 | Alcance real a la cuna | Probar llegar en vacío a la cuna desde el reposo | Parte de la estación | El modelo dice 16 a 28 cm de radio |
 | Margen de acople que el brazo compensa | Desplazar la cuna a mano 1 y 2 cm y repetir | 20 min | Decidir tolerancias del carro |
 | TCP del brazo 3 | Solo si se usa MoveIt | No hacer hoy | No es necesario para J12 ni la estación |

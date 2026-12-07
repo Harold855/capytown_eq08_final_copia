@@ -43,8 +43,7 @@ El pick & place se enseñó a mano, llevando el brazo a cada pose y guardando lo
 | Cubo llevado de una posición fija al techo del carro | **3 de 3 ciclos seguidos** con la configuración final. En toda la sesión hubo 14 ciclos correctos y 5 abortados por pinza vacía, todos mientras se reenseñaba el agarre |
 | Tiempo dentro del pit (agarrar, soltar y subir) | **7,9 a 8,0 s**, sin contar el carro |
 | Ciclo completo con retorno a reposo | 12,4 a 12,5 s |
-| Pinza con cierre a 5 | Vacía lee 6 y con cubo lee 19, así que se detecta el agarre |
-| Pinza con cierre a 20 | Vacía lee 21 y con cubo 22, no se distingue |
+| Pinza | Con cierre a 5 lee 6 vacía y 19 con cubo, y se detecta el agarre. Con cierre a 20 lee 21 y 22 y no se distingue |
 | Error al llegar a una posición (04/12) | De 0,06° a 1,91° en 22 movimientos de 10°. Los peores son J4 y J6 |
 | Incidente | J6 dio una vuelta y enredó los cables. Se rearmó la cabeza y se reenseñó la pose de tránsito |
 

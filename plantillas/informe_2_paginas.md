@@ -4,7 +4,7 @@ Equipo 4 · Robótica – CapyTown · ROSCar (Yahboom MicroROS-Pi5) y JetCobot m
 
 ## 1. Resumen
 
-Un carrito autónomo recorre un cuadrado de 2 m, se detiene en cuatro estaciones y, en dos de ellas, un brazo cambia la pieza que lleva, todo dentro de 10 s. El carrito completó dos tandas reales con AprilTags, el 04 y el 07/12, y las cuatro vueltas del 07/12 fueron válidas, aunque en más de 12 minutos y con ajustes a mano. Todavía no hay vueltas con el carro y los JetCobots juntos. El brazo lleva un cubo desde una posición fija hasta el techo del carro, pero **solo se probó la estación 1 y sin el carro conectado**. Este informe usa solo datos medidos y lo no probado queda en blanco.
+Un carrito autónomo recorre un cuadrado de 2 m, se detiene en cuatro estaciones y, en dos de ellas, un brazo cambia la pieza que lleva, todo dentro de 10 s. El carrito completó dos tandas reales con AprilTags, el 04 y el 07/12, y las cuatro vueltas del 07/12 fueron válidas, aunque en más de 12 minutos y con ajustes a mano. El brazo lleva un cubo desde una posición fija hasta el techo del carro, pero **solo se probó la estación 1 y sin el carro conectado**. Este informe usa solo datos medidos y lo no probado queda en blanco.
 
 ## 2. Tandas reales del carrito
 
@@ -20,7 +20,7 @@ Un carrito autónomo recorre un cuadrado de 2 m, se detiene en cuatro estaciones
 | Error al llegar | 12 a 21° | Hasta 26 cm y 20° al frenar. Registrado tras el ajuste, hasta 3,8 cm y 5,9° |
 | Escala de giro | Subió de 0,98 a 1,21 | De 1,00 a 1,19, sin estabilizarse. La de distancia sí se estabilizó |
 
-La tanda del 07/12 usó el piloto nuevo, que no corrige su posición y espera quieto hasta 90 s. Por eso el error antes y después del pit quedó igual en las 16 paradas.
+El piloto del 07/12 no corrige su posición, por eso el error antes y después quedó igual.
 
 ### ROSCar con AprilTags y JetCobots
 
@@ -39,8 +39,6 @@ La tanda del 07/12 usó el piloto nuevo, que no corrige su posición y espera qu
 |---|---|---|
 | Llegaba torcido a casi todas las estaciones | El giro de arranque (0,98) estaba lejos del real (cerca de 1,2) y el carro lo fue aprendiendo en plena tanda | Probar la escala de giro entre 1,00 y 1,15 (1,30 giraba de menos y 0,87 de más) |
 | Fuera de tolerancia en 14 de 16 paradas el 07/12 | Sin corrección propia, el error del tramo llega entero a la parada | Mejorar el giro o permitir una corrección corta al llegar |
-| Corregía una y otra vez hacia el mismo lado | La cámara está girada 7,5° y el carro creía estar torcido | Compensar esos 7,5° en la configuración |
-| Conexión perdida y puerto ocupado | Quedaban programas viejos y dos copias del carro | Cerrar todo y relanzar en orden |
 | Giros débiles y cámara que se corta | Batería por debajo de 7 V | Empezar cada tanda con 8,2 V o más |
 
 
@@ -50,14 +48,23 @@ La tanda del 07/12 usó el piloto nuevo, que no corrige su posición y espera qu
 |---|---|
 | Cubo llevado de una posición fija al techo del carro | **3 de 3 ciclos seguidos** con la configuración final. En toda la sesión hubo 14 ciclos correctos y 5 abortados por pinza vacía, todos mientras se reenseñaba el agarre |
 | Tiempo dentro del pit (agarrar, soltar y subir) | **7,8 a 8,0 s** sin contar el carro. El ciclo completo con retorno a reposo dura de 12,0 a 12,8 s |
-| Pinza | Con cierre a 5 lee 6 vacía y 19 con cubo, y se detecta el agarre. Con cierre a 20 lee 21 y 22 y no se distingue |
-| Incidente | J6 dio una vuelta y enredó los cables. Se rearmó la cabeza y se reenseñó la pose de tránsito |
 
 | Tarea | Estado |
 |---|---|
-| Enlace con el carrito por MQTT | Escrito y probado solo en local. Sin prueba en pista, el brazo y el carro quedaron en redes distintas |
+| Enlace con el carrito por MQTT | Escrito y probado solo en local |
 | Intercambio en E2 y E3 | |
 | Pit completo de 10 s con carro y brazo | |
+
+### Fallas del pick & place
+
+| Qué se vio | Causa | Qué lo corrige |
+|---|---|---|
+| La pinza cerraba vacía (5 de 19 ciclos) | Agarre mal enseñado y pinza no del todo abierta | Reenseñar y abrir la pinza por completo al bajar |
+| El agarre no se detectaba | Con cierre a 20 la pinza lee 21 vacía y 22 con cubo | Cierre a 5, que lee 6 y 19 |
+| Ciclos de 42 y 51 s y cables enredados | Tránsito con J6 en 153° y giro de muñeca de 174° | Reenseñar con J6 en −68° y J6 fijo |
+| El brazo empujaba el cubo | Bajaba directo desde la aproximación | Pose intermedia alta |
+| Lectura incompleta tras cada orden | Lectura vacía justo al mover | Reintentar hasta 5 lecturas, sin comprobar en el brazo |
+| Brazo y carro sin verse | Redes distintas, ping perdido al 100 % | Ambos en la red del laboratorio |
 
 ## 5. Predicción y resultado
 
@@ -72,9 +79,8 @@ La tanda del 07/12 usó el piloto nuevo, que no corrige su posición y espera qu
 
 1. Girar mejor. Probar la escala de giro en 1,00 y 1,15 y la odometría visual, que da el punto de bono.
 2. Corrección al llegar. Permitir una corrección corta dentro de los 2 reintentos del reglamento.
-3. Pit con brazo real. Medir el pit completo, porque el brazo usa unos 8 s de los 10.
-4. Brazo. Probar el enlace con el carro real, luego E2 y E3.
+3. Brazo. Probar el enlace con el carro real y medir el pit completo (el brazo usa unos 8 s de los 10), luego E2 y E3.
 
 ## 7. Limitaciones
 
-Los datos del carrito salen de dos tandas con estaciones simuladas (vueltas.csv y pits.csv). Del brazo solo se probó la estación 1, sin carro y con el cubo puesto a mano. Los relojes del carro y de la Jetson están desfasados. No se firmó una predicción antes de las tandas.
+Las dos tandas del carrito usaron estaciones simuladas. Del brazo solo se probó la estación 1, sin carro. Los relojes del carro y de la Jetson están desfasados. No se firmó predicción.

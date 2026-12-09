@@ -11,14 +11,14 @@ Un carrito autónomo recorre un cuadrado de 2 m, se detiene en cuatro estaciones
 | Concepto | 04/12 | 07/12 |
 |---|---|---|
 | Vueltas completadas | 1 de 4 | **4 de 4** (16 paradas) |
-| Tiempo | 11 min 12,9 s | **Unos 17 min**, el límite es 12 |
-| Intervenciones | 6 | **2** resets desde el tablero. Además, en 14 de las 16 paradas el carro llegó fuera de tolerancia y se esperó a que lo acercaran a mano |
-| Estaciones | Las cuatro simuladas | Las cuatro simuladas |
-| Pit de E2 y E3 | 14,7 a 15,9 s | 13,9 a 15,0 s, sobre los 10 s permitidos. E1 y E4 entre 6,7 y 7,9 s |
-| Error al llegar | 12 a 21° | De 5 a 26 cm y hasta 20° |
-| Escala de giro | Subió de 0,98 a 1,21 | Arrancó en 1,00 |
+| Tiempo | 11 min 12,9 s | **16 min 57 s**, el límite es 12. Mejor vuelta 3 min 2 s |
+| Intervenciones | 6 | **2** resets desde el tablero. Además, 14 de las 16 paradas se ajustaron a mano |
+| Pit de E2 y E3 | 14,7 a 15,9 s | 13,8 a 15,0 s, estaciones simuladas |
+| Pits dentro de 10 s | Sin dato | **1 de 16**, por la espera del ajuste a mano |
+| Error al llegar | 12 a 21° | Hasta 26 cm y 20° al frenar. Registrado tras el ajuste, hasta 3,8 cm y 5,9° |
+| Escala de giro | Subió de 0,98 a 1,21 | De 1,00 a 1,19, sin estabilizarse. La de distancia sí se estabilizó |
 
-La tanda del 07/12 usó el piloto nuevo, que ya no corrige su posición. Si llega fuera de 3,9 cm o 5,9°, espera quieto hasta 90 s y pasa a falla.
+La tanda del 07/12 usó el piloto nuevo, que ya no corrige su posición. Si llega fuera de 3,9 cm o 5,9°, espera quieto hasta 90 s y pasa a falla. El error antes y el error después del pit quedaron iguales en las 16 paradas, porque el carro no corrige.
 
 ## 3. Qué falló y por qué
 
@@ -32,7 +32,6 @@ La tanda del 07/12 usó el piloto nuevo, que ya no corrige su posición. Si lleg
 | Conexión perdida y puerto ocupado | Quedaban programas viejos y dos copias del carro | Cerrar todo y relanzar en orden |
 | Giros débiles y cámara que se corta | Batería por debajo de 7 V | Empezar cada tanda con 8,2 V o más |
 
-El origen del error de giro sigue sin explicarse del todo.
 
 ## 4. Brazo JetCobot
 
@@ -41,10 +40,8 @@ El pick & place se enseñó a mano, llevando el brazo a cada pose y guardando lo
 | Concepto | Resultado |
 |---|---|
 | Cubo llevado de una posición fija al techo del carro | **3 de 3 ciclos seguidos** con la configuración final. En toda la sesión hubo 14 ciclos correctos y 5 abortados por pinza vacía, todos mientras se reenseñaba el agarre |
-| Tiempo dentro del pit (agarrar, soltar y subir) | **7,9 a 8,0 s**, sin contar el carro |
-| Ciclo completo con retorno a reposo | 12,4 a 12,5 s |
+| Tiempo dentro del pit (agarrar, soltar y subir) | **7,8 a 8,0 s** sin contar el carro. El ciclo completo con retorno a reposo dura de 12,0 a 12,8 s |
 | Pinza | Con cierre a 5 lee 6 vacía y 19 con cubo, y se detecta el agarre. Con cierre a 20 lee 21 y 22 y no se distingue |
-| Error al llegar a una posición (04/12) | De 0,06° a 1,91° en 22 movimientos de 10°. Los peores son J4 y J6 |
 | Incidente | J6 dio una vuelta y enredó los cables. Se rearmó la cabeza y se reenseñó la pose de tránsito |
 
 | Tarea | Estado |
@@ -58,9 +55,9 @@ El pick & place se enseñó a mano, llevando el brazo a cada pose y guardando lo
 
 | Concepto | Predicción | Real |
 |---|---|---|
-| Reintentos totales (4 vueltas) | Pendiente | 0 automáticos el 07/12, porque el piloto ya no corrige, y 2 resets |
-| Tiempo por vuelta | Pendiente | 4 vueltas en unos 17 min el 07/12 |
-| Pits dentro de 10 s (de 16) | Pendiente | Carro en E2 y E3 entre 13,9 y 15,0 s con estaciones simuladas. Brazo en E1 entre 7,9 y 8,0 s sin carro |
+| Reintentos totales (4 vueltas) | Pendiente | 0 el 07/12, porque el piloto ya no corrige, y 2 resets |
+| Tiempo por vuelta | Pendiente | 4 vueltas en 16 min 57 s el 07/12 |
+| Pits dentro de 10 s (de 16) | Pendiente | Carro 1 de 16 dentro de 10 s. Brazo en E1 entre 7,8 y 8,0 s sin carro |
 | Piezas entregadas y recibidas (de 24) | Pendiente | Pendiente con el carro. El brazo hizo 3 de 3 en E1 sin carro |
 
 ## 6. Mejoras propuestas
@@ -72,4 +69,4 @@ El pick & place se enseñó a mano, llevando el brazo a cada pose y guardando lo
 
 ## 7. Limitaciones
 
-Los datos del carrito salen de dos tandas con estaciones simuladas. Los tiempos del 07/12 salen del registro del terminal y deben confirmarse con vueltas.csv. Del brazo solo se probó la estación 1, sin carro, con el cubo puesto a mano y a velocidad alta (60). El reloj de la Jetson está desfasado y sus horas no se usan como evidencia. Falta firmar la predicción.
+Los datos del carrito salen de dos tandas con estaciones simuladas. Los del 07/12 vienen de vueltas.csv y pits.csv. Del brazo solo se probó la estación 1, sin carro y con el cubo puesto a mano. Los relojes del carro y de la Jetson están desfasados y sus fechas no se usan como evidencia. Falta firmar la predicción.

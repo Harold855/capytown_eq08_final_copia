@@ -1,0 +1,19 @@
+ 1007  python3 pick_place.py --paso-a-paso --velocidad 15
+ 1011  r = open('pick_place.py', encoding='utf-8').read()
+ 1013      print('pick_place.py: ya estaba parcheado')
+ 1026          sys.exit('pick_place.py: no encontre la linea esperada; no toque nada')
+ 1028          sys.exit('pick_place.py: falta import copy; no toque nada')
+ 1029      open('pick_place.py', 'w', encoding='utf-8').write(r.replace(v, n))
+ 1030      print('pick_place.py: levantar usa tolerancia de transito (20 mm)')
+ 1033  python3 pick_place.py --paso-a-paso --velocidad 15
+ 1807  python3 pick_place_simple.py leer
+ 1811  python3 -u pick_place_simple.py ciclo --n 3 --vel 60 --vel-fino 25 --vel-pinza 100 --t-suelta 0.5 --abrir 100 2>&1 | tee log_brazo_ciclo.txt
+ 1815  python3 -u pick_place_simple.py ciclo --n 3 --vel 60 --vel-fino 25 --vel-pinza 100 --t-suelta 0.5 --abrir 100 2>&1 | tee log_brazo_ciclo.txt
+ 1816  tar czf evidencia_brazo.tgz log_brazo_ciclo.txt pick_place_poses_FINAL.json pick_place_simple_FINAL.py estacion_brazo.py
+ 1817  tar czf evidencia_brazo.tgz pick_place_poses_FINAL.json pick_place_simple_FINAL.py estacion_brazo.py
+ 1818  python3 -u pick_place_simple.py ciclo --n 3 --vel 60 --vel-fino 25 --vel-pinza 100 --t-suelta 0.5 --abrir 100 2>&1 | tee log_brazo_ciclo.txt
+ 1819  grep -c "bien abierta" /home/jetson/pick_place_simple.py
+ 1820  python3 -u pick_place_simple.py ciclo --n 3 --vel 60 --vel-fino 25 --vel-pinza 100 --t-suelta 0.5 --abrir 100 2>&1 | tee log_brazo_ciclo.txt
+ 1821  tar czf evidencia_brazo.tgz log_brazo_ciclo.txt pick_place_poses_FINAL.json pick_place_simple.py estacion_brazo.py
+ 1823  cmp /home/jetson/pick_place_poses.json /home/jetson/pick_place_poses_FINAL.json && echo IGUALES
+ 1824  history | grep -E "pick_place|estacion_brazo" > historial_brazo.txt

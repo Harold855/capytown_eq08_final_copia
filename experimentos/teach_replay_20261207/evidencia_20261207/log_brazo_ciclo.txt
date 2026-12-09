@@ -1,0 +1,51 @@
+apertura de la pinza al acercarse: 100
+Zona libre, paro a mano, cubo en origen. Enter para empezar (Ctrl+C detiene)… 
+Ciclo 1: OK  total 12.79 s  (agarre confirmado: True)
+   >>> tiempo dentro del pit (agarrar → soltar → subir): 7.99 s
+    1.74 s  a alto_origen
+    0.83 s  a sobre_origen
+    1.11 s  baja al cubo
+    1.11 s  cierra pinza
+    0.87 s  sube con cubo
+    0.83 s  sube a alto_origen
+    1.56 s  a tránsito (alto)
+    0.98 s  a sobre_destino
+    0.65 s  baja a plataforma
+    0.50 s  suelta
+    0.69 s  sube
+    0.94 s  a tránsito (alto)
+    0.98 s  a reposo
+Devuelva el cubo al origen y pulse Enter… 
+Ciclo 2: OK  total 12.65 s  (agarre confirmado: True)
+   >>> tiempo dentro del pit (agarrar → soltar → subir): 7.85 s
+    1.73 s  a alto_origen
+    0.83 s  a sobre_origen
+    1.11 s  baja al cubo
+    1.11 s  cierra pinza
+    0.84 s  sube con cubo
+    0.80 s  sube a alto_origen
+    1.52 s  a tránsito (alto)
+    0.98 s  a sobre_destino
+    0.62 s  baja a plataforma
+    0.50 s  suelta
+    0.69 s  sube
+    0.94 s  a tránsito (alto)
+    0.98 s  a reposo
+Devuelva el cubo al origen y pulse Enter… 
+Ciclo 3: OK  total 12.05 s  (agarre confirmado: True)
+   >>> tiempo dentro del pit (agarrar → soltar → subir): 7.92 s
+    0.22 s  a alto_origen
+    1.66 s  a sobre_origen
+    1.12 s  baja al cubo
+    1.11 s  cierra pinza
+    0.84 s  sube con cubo
+    0.80 s  sube a alto_origen
+    1.55 s  a tránsito (alto)
+    0.98 s  a sobre_destino
+    0.62 s  baja a plataforma
+    0.50 s  suelta
+    0.73 s  sube
+    0.98 s  a tránsito (alto)
+    0.94 s  a reposo
+
+Tiempo medio 12.50 s · mejor 12.05 s · peor 12.79 s   (el pit entero son 10 s; aquí van solo los movimientos del brazo)

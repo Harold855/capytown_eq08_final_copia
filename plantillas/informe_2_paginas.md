@@ -4,7 +4,7 @@ Equipo 4 · Robótica – CapyTown · ROSCar (Yahboom MicroROS-Pi5) y JetCobot m
 
 ## 1. Resumen
 
-Un carrito autónomo recorre un cuadrado de 2 m, se detiene en cuatro estaciones y, en dos de ellas, un brazo cambia la pieza que lleva, todo dentro de 10 s. El carrito ya completó una tanda real con AprilTags el 04/12 y dejó claro qué corregir. El brazo ya lleva un cubo desde una posición fija hasta el techo del carro, pero **solo está probada la estación 1 y sin el carro conectado**. Este informe usa solo datos medidos y lo que falta aparece como pendiente.
+Un carrito autónomo recorre un cuadrado de 2 m, se detiene en cuatro estaciones y, en dos de ellas, un brazo cambia la pieza que lleva, todo dentro de 10 s. El carrito completó dos tandas reales con AprilTags, el 04 y el 07/12, y las cuatro vueltas del 07/12 fueron válidas, aunque en más de 12 minutos y con ajustes a mano. El brazo lleva un cubo desde una posición fija hasta el techo del carro, pero **solo se probó la estación 1 y sin el carro conectado**. Este informe usa solo datos medidos y lo que no se probó queda en blanco.
 
 ## 2. Tandas reales del carrito
 
@@ -48,17 +48,17 @@ El pick & place se enseñó a mano, llevando el brazo a cada pose y guardando lo
 |---|---|
 | Pick & place de E1 con cubo | Hecho |
 | Enlace con el carrito por MQTT | Escrito y probado solo en local. Sin prueba en pista, el brazo y el carro quedaron en redes distintas |
-| Intercambio en E2 y E3 | Pendiente, nunca se probó |
-| Pit completo de 10 s con carro y brazo | Pendiente, el brazo usa unos 8 s y la medición del carro suma varios más |
+| Intercambio en E2 y E3 | |
+| Pit completo de 10 s con carro y brazo | |
 
 ## 5. Predicción y resultado
 
 | Concepto | Predicción | Real |
 |---|---|---|
-| Reintentos totales (4 vueltas) | Pendiente | 0 el 07/12, porque el piloto ya no corrige, y 2 resets |
-| Tiempo por vuelta | Pendiente | 4 vueltas en 16 min 57 s el 07/12 |
-| Pits dentro de 10 s (de 16) | Pendiente | Carro 1 de 16 dentro de 10 s. Brazo en E1 entre 7,8 y 8,0 s sin carro |
-| Piezas entregadas y recibidas (de 24) | Pendiente | Pendiente con el carro. El brazo hizo 3 de 3 en E1 sin carro |
+| Reintentos totales (4 vueltas) | | 0 el 07/12, porque el piloto ya no corrige, y 2 resets |
+| Tiempo por vuelta | | 4 vueltas en 16 min 57 s el 07/12 |
+| Pits dentro de 10 s (de 16) | | Carro 1 de 16 dentro de 10 s. Brazo en E1 entre 7,8 y 8,0 s sin carro |
+| Piezas entregadas y recibidas (de 24) | | |
 
 ## 6. Mejoras propuestas
 
@@ -69,4 +69,4 @@ El pick & place se enseñó a mano, llevando el brazo a cada pose y guardando lo
 
 ## 7. Limitaciones
 
-Los datos del carrito salen de dos tandas con estaciones simuladas. Los del 07/12 vienen de vueltas.csv y pits.csv. Del brazo solo se probó la estación 1, sin carro y con el cubo puesto a mano. Los relojes del carro y de la Jetson están desfasados y sus fechas no se usan como evidencia. Falta firmar la predicción.
+Los datos del carrito salen de dos tandas con estaciones simuladas. Los del 07/12 vienen de vueltas.csv y pits.csv. Del brazo solo se probó la estación 1, sin carro y con el cubo puesto a mano, y el intercambio en E2 y E3 no se probó. Los relojes del carro y de la Jetson están desfasados y sus fechas no se usan como evidencia. No se firmó una predicción antes de las tandas.

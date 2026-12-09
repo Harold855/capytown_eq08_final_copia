@@ -4,9 +4,11 @@ Equipo 4 · Robótica – CapyTown · ROSCar (Yahboom MicroROS-Pi5) y JetCobot m
 
 ## 1. Resumen
 
-Un carrito autónomo recorre un cuadrado de 2 m, se detiene en cuatro estaciones y, en dos de ellas, un brazo cambia la pieza que lleva, todo dentro de 10 s. El carrito completó dos tandas reales con AprilTags, el 04 y el 07/12, y las cuatro vueltas del 07/12 fueron válidas, aunque en más de 12 minutos y con ajustes a mano. El brazo lleva un cubo desde una posición fija hasta el techo del carro, pero **solo se probó la estación 1 y sin el carro conectado**. Este informe usa solo datos medidos y lo que no se probó queda en blanco.
+Un carrito autónomo recorre un cuadrado de 2 m, se detiene en cuatro estaciones y, en dos de ellas, un brazo cambia la pieza que lleva, todo dentro de 10 s. El carrito completó dos tandas reales con AprilTags, el 04 y el 07/12, y las cuatro vueltas del 07/12 fueron válidas, aunque en más de 12 minutos y con ajustes a mano. Todavía no hay vueltas con el carro y los JetCobots juntos. El brazo lleva un cubo desde una posición fija hasta el techo del carro, pero **solo se probó la estación 1 y sin el carro conectado**. Este informe usa solo datos medidos y lo no probado queda en blanco.
 
 ## 2. Tandas reales del carrito
+
+### Solo ROSCar con AprilTags
 
 | Concepto | 04/12 | 07/12 |
 |---|---|---|
@@ -18,7 +20,18 @@ Un carrito autónomo recorre un cuadrado de 2 m, se detiene en cuatro estaciones
 | Error al llegar | 12 a 21° | Hasta 26 cm y 20° al frenar. Registrado tras el ajuste, hasta 3,8 cm y 5,9° |
 | Escala de giro | Subió de 0,98 a 1,21 | De 1,00 a 1,19, sin estabilizarse. La de distancia sí se estabilizó |
 
-La tanda del 07/12 usó el piloto nuevo, que ya no corrige su posición. Si llega fuera de 3,9 cm o 5,9°, espera quieto hasta 90 s y pasa a falla. El error antes y el error después del pit quedaron iguales en las 16 paradas, porque el carro no corrige.
+La tanda del 07/12 usó el piloto nuevo, que no corrige su posición y espera quieto hasta 90 s. Por eso el error antes y después del pit quedó igual en las 16 paradas.
+
+### ROSCar con AprilTags y JetCobots
+
+| Concepto | Resultado |
+|---|---|
+| Vueltas completadas | |
+| Tiempo | |
+| Intervenciones | |
+| Pit de E1 con el brazo real | |
+| Pits dentro de 10 s | |
+| Piezas entregadas y recibidas | |
 
 ## 3. Qué falló y por qué
 
@@ -27,15 +40,11 @@ La tanda del 07/12 usó el piloto nuevo, que ya no corrige su posición. Si lleg
 | Llegaba torcido a casi todas las estaciones | El giro de arranque (0,98) estaba lejos del real (cerca de 1,2) y el carro lo fue aprendiendo en plena tanda | Probar la escala de giro entre 1,00 y 1,15 (1,30 giraba de menos y 0,87 de más) |
 | Fuera de tolerancia en 14 de 16 paradas el 07/12 | Sin corrección propia, el error del tramo llega entero a la parada | Mejorar el giro o permitir una corrección corta al llegar |
 | Corregía una y otra vez hacia el mismo lado | La cámara está girada 7,5° y el carro creía estar torcido | Compensar esos 7,5° en la configuración |
-| No encontraba el marcador al llegar | Llegaba desalineado y el marcador salía del campo de la cámara (unos 52°) | Barrido más amplio y llegada mejor alineada |
-| Vaivén a izquierda y derecha en la cruz | Una escala de giro mal puesta (se probó 0,87) | Volver a 0,98 o usar la aprendida |
 | Conexión perdida y puerto ocupado | Quedaban programas viejos y dos copias del carro | Cerrar todo y relanzar en orden |
 | Giros débiles y cámara que se corta | Batería por debajo de 7 V | Empezar cada tanda con 8,2 V o más |
 
 
 ## 4. Brazo JetCobot
-
-El pick & place se enseñó a mano, llevando el brazo a cada pose y guardando lo que lee, y luego se repite igual.
 
 | Concepto | Resultado |
 |---|---|
@@ -46,27 +55,26 @@ El pick & place se enseñó a mano, llevando el brazo a cada pose y guardando lo
 
 | Tarea | Estado |
 |---|---|
-| Pick & place de E1 con cubo | Hecho |
 | Enlace con el carrito por MQTT | Escrito y probado solo en local. Sin prueba en pista, el brazo y el carro quedaron en redes distintas |
 | Intercambio en E2 y E3 | |
 | Pit completo de 10 s con carro y brazo | |
 
 ## 5. Predicción y resultado
 
-| Concepto | Predicción | Real |
-|---|---|---|
-| Reintentos totales (4 vueltas) | | 0 el 07/12, porque el piloto ya no corrige, y 2 resets |
-| Tiempo por vuelta | | 4 vueltas en 16 min 57 s el 07/12 |
-| Pits dentro de 10 s (de 16) | | Carro 1 de 16 dentro de 10 s. Brazo en E1 entre 7,8 y 8,0 s sin carro |
-| Piezas entregadas y recibidas (de 24) | | |
+| Concepto | Predicción | Solo ROSCar | ROSCar y JetCobots |
+|---|---|---|---|
+| Reintentos totales (4 vueltas) | | 0 y 2 resets | |
+| Tiempo de las 4 vueltas | | 16 min 57 s | |
+| Pits dentro de 10 s (de 16) | | 1 de 16 | |
+| Piezas entregadas y recibidas (de 24) | | | |
 
 ## 6. Mejoras propuestas
 
-1. Girar mejor. Probar la escala de giro en 1,00 y 1,15, y usar el giroscopio o la odometría visual, que además da el punto de bono.
-2. Corrección al llegar. Permitir una corrección corta del acople, dentro de los 2 reintentos del reglamento, en vez de esperar a que acerquen el carro a mano.
-3. Pit con brazo real. Medir el pit completo con carro y brazo juntos, porque el brazo usa unos 8 s de los 10.
-4. Brazo. Probar el enlace con el carro real, luego E2 y E3, y repetir la medición de articulaciones tras el desarme de la cabeza.
+1. Girar mejor. Probar la escala de giro en 1,00 y 1,15 y la odometría visual, que da el punto de bono.
+2. Corrección al llegar. Permitir una corrección corta dentro de los 2 reintentos del reglamento.
+3. Pit con brazo real. Medir el pit completo, porque el brazo usa unos 8 s de los 10.
+4. Brazo. Probar el enlace con el carro real, luego E2 y E3.
 
 ## 7. Limitaciones
 
-Los datos del carrito salen de dos tandas con estaciones simuladas. Los del 07/12 vienen de vueltas.csv y pits.csv. Del brazo solo se probó la estación 1, sin carro y con el cubo puesto a mano, y el intercambio en E2 y E3 no se probó. Los relojes del carro y de la Jetson están desfasados y sus fechas no se usan como evidencia. No se firmó una predicción antes de las tandas.
+Los datos del carrito salen de dos tandas con estaciones simuladas (vueltas.csv y pits.csv). Del brazo solo se probó la estación 1, sin carro y con el cubo puesto a mano. Los relojes del carro y de la Jetson están desfasados. No se firmó una predicción antes de las tandas.

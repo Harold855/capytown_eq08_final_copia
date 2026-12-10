@@ -49,16 +49,19 @@ def cuna_a_deposito(b, datos, vel, vel_fino, t_suelta=0.5, cuna_vacia="saltar", 
     b.pinza(c["abrir"], esperar=False)
     for n in ("alto_origen", "transito", "sobre_destino"):
         _ir(b, datos, n, vel)
+    _ir(b, datos, "pre_deposito", vel_fino)  # si existe: baja y sube recto, sin inclinar la pinza
     _ir(b, datos, "deposito", vel_fino)  # la pose donde se soltó el cubo: ahora se recoge desde ella
     b.pinza(c["cerrar"])
     if pp.agarro(b, datos) is False:
         b.pinza(c["abrir"], esperar=False)
+        _ir(b, datos, "pre_deposito", vel_fino)
         _ir(b, datos, "sobre_destino", vel_fino)
         volver_al_origen(b, datos, vel)
         if cuna_vacia == "error":
             return False, "pinza sin cubo en la cuna", False
         imprimir("  la cuna está vacía: salto el cubo hacia el depósito")
         return True, "", False
+    _ir(b, datos, "pre_deposito", vel_fino)
     _ir(b, datos, "sobre_destino", vel_fino)
     _ir(b, datos, "sobre_salida", vel)
     _ir(b, datos, "salida", vel_fino)
@@ -80,12 +83,15 @@ def demo(argv):
     ap.add_argument("--vel", type=int, default=20)
     ap.add_argument("--vel-fino", type=int, default=10)
     ap.add_argument("--vel-pinza", type=int, default=50)
+    ap.add_argument("--abrir", type=int, default=None, help="apertura de la pinza al acercarse, 0-100")
     ap.add_argument("--t-suelta", type=float, default=0.5)
     ap.add_argument("--cuna-vacia", choices=("saltar", "error"), default="saltar")
     ap.add_argument("--solo-cuna-a-deposito", action="store_true")
     ap.add_argument("--si", action="store_true", help="no pedir confirmaciones")
     a = ap.parse_args(argv)
     datos = pp.cargar()
+    if a.abrir is not None:
+        datos["pinza"]["abrir"] = a.abrir
     falta = [n for n in pp.POSES if n not in datos["poses"]] + faltan_nuevas(datos)
     if falta:
         sys.exit("faltan poses por enseñar: " + ", ".join(falta))

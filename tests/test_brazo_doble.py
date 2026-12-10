@@ -104,6 +104,16 @@ class CunaADeposito(unittest.TestCase):
         self.assertEqual(mc.orden, ["toma:cuna", "deja:deposito"])
         self.assertEqual(mc.a, mc.P["sobre_origen"])  # termina esperando sobre el origen
 
+    def test_demostracion_origen_cuna_home_cuna_deposito_home(self):
+        b, mc = self.brazo(origen=True, cuna=False)
+        ns = argparse.Namespace(j6_fijo=False, t_suelta=0.1, lineal=False, sin_reposo=True, vel=30, vel_fino=15)
+        ok, motivo = self.cd.origen_a_cuna_y_a_deposito(b, self.datos, ns, 30, 15, 0.1)
+        self.assertTrue(ok, motivo)
+        self.assertEqual(mc.orden, ["toma:origen", "deja:cuna", "toma:cuna", "deja:deposito"])
+        self.assertEqual(mc.mundo, {"origen": False, "cuna": False, "deposito": True})
+        self.assertEqual(mc.caidos, 0)
+        self.assertEqual(mc.a, mc.P["reposo"])  # termina en home
+
     def test_cuna_vacia_se_salta_sin_error(self):
         b, mc = self.brazo(cuna=False)
         ok, motivo, hubo = self.cd.cuna_a_deposito(b, self.datos, 30, 15, 0.1, "saltar", imprimir=lambda *a: None)

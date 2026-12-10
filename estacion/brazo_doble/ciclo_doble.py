@@ -75,6 +75,28 @@ def cuna_a_deposito(b, datos, vel, vel_fino, t_suelta=0.5, cuna_vacia="saltar", 
     return True, "", True
 
 
+def ir_a_reposo(b, datos, vel):
+    """Vuelve a home por los puntos altos (desde sobre el origen o desde la cuna)."""
+    for n in ("alto_origen", "transito"):
+        _ir(b, datos, n, vel)
+    b.ir(datos["poses"]["reposo"]["angulos"], min(vel, 15))
+
+
+def origen_a_cuna_y_a_deposito(b, datos, ns, vel, vel_fino, t_suelta=0.5):
+    """Modo demostración: cubo del origen a la cuna, home, cubo de la cuna al depósito y home.
+
+    La cuna debe empezar vacía (si no, el cubo nuevo caería sobre el que ya está). Devuelve (ok, motivo)."""
+    ns.sin_reposo = False                      # el primer ciclo termina en home
+    r = pp.ciclo_una_vez(b, datos, ns)
+    if not r or not r["ok"]:
+        return False, "origen → cuna falló"
+    ok, motivo, _ = cuna_a_deposito(b, datos, vel, vel_fino, t_suelta, "error")
+    if not ok:
+        return False, motivo
+    ir_a_reposo(b, datos, vel)
+    return True, ""
+
+
 def demo(argv):
     ap = argparse.ArgumentParser(description="doble: cuna -> depósito y luego origen -> cuna")
     ap.add_argument("doble")
@@ -87,6 +109,8 @@ def demo(argv):
     ap.add_argument("--t-suelta", type=float, default=0.5)
     ap.add_argument("--cuna-vacia", choices=("saltar", "error"), default="saltar")
     ap.add_argument("--solo-cuna-a-deposito", action="store_true")
+    ap.add_argument("--origen-primero", action="store_true",
+                    help="demostración: origen → cuna, home, cuna → depósito, home (la cuna debe empezar vacía)")
     ap.add_argument("--si", action="store_true", help="no pedir confirmaciones")
     a = ap.parse_args(argv)
     datos = pp.cargar()
@@ -96,14 +120,28 @@ def demo(argv):
     if falta:
         sys.exit("faltan poses por enseñar: " + ", ".join(falta))
     if not a.si:
-        input("Zona libre, paro a mano, cubo en la cuna (o vacía) y cubo en el origen. Enter para empezar… ")
+        if a.origen_primero:
+            input("Zona libre, paro a mano, cuna VACÍA, cubo en el origen y depósito libre. Enter para empezar… ")
+        else:
+            input("Zona libre, paro a mano, cubo en la cuna (o vacía) y cubo en el origen. Enter para empezar… ")
     b = pp.Brazo(pp.conectar(a.puerto), a.vel, a.vel_pinza)
     b.ir(datos["poses"]["reposo"]["angulos"], min(a.vel, 15))
-    volver_al_origen(b, datos, a.vel)
+    if not a.origen_primero:
+        volver_al_origen(b, datos, a.vel)
     ns = argparse.Namespace(j6_fijo=False, t_suelta=a.t_suelta, lineal=False, sin_reposo=True,
                             vel=a.vel, vel_fino=a.vel_fino)
     try:
         for i in range(a.n):
+            if a.origen_primero:
+                t0 = time.monotonic()
+                ok, motivo = origen_a_cuna_y_a_deposito(b, datos, ns, a.vel, a.vel_fino, a.t_suelta)
+                print(f"\nCiclo {i + 1}: origen → cuna → depósito {'OK' if ok else 'FALLÓ'} "
+                      f"en {time.monotonic() - t0:.1f} s {motivo}")
+                if not ok:
+                    break
+                if i + 1 < a.n and not a.si:
+                    input("Retire el cubo del depósito, ponga otro en el origen y pulse Enter… ")
+                continue
             t0 = time.monotonic()
             ok, motivo, hubo = cuna_a_deposito(b, datos, a.vel, a.vel_fino, a.t_suelta, a.cuna_vacia)
             print(f"\nCiclo {i + 1}: cuna → depósito {'OK' if ok else 'FALLÓ'}"

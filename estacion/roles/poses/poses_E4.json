@@ -1,0 +1,40 @@
+{
+  "_aviso": "Poses enseñadas con el brazo. null = pendiente. Ángulos en grados. 'sobre' queda unos 4 a 5 cm sobre 'pose'.",
+  "estacion": 4,
+  "vel": 30,
+  "vel_fino": 15,
+  "vel_pinza": 50,
+  "t_suelta": 0.5,
+  "pinza": {
+    "abrir": 100,
+    "cerrar": 5,
+    "vacia": null,
+    "con_pieza": null,
+    "tol": null
+  },
+  "reposo": null,
+  "transito": null,
+  "espera": null,
+  "cuna": {
+    "sobre": null,
+    "pose": null
+  },
+  "recepcion": [
+    {
+      "sobre": null,
+      "pose": null
+    },
+    {
+      "sobre": null,
+      "pose": null
+    },
+    {
+      "sobre": null,
+      "pose": null
+    },
+    {
+      "sobre": null,
+      "pose": null
+    }
+  ]
+}

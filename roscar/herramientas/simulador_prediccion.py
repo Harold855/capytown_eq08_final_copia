@@ -166,8 +166,8 @@ def comparar(p, corridas=40):
 # CLI: tabla de las tres estrategias, o una corrida con --estrategia/--json.
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    for nombre, defecto, ayuda in (("sd", 1., "error real de escala, distancia (%)"), ("sa", -1.2, "error real de escala, giro (%)"),
-                                   ("sdd", .5, "ruido por tramo (%)"), ("sth", .4, "ruido por giro (°)"),
+    for nombre, defecto, ayuda in (("sd", 1., "error real de escala, distancia (%%)"), ("sa", -1.2, "error real de escala, giro (%%)"),
+                                   ("sdd", .5, "ruido por tramo (%%)"), ("sth", .4, "ruido por giro (°)"),
                                    ("tag", .5, "ruido de la medición con tag (cm)"), ("alpha", .35, "paso de calibración"),
                                    ("tol", 4., "tolerancia de acople (cm)"), ("tswap", 6., "tiempo de intercambio (s)")):
         ap.add_argument("--" + nombre, type=lambda v: float(v.replace(",", ".")), default=defecto, help=ayuda)
